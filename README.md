@@ -42,6 +42,32 @@ export function App() {
 }
 ```
 
+## 远程安装与本地联调
+
+### 1. 远程安装（推荐，适用于正式项目 / CI / Cloudflare Pages / Docker）
+
+```sh
+# 锁定版本安装（推荐）
+npm install https://github.com/Brhiza/orange-ui-web/releases/download/v0.1.0/orange-ui-web-0.1.0.tgz
+
+# 或安装最新 Release
+npm install https://github.com/Brhiza/orange-ui-web/releases/latest/download/orange-ui-web.tgz
+```
+
+在应用入口导入样式：
+
+```ts
+import 'orange-ui-web/styles.css';
+```
+
+### 2. 本地改库联调
+
+仅在修改本仓库源码联调时，临时在业务项目的 `package.json` 中指向本地目录，改完后在本仓库运行 `npm run build:lib`：
+
+```json
+"orange-ui-web": "file:../orange-ui-web"
+```
+
 ## 本地开发与校验
 
 ```sh

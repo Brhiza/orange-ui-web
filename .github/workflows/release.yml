@@ -1,0 +1,96 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name (defaults to v<package.json version>)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm run test
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build library artifacts
+        run: npm run build:lib
+
+      - name: Pack npm tarball and verify contents
+        id: pack
+        run: |
+          rm -rf release-artifacts
+          mkdir -p release-artifacts
+          TARBALL=$(npm pack --pack-destination release-artifacts | tail -n 1)
+          cp "release-artifacts/${TARBALL}" "release-artifacts/orange-ui-web.tgz"
+
+          tar -tzf "release-artifacts/${TARBALL}" > release-artifacts/contents.txt
+          for required in \
+            "package/dist/orange-ui-web.js" \
+            "package/dist/styles.css" \
+            "package/dist/index.d.ts" \
+            "package/tokens/orange-tokens.json"; do
+            if ! grep -qxF "$required" release-artifacts/contents.txt; then
+              echo "Missing expected file in tarball: $required" >&2
+              exit 1
+            fi
+          done
+
+          echo "tarball=${TARBALL}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.tag }}
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          elif [ -n "${INPUT_TAG}" ]; then
+            TAG="${INPUT_TAG}"
+          else
+            PKG_VER=$(node -p "require('./package.json').version")
+            TAG="v${PKG_VER}"
+          fi
+
+          PRERELEASE_FLAG=""
+          if echo "$TAG" | grep -qiE '(alpha|beta|rc)'; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              "release-artifacts/${TARBALL}" \
+              "release-artifacts/orange-ui-web.tgz" \
+              --clobber
+          else
+            gh release create "$TAG" \
+              "release-artifacts/${TARBALL}" \
+              "release-artifacts/orange-ui-web.tgz" \
+              --title "Orange UI Web ${TAG}" \
+              ${PRERELEASE_FLAG} \
+              --generate-notes
+          fi

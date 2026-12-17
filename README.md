@@ -46,6 +46,13 @@ export function App() {
 
 ### 1. 远程安装（推荐，适用于正式项目 / CI / Cloudflare Pages / Docker）
 
+使用 npm 12+（Node 24+）时，需先在业务项目根目录 `.npmrc` 添加一行 `allow-remote=root`（仅放行根项目直连 URL）：
+
+```ini
+# .npmrc
+allow-remote=root
+```
+
 ```sh
 # 锁定版本安装（推荐）
 npm install https://github.com/Brhiza/orange-ui-web/releases/download/v0.1.0/orange-ui-web-0.1.0.tgz

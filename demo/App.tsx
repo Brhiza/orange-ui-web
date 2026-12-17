@@ -1,0 +1,204 @@
+import { useMemo, useState } from 'react';
+import {
+  Activity,
+  Bot,
+  FolderKanban,
+  LayoutGrid,
+  Moon,
+  Plus,
+  Search,
+  Settings,
+  SlidersHorizontal,
+  Sun,
+} from 'lucide-react';
+import {
+  OrangeAdaptiveScaffold,
+  OrangeButton,
+  OrangeCommandPalette,
+  OrangeFoldSimulationProvider,
+  OrangeHotCornerButton,
+  OrangeIconButton,
+  OrangeThemeProvider,
+  OrangeToastProvider,
+  OrangeTooltipProvider,
+  OrangeWindowTitleBar,
+  formatShortcut,
+  useOrangeTheme,
+  useOrangeToast,
+  type OrangeCommandItem,
+  type OrangeFoldSimulation,
+  type OrangeNavItem,
+} from '../src';
+import { ControlsTab, OverviewTab, SettingsTab } from './DemoTabs';
+import { AiTab, OpsTab, WorkbenchTab } from './DemoProTabs';
+
+type ViewportPreset =
+  | 'auto'
+  | 'phone'
+  | 'fold'
+  | 'book'
+  | 'tabletop'
+  | 'desktop'
+  | 'ultrawide';
+
+const FOLD_PRESETS: Record<ViewportPreset, { label: string; sim: OrangeFoldSimulation | null }> = {
+  auto: { label: '自适应', sim: null },
+  phone: { label: '外屏 390', sim: { width: 390, height: 844, posture: 'flat' } },
+  fold: { label: 'Fold6 841', sim: { width: 841, height: 900, posture: 'flat' } },
+  book: { label: '书本半折', sim: { width: 841, height: 900, posture: 'book', hingeSize: 24 } },
+  tabletop: { label: '悬停半折', sim: { width: 841, height: 900, posture: 'tabletop', hingeSize: 24 } },
+  desktop: { label: '桌面 1180', sim: { width: 1180, height: 820, posture: 'flat' } },
+  ultrawide: { label: '超宽 1600', sim: { width: 1600, height: 860, posture: 'flat' } },
+};
+
+function DemoWorkspace() {
+  const { resolvedDark, setMode, navStyle, setNavStyle, setSeedColor } = useOrangeTheme();
+  const { showToast } = useOrangeToast();
+  const [tab, setTab] = useState('overview');
+  const [viewport, setViewport] = useState<ViewportPreset>('auto');
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  const activeSim = FOLD_PRESETS[viewport].sim;
+
+  const navItems: OrangeNavItem[] = useMemo(
+    () => [
+      { id: 'overview', label: '总览', icon: () => <LayoutGrid className="h-[18px] w-[18px]" /> },
+      { id: 'ops', label: '运维', icon: () => <Activity className="h-[18px] w-[18px]" /> },
+      { id: 'ai', label: 'AI', icon: () => <Bot className="h-[18px] w-[18px]" /> },
+      { id: 'workbench', label: '工作台', icon: () => <FolderKanban className="h-[18px] w-[18px]" />, badgeCount: 2 },
+      { id: 'controls', label: '组件', icon: () => <SlidersHorizontal className="h-[18px] w-[18px]" /> },
+      { id: 'settings', label: '设置', icon: () => <Settings className="h-[18px] w-[18px]" /> },
+    ],
+    [],
+  );
+
+  const commands: OrangeCommandItem[] = useMemo(
+    () => [
+      { id: 'go-overview', label: '前往总览', group: '导航', onSelect: () => setTab('overview') },
+      { id: 'go-ops', label: '前往运维表格', group: '导航', onSelect: () => setTab('ops') },
+      { id: 'go-ai', label: '前往 AI 对话', group: '导航', onSelect: () => setTab('ai') },
+      { id: 'go-workbench', label: '前往工作台三栏', group: '导航', onSelect: () => setTab('workbench') },
+      { id: 'go-controls', label: '前往组件', group: '导航', onSelect: () => setTab('controls') },
+      { id: 'go-settings', label: '前往设置', group: '导航', onSelect: () => setTab('settings') },
+      { id: 'sim-fold', label: '模拟 Fold6 841 展开态', group: '端点', onSelect: () => setViewport('fold') },
+      { id: 'sim-ultrawide', label: '模拟超宽 1600 三栏', group: '端点', onSelect: () => setViewport('ultrawide') },
+      {
+        id: 'toggle-dark',
+        label: resolvedDark ? '切换浅色模式' : '切换纯黑 OLED',
+        group: '主题',
+        onSelect: () => setMode(resolvedDark ? 'light' : 'dark'),
+      },
+      {
+        id: 'toggle-nav',
+        label: navStyle === 'duo' ? '切换 OS7 贴边导航' : '切换 Duo 胶囊导航',
+        group: '布局',
+        onSelect: () => setNavStyle(navStyle === 'duo' ? 'classic' : 'duo'),
+      },
+      { id: 'seed-tangerine', label: '应用橘子橙主题', group: '主题', onSelect: () => setSeedColor('#FF6A1A') },
+    ],
+    [resolvedDark, navStyle, setMode, setNavStyle, setSeedColor],
+  );
+
+  const frameStyle = activeSim?.width ? { width: `min(100%, ${activeSim.width}px)` } : { width: '100%' };
+
+  return (
+    <OrangeFoldSimulationProvider simulation={activeSim}>
+      <div className="flex min-h-[100dvh] flex-col bg-[var(--orange-page-bg)]">
+        <OrangeWindowTitleBar
+          title="Orange UI Web"
+          platform="auto"
+          center={
+            <div className="hidden items-center gap-1 rounded-full bg-[var(--orange-input-surface)] p-1 lg:flex">
+              {(Object.keys(FOLD_PRESETS) as ViewportPreset[]).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setViewport(key)}
+                  className={`rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors ${
+                    viewport === key
+                      ? 'bg-[var(--orange-card-surface)] text-[var(--orange-text-primary)] shadow-sm'
+                      : 'text-[var(--orange-text-secondary)]'
+                  }`}
+                >
+                  {FOLD_PRESETS[key].label}
+                </button>
+              ))}
+            </div>
+          }
+          trailing={
+            <div className="flex items-center gap-1.5">
+              <OrangeButton size="sm" variant="secondary" onClick={() => setPaletteOpen(true)} aria-label="命令面板">
+                <Search className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">{formatShortcut('Mod+K')}</span>
+              </OrangeButton>
+              <OrangeIconButton
+                size="sm"
+                variant="secondary"
+                aria-label="切换明暗"
+                onClick={() => setMode(resolvedDark ? 'light' : 'dark')}
+              >
+                {resolvedDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              </OrangeIconButton>
+            </div>
+          }
+        />
+
+        <div className={`flex min-w-0 flex-1 justify-center ${activeSim !== null ? 'p-0 sm:p-3' : 'p-0'}`}>
+          <div
+            style={frameStyle}
+            className={
+              activeSim !== null
+                ? 'relative flex h-[calc(100dvh-76px)] min-w-0 overflow-hidden rounded-[24px] border border-[var(--orange-divider)] shadow-xl'
+                : 'flex min-h-[calc(100dvh-52px)] min-w-0 w-full'
+            }
+          >
+            <OrangeAdaptiveScaffold
+              items={navItems}
+              selectedId={tab}
+              onSelect={setTab}
+              contained={activeSim !== null}
+              sidebarHeader={
+                <div className="flex items-center gap-2">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-[9px] bg-[var(--orange-primary)] text-[14px] font-bold text-[var(--orange-on-primary)]">
+                    O
+                  </span>
+                  <span className="text-[16px] font-semibold text-[var(--orange-text-primary)]">
+                    Orange UI
+                  </span>
+                </div>
+              }
+              hotCornerAction={
+                <OrangeHotCornerButton emphasized aria-label="新建" onClick={() => showToast('快捷动作', 'success')}>
+                  <Plus className="h-5 w-5" />
+                </OrangeHotCornerButton>
+              }
+            >
+              <div className="mx-auto w-full max-w-[1440px] p-4 sm:p-6">
+                {tab === 'overview' && <OverviewTab />}
+                {tab === 'ops' && <OpsTab />}
+                {tab === 'ai' && <AiTab />}
+                {tab === 'workbench' && <WorkbenchTab onOpenPalette={() => setPaletteOpen(true)} />}
+                {tab === 'controls' && <ControlsTab />}
+                {tab === 'settings' && <SettingsTab />}
+              </div>
+            </OrangeAdaptiveScaffold>
+          </div>
+        </div>
+
+        <OrangeCommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} items={commands} />
+      </div>
+    </OrangeFoldSimulationProvider>
+  );
+}
+
+export default function App() {
+  return (
+    <OrangeThemeProvider defaultMode="system" defaultSeedColor="#FF6A1A">
+      <OrangeTooltipProvider>
+        <OrangeToastProvider>
+          <DemoWorkspace />
+        </OrangeToastProvider>
+      </OrangeTooltipProvider>
+    </OrangeThemeProvider>
+  );
+}

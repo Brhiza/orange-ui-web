@@ -1,0 +1,442 @@
+@import "tailwindcss";
+@source "../";
+@custom-variant dark (&:where([data-orange-theme="dark"], [data-orange-theme="dark"] *));
+
+:root {
+  color-scheme: light dark;
+
+  --orange-page-bg: #f2f2f5;
+  --orange-card-surface: #ffffff;
+  --orange-card-pressed: #e6e6e9;
+  --orange-sheet-surface: #f6f4f5;
+  --orange-dialog-surface: #ffffff;
+  --orange-floating-surface: #ffffff;
+  --orange-bottom-nav-surface: #ffffff;
+  --orange-input-surface: rgba(0, 0, 0, 0.05);
+  --orange-divider: rgba(0, 0, 0, 0.15);
+  --orange-primary: #0f77ff;
+  --orange-on-primary: #ffffff;
+  --orange-action-link: #456fff;
+  --orange-destructive: #ff3636;
+  --orange-badge: #f41222;
+  --orange-text-primary: rgba(0, 0, 0, 0.9);
+  --orange-text-toolbar: #000000;
+  --orange-text-secondary: rgba(0, 0, 0, 0.47);
+  --orange-text-tertiary: rgba(0, 0, 0, 0.3);
+  --orange-text-hint: rgba(0, 0, 0, 0.2);
+  --orange-button-gray-fill: rgba(0, 0, 0, 0.05);
+  --orange-button-gray-text: rgba(0, 0, 0, 0.8);
+  --orange-switch-track-off: rgba(204, 204, 204, 0.36);
+  --orange-switch-track-on: rgba(15, 119, 255, 0.2);
+  --orange-switch-ring-off: #cccccc;
+  --orange-switch-ring-on: #0f77ff;
+  --orange-switch-thumb: #ffffff;
+  --orange-slider-track: rgba(0, 0, 0, 0.08);
+  --orange-slider-active: #0f77ff;
+  --orange-slider-thumb: #ffffff;
+  --orange-checkbox-frame: rgba(0, 0, 0, 0.12);
+  --orange-nav-selection-pill: rgba(237, 237, 237, 0.8);
+  --orange-nav-normal-text: rgba(0, 0, 0, 0.65);
+  --orange-scrim: rgba(0, 0, 0, 0.3);
+  --orange-banner-surface: #e6e6eb;
+  --orange-toast-surface: #ffffff;
+  --orange-success: #12b85a;
+  --orange-warning: #ff9500;
+
+  --orange-radius-card: 12px;
+  --orange-radius-popup: 17px;
+  --orange-radius-dialog: 30px;
+  --orange-radius-sheet: 28px;
+  --orange-radius-pill: 27px;
+
+  --orange-card-pad-x: 14px;
+  --orange-card-pad-y: 13px;
+  --orange-list-min-h: 46px;
+  --orange-ease-default: cubic-bezier(0.26, 1.02, 0.35, 0.97);
+
+  --orange-scrollbar-thumb: rgba(0, 0, 0, 0.24);
+  --orange-scrollbar-track: transparent;
+  --orange-target-min: 24px;
+  --orange-hinge-width: 0px;
+  --orange-hinge-height: 0px;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --orange-target-min: 44px;
+  }
+}
+
+@media (horizontal-viewport-segments: 2) {
+  :root {
+    --orange-hinge-width: calc(
+      env(viewport-segment-left 1 0, 0px) - env(viewport-segment-right 0 0, 0px)
+    );
+  }
+}
+
+@media (vertical-viewport-segments: 2) {
+  :root {
+    --orange-hinge-height: calc(
+      env(viewport-segment-top 0 1, 0px) - env(viewport-segment-bottom 0 0, 0px)
+    );
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-orange-theme="light"]) {
+    --orange-page-bg: #000000;
+    --orange-card-surface: #202020;
+    --orange-card-pressed: rgba(255, 255, 255, 0.15);
+    --orange-sheet-surface: #1c1c1e;
+    --orange-dialog-surface: #282828;
+    --orange-floating-surface: #333333;
+    --orange-bottom-nav-surface: #282828;
+    --orange-input-surface: rgba(255, 255, 255, 0.15);
+    --orange-divider: rgba(255, 255, 255, 0.15);
+    --orange-primary: #2785ff;
+    --orange-on-primary: #0a0a0a;
+    --orange-action-link: #5c81ff;
+    --orange-destructive: #ff4a4a;
+    --orange-badge: #f41222;
+    --orange-text-primary: rgba(255, 255, 255, 0.9);
+    --orange-text-toolbar: rgba(255, 255, 255, 0.85);
+    --orange-text-secondary: rgba(255, 255, 255, 0.65);
+    --orange-text-tertiary: rgba(255, 255, 255, 0.5);
+    --orange-text-hint: rgba(255, 255, 255, 0.5);
+    --orange-button-gray-fill: rgba(255, 255, 255, 0.12);
+    --orange-button-gray-text: rgba(255, 255, 255, 0.95);
+    --orange-switch-track-off: rgba(115, 115, 115, 0.72);
+    --orange-switch-track-on: rgba(39, 133, 255, 0.3);
+    --orange-switch-ring-off: #737373;
+    --orange-switch-ring-on: #2785ff;
+    --orange-switch-thumb: #000000;
+    --orange-slider-track: rgba(255, 255, 255, 0.15);
+    --orange-slider-active: #2785ff;
+    --orange-slider-thumb: #000000;
+    --orange-checkbox-frame: rgba(255, 255, 255, 0.5);
+    --orange-nav-selection-pill: rgba(224, 224, 224, 0.2);
+    --orange-nav-normal-text: rgba(255, 255, 255, 0.65);
+    --orange-scrim: rgba(0, 0, 0, 0.45);
+    --orange-banner-surface: #282828;
+    --orange-toast-surface: #171717;
+    --orange-success: #22c96b;
+    --orange-warning: #ffa41c;
+    --orange-scrollbar-thumb: rgba(255, 255, 255, 0.24);
+  }
+}
+
+[data-orange-theme="light"] {
+  color-scheme: light;
+  --orange-scrollbar-thumb: rgba(0, 0, 0, 0.24);
+}
+
+[data-orange-theme="dark"] {
+  color-scheme: dark;
+  --orange-scrollbar-thumb: rgba(255, 255, 255, 0.24);
+}
+
+[data-orange-density="compact"] {
+  --orange-card-pad-x: 11px;
+  --orange-card-pad-y: 9px;
+  --orange-list-min-h: 38px;
+}
+
+@layer base {
+  html {
+    background-color: var(--orange-page-bg);
+    color: var(--orange-text-primary);
+    accent-color: var(--orange-primary);
+    scrollbar-color: var(--orange-scrollbar-thumb) var(--orange-scrollbar-track);
+    font-family:
+      -apple-system,
+      BlinkMacSystemFont,
+      "SF Pro Text",
+      "PingFang SC",
+      "Hiragino Sans GB",
+      "Microsoft YaHei",
+      "Segoe UI",
+      sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  @supports not (scrollbar-color: auto) {
+    *::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    *::-webkit-scrollbar-thumb {
+      background: var(--orange-scrollbar-thumb);
+      border-radius: 999px;
+    }
+    *::-webkit-scrollbar-track {
+      background: transparent;
+    }
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--orange-page-bg);
+    color: var(--orange-text-primary);
+  }
+
+  /* Interactive focus ring (>= 3:1 contrast) */
+  :where(a, button, input, select, textarea, summary, [tabindex], [role="switch"], [role="slider"], [role="checkbox"], [role="radio"], [role="tab"]):focus-visible {
+    outline: 2px solid var(--orange-primary);
+    outline-offset: 2px;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+}
+
+@keyframes orange-marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@layer components {
+  /* Fluid press animations (OriginOS 7 liquid scale) */
+  .orange-press-button,
+  .orange-press-card,
+  .orange-press-fab,
+  .orange-press-toolbar {
+    transition:
+      transform 160ms var(--orange-ease-default),
+      background-color 140ms ease,
+      border-color 140ms ease,
+      opacity 140ms ease;
+  }
+
+  .orange-press-button:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+
+  .orange-press-card:active {
+    transform: scale(0.985);
+  }
+
+  .orange-press-fab:active:not(:disabled) {
+    transform: scale(1.08);
+  }
+
+  .orange-press-toolbar:active:not(:disabled) {
+    transform: scale(0.94);
+  }
+
+  /* Liquid Glass L0–L5 surfaces */
+  .orange-glass-l0,
+  .orange-glass-l1,
+  .orange-glass-l2,
+  .orange-glass-l3,
+  .orange-glass-l4,
+  .orange-glass-l5 {
+    position: relative;
+    backdrop-filter: blur(var(--orange-glass-blur, 16px)) saturate(var(--orange-glass-sat, 1.3));
+    -webkit-backdrop-filter: blur(var(--orange-glass-blur, 16px)) saturate(var(--orange-glass-sat, 1.3));
+    background-color: var(--orange-glass-bg);
+    box-shadow:
+      inset 0 1px 0 var(--orange-glass-rim, rgba(255, 255, 255, 0.55)),
+      inset 0 0 0 1px var(--orange-glass-border, rgba(255, 255, 255, 0.14)),
+      var(--orange-glass-shadow, 0 10px 30px rgba(0, 0, 0, 0.12));
+  }
+
+  .orange-glass-spotlight::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: var(--orange-spot-opacity, 0);
+    background: radial-gradient(
+      200px circle at var(--orange-spot-x, 50%) var(--orange-spot-y, 50%),
+      rgba(255, 255, 255, 0.24),
+      transparent 65%
+    );
+    transition: opacity 180ms ease;
+  }
+
+  /* Native <dialog> modal scroll containment & backdrop */
+  dialog.orange-dialog {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    padding: 0;
+    border: 1px solid var(--orange-divider);
+    border-radius: var(--orange-radius-dialog);
+    background-color: var(--orange-dialog-surface);
+    color: var(--orange-text-primary);
+    max-width: min(92vw, var(--orange-dialog-max-w, 420px));
+    max-height: 88dvh;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.34);
+  }
+
+  dialog.orange-dialog:modal {
+    overscroll-behavior: contain;
+  }
+
+  dialog.orange-dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: var(--orange-scrim);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+
+  dialog.orange-sheet {
+    position: fixed;
+    inset: 0;
+    margin: 0;
+    padding: 0;
+    max-width: 100vw;
+    max-height: 100dvh;
+    border: 1px solid var(--orange-divider);
+    background-color: var(--orange-sheet-surface);
+    color: var(--orange-text-primary);
+    box-shadow: 0 -12px 48px rgba(0, 0, 0, 0.28);
+  }
+
+  dialog.orange-sheet:modal {
+    overscroll-behavior: contain;
+  }
+
+  dialog.orange-sheet::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: var(--orange-scrim);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+
+  dialog.orange-action-sheet {
+    position: fixed;
+    inset: 0;
+    margin: auto auto 12px auto;
+    padding: 0;
+    width: min(94vw, 440px);
+    max-width: min(94vw, 440px);
+    border: none;
+    background: transparent;
+    color: var(--orange-text-primary);
+  }
+
+  dialog.orange-action-sheet:modal {
+    overscroll-behavior: contain;
+  }
+
+  dialog.orange-action-sheet::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: var(--orange-scrim);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+
+  .orange-marquee-track {
+    display: inline-flex;
+    width: max-content;
+    animation: orange-marquee 16s linear infinite;
+  }
+
+  .orange-marquee-track:hover {
+    animation-play-state: paused;
+  }
+
+  /* Wails & MyGo desktop borderless window drag regions */
+  .orange-drag-region {
+    -webkit-app-region: drag;
+    --wails-draggable: drag;
+    user-select: none;
+  }
+
+  .orange-no-drag {
+    -webkit-app-region: no-drag;
+    --wails-draggable: no-drag;
+  }
+
+  /* Foldable safe scroll & typography readability */
+  .orange-scroll-safe {
+    scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .orange-hinge-guide {
+    position: relative;
+  }
+
+  .orange-hinge-guide-vertical::after {
+    content: "";
+    width: 2px;
+    height: 68%;
+    border-radius: 999px;
+    border-left: 2px dashed var(--orange-divider);
+  }
+
+  .orange-hinge-guide-horizontal::after {
+    content: "";
+    height: 2px;
+    width: 68%;
+    border-radius: 999px;
+    border-top: 2px dashed var(--orange-divider);
+  }
+
+  .orange-table-wrapper {
+    overflow: auto;
+    max-inline-size: 100%;
+    container-type: inline-size;
+  }
+}
+
+dialog.orange-dialog:not([open]),
+dialog.orange-sheet:not([open]),
+dialog.orange-action-sheet:not([open]) {
+  display: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .orange-glass-l0,
+  .orange-glass-l1,
+  .orange-glass-l2,
+  .orange-glass-l3,
+  .orange-glass-l4,
+  .orange-glass-l5 {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background-color: var(--orange-floating-surface);
+  }
+}
+
+@media (forced-colors: active) {
+  dialog.orange-dialog,
+  dialog.orange-sheet,
+  .orange-glass-l0,
+  .orange-glass-l1,
+  .orange-glass-l2,
+  .orange-glass-l3,
+  .orange-glass-l4,
+  .orange-glass-l5 {
+    border: 1px solid CanvasText;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

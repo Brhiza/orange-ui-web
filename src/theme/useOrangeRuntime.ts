@@ -1,0 +1,111 @@
+import { useEffect, useState } from 'react';
+
+export type OrangeRuntimeKind = 'wails' | 'mygo' | 'pwa' | 'browser';
+export type OrangeOS = 'macos' | 'windows' | 'linux' | 'android' | 'ios' | 'unknown';
+export type OrangePointerKind = 'coarse' | 'fine';
+
+export interface OrangeRuntimeInfo {
+  kind: OrangeRuntimeKind;
+  os: OrangeOS;
+  pointer: OrangePointerKind;
+  isDesktopShell: boolean;
+  prefersReducedTransparency: boolean;
+}
+
+export interface RuntimeDetectEnv {
+  userAgent?: string;
+  hasWails?: boolean;
+  hasMyGo?: boolean;
+  isStandalonePwa?: boolean;
+  isCoarsePointer?: boolean;
+  prefersReducedTransparency?: boolean;
+}
+
+export function detectOS(userAgent: string): OrangeOS {
+  const ua = userAgent.toLowerCase();
+  if (/iphone|ipad|ipod/.test(ua)) return 'ios';
+  if (/android/.test(ua)) return 'android';
+  if (/mac os x|macintosh/.test(ua)) return 'macos';
+  if (/windows|win32|win64/.test(ua)) return 'windows';
+  if (/linux|x11/.test(ua)) return 'linux';
+  return 'unknown';
+}
+
+export function detectOrangeRuntime(env?: RuntimeDetectEnv): OrangeRuntimeInfo {
+  const win = typeof window !== 'undefined' ? (window as unknown as Record<string, unknown>) : undefined;
+  const ua = env?.userAgent ?? (typeof navigator !== 'undefined' ? navigator.userAgent : '');
+  const hasWails = env?.hasWails ?? Boolean(win && (win.runtime || win.go));
+  const hasMyGo = env?.hasMyGo ?? Boolean(win && win.mygo);
+  const mm =
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia.bind(window)
+      : undefined;
+
+  const isStandalonePwa =
+    env?.isStandalonePwa ?? Boolean(mm && mm('(display-mode: standalone)').matches);
+  const isCoarsePointer = env?.isCoarsePointer ?? Boolean(mm && mm('(pointer: coarse)').matches);
+  const prefersReducedTransparency =
+    env?.prefersReducedTransparency ??
+    Boolean(mm && mm('(prefers-reduced-transparency: reduce)').matches);
+
+  const kind: OrangeRuntimeKind = hasWails
+    ? 'wails'
+    : hasMyGo
+      ? 'mygo'
+      : isStandalonePwa
+        ? 'pwa'
+        : 'browser';
+
+  return {
+    kind,
+    os: detectOS(ua),
+    pointer: isCoarsePointer ? 'coarse' : 'fine',
+    isDesktopShell: kind === 'wails' || kind === 'mygo',
+    prefersReducedTransparency,
+  };
+}
+
+export function useOrangeRuntime(): OrangeRuntimeInfo {
+  const [info, setInfo] = useState<OrangeRuntimeInfo>(() => detectOrangeRuntime());
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const queries = [
+      window.matchMedia('(pointer: coarse)'),
+      window.matchMedia('(prefers-reduced-transparency: reduce)'),
+      window.matchMedia('(display-mode: standalone)'),
+    ];
+    const refresh = () => setInfo(detectOrangeRuntime());
+    refresh();
+    for (const mq of queries) {
+      mq.addEventListener('change', refresh);
+    }
+    return () => {
+      for (const mq of queries) {
+        mq.removeEventListener('change', refresh);
+      }
+    };
+  }, []);
+
+  return info;
+}
+
+/**
+ * 按当前操作系统格式化快捷键：`Mod+K` -> `⌘K`（macOS/iOS）或 `Ctrl+K`（Windows/Linux）。
+ */
+export function formatShortcut(shortcut: string, os?: OrangeOS): string {
+  const resolvedOs =
+    os ?? (typeof navigator !== 'undefined' ? detectOS(navigator.userAgent) : 'unknown');
+  const isApple = resolvedOs === 'macos' || resolvedOs === 'ios';
+  const parts = shortcut.split('+').map((p) => p.trim()).filter(Boolean);
+
+  const mapped = parts.map((token) => {
+    const lower = token.toLowerCase();
+    if (lower === 'mod' || lower === 'cmdorctrl') return isApple ? '⌘' : 'Ctrl';
+    if (lower === 'shift') return isApple ? '⇧' : 'Shift';
+    if (lower === 'alt' || lower === 'option') return isApple ? '⌥' : 'Alt';
+    return token.length === 1 ? token.toUpperCase() : token;
+  });
+
+  return isApple ? mapped.join('') : mapped.join('+');
+}

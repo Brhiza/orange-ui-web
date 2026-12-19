@@ -340,6 +340,7 @@ export interface OrangeDropdownMenuProps {
   side?: 'top' | 'right' | 'bottom' | 'left';
   sideOffset?: number;
   modal?: boolean;
+  maxHeight?: string;
   className?: string;
 }
 
@@ -352,6 +353,7 @@ export function OrangeDropdownMenu({
   side = 'bottom',
   sideOffset = 6,
   modal,
+  maxHeight,
   className,
 }: OrangeDropdownMenuProps) {
   const portalContainer = useOrangePortalContainer();
@@ -366,9 +368,11 @@ export function OrangeDropdownMenu({
           sideOffset={sideOffset}
           collisionPadding={12}
           className={cn(
-            'orange-popover-anim z-50 max-h-[min(320px,var(--radix-dropdown-menu-content-available-height))] min-w-[180px] max-w-[min(92vw,320px)] overflow-y-auto overscroll-contain rounded-[17px] border border-[var(--orange-divider)] bg-[var(--orange-floating-surface)]/95 p-1.5 shadow-[0_14px_38px_rgba(0,0,0,0.22)] backdrop-blur-xl',
+            'orange-popover-anim z-50 min-w-[180px] max-w-[min(92vw,320px)] overflow-y-auto overscroll-contain rounded-[17px] border border-[var(--orange-divider)] bg-[var(--orange-floating-surface)]/95 p-1.5 shadow-[0_14px_38px_rgba(0,0,0,0.22)] backdrop-blur-xl',
+            !maxHeight && 'max-h-[min(70dvh,28rem,var(--radix-dropdown-menu-content-available-height))]',
             className,
           )}
+          style={maxHeight ? { maxHeight } : undefined}
         >
           {items.map((item) =>
             item.type === 'separator' ? (
@@ -520,6 +524,7 @@ export function OrangePopover({
             tier={useGlass ? 'real' : 'off'}
             className={cn(
               'w-[260px] max-w-[calc(100vw-24px)] rounded-[17px] p-3.5 text-[13px] text-[var(--orange-text-primary)] shadow-[0_14px_38px_rgba(0,0,0,0.22)]',
+              !useGlass && 'border border-[var(--orange-divider)] bg-[var(--orange-floating-surface)]',
               className,
             )}
           >

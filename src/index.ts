@@ -33,8 +33,11 @@ export {
   type OrangeFoldSimulation,
   type OrangeFoldSimulationProviderProps,
   type OrangeFormFactor,
+  type OrangeHeightClass,
   type OrangeHingeInfo,
   type OrangeHingeOrientation,
+  type OrangeOrientation,
+  type OrangePointerType,
   type OrangeViewportSegment,
   type OrangeWidthClass,
   type OrangeWindowInfo,
@@ -81,6 +84,11 @@ export {
   useScrollEdgeFade,
   type ScrollEdgeFadeState,
 } from './components/useScrollEdgeFade.js';
+
+export {
+  OrangeScrollStrip,
+  type OrangeScrollStripProps,
+} from './components/OrangeScrollStrip.js';
 
 export {
   OrangeAdaptiveScaffold,
@@ -143,10 +151,12 @@ export {
 export {
   OrangeChip,
   OrangeHudPill,
+  OrangeLabeledSlider,
   OrangeLoadingPill,
   OrangeSplitButton,
   type OrangeChipProps,
   type OrangeHudPillProps,
+  type OrangeLabeledSliderProps,
   type OrangeLoadingPillProps,
   type OrangeSplitButtonProps,
 } from './components/OrangeDarkroomKit.js';
@@ -196,6 +206,7 @@ export {
 
 export {
   OrangeToastProvider,
+  orangeToast,
   useOrangeToast,
   type OrangeToastAction,
   type OrangeToastContextValue,

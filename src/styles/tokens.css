@@ -85,6 +85,7 @@
 
   --orange-scrollbar-thumb: rgba(0, 0, 0, 0.24);
   --orange-scrollbar-track: transparent;
+  --orange-toast-bottom-offset: 84px;
   --orange-target-min: 24px;
   --orange-hinge-width: 0px;
   --orange-hinge-height: 0px;
@@ -117,6 +118,7 @@
   :root,
   [data-orange-density="compact"] {
     --orange-target-min: 44px;
+    --orange-control-h-xs: 30px;
     --orange-control-h-sm: 36px;
     --orange-control-h-md: 44px;
     --orange-control-h-lg: 48px;
@@ -715,17 +717,19 @@
     border: none;
     background: transparent;
     overflow: visible;
-    max-width: min(92vw, 420px);
+    width: max-content;
+    max-width: min(calc(100vw - 24px), 420px);
     z-index: 60;
     pointer-events: none;
   }
 
   .orange-toast-layer[data-placement="top-center"] {
-    top: calc(12px + env(safe-area-inset-top, 0px));
-    left: 50%;
-    right: auto;
+    top: calc(var(--orange-toast-top-offset, 12px) + env(safe-area-inset-top, 0px));
+    left: 0;
+    right: 0;
     bottom: auto;
-    transform: translateX(-50%);
+    margin-inline: auto;
+    transform: none;
     align-items: center;
   }
 
@@ -740,10 +744,11 @@
 
   .orange-toast-layer[data-placement="bottom-center"] {
     top: auto;
-    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
-    left: 50%;
-    right: auto;
-    transform: translateX(-50%);
+    bottom: calc(var(--orange-toast-bottom-offset, 84px) + env(safe-area-inset-bottom, 0px));
+    left: 0;
+    right: 0;
+    margin-inline: auto;
+    transform: none;
     align-items: center;
   }
 

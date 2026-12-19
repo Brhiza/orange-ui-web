@@ -9,6 +9,7 @@ export interface OrangeSwitchProps {
   checked?: boolean;
   defaultChecked?: boolean;
   onCheckedChange?: (checked: boolean) => void;
+  label?: string;
   disabled?: boolean;
   size?: 'sm' | 'md';
   name?: string;
@@ -28,23 +29,30 @@ export const OrangeSwitch = React.forwardRef<HTMLButtonElement, OrangeSwitchProp
       checked,
       defaultChecked,
       onCheckedChange,
+      label,
       disabled,
       size = 'md',
+      id,
+      'aria-label': ariaLabel,
       className,
       ...props
     },
     ref,
   ) => {
+    const autoId = React.useId();
+    const controlId = label ? (id ?? autoId) : id;
     const isSm = size === 'sm';
     const [uncontrolled, setUncontrolled] = React.useState(defaultChecked ?? false);
     const isChecked = checked ?? uncontrolled;
     const tx = isChecked ? (isSm ? '16px' : '22px') : isSm ? '2px' : '3px';
 
-    return (
+    const control = (
       <SwitchPrimitive.Root
         ref={ref}
+        id={controlId}
         checked={checked}
         defaultChecked={defaultChecked}
+        aria-label={ariaLabel ?? label}
         onCheckedChange={(next) => {
           if (checked === undefined) setUncontrolled(next);
           onCheckedChange?.(next);
@@ -57,7 +65,7 @@ export const OrangeSwitch = React.forwardRef<HTMLButtonElement, OrangeSwitchProp
           isChecked
             ? 'bg-[var(--orange-switch-track-on)]'
             : 'bg-[var(--orange-switch-track-off)]',
-          className,
+          !label && className,
         )}
         {...props}
       >
@@ -72,6 +80,21 @@ export const OrangeSwitch = React.forwardRef<HTMLButtonElement, OrangeSwitchProp
           )}
         />
       </SwitchPrimitive.Root>
+    );
+
+    if (!label) return control;
+    return (
+      <label
+        htmlFor={controlId}
+        className={cn(
+          'inline-flex select-none items-center gap-2',
+          disabled ? 'cursor-not-allowed opacity-45' : 'cursor-pointer',
+          className,
+        )}
+      >
+        <span className="text-xs text-[var(--orange-text-secondary)]">{label}</span>
+        {control}
+      </label>
     );
   },
 );
@@ -345,6 +368,7 @@ export interface OrangeSegmentedTabOption {
   value: string;
   label: string;
   icon?: React.ReactNode;
+  modifiedDot?: boolean;
   disabled?: boolean;
 }
 
@@ -354,6 +378,7 @@ export interface OrangeSegmentedTabsProps {
   options: OrangeSegmentedTabOption[];
   size?: 'xs' | 'sm' | 'md';
   accentSelected?: boolean;
+  fullWidth?: boolean;
   'aria-label'?: string;
   className?: string;
 }
@@ -381,6 +406,7 @@ export const OrangeSegmentedTabs = React.forwardRef<HTMLDivElement, OrangeSegmen
       options,
       size = 'md',
       accentSelected = false,
+      fullWidth = true,
       'aria-label': ariaLabel = '分段切换',
       className,
     },
@@ -466,7 +492,8 @@ export const OrangeSegmentedTabs = React.forwardRef<HTMLDivElement, OrangeSegmen
         role="tablist"
         aria-label={ariaLabel}
         className={cn(
-          'relative inline-flex w-full items-center overflow-hidden rounded-full bg-[var(--orange-input-surface)]',
+          'relative inline-flex items-center overflow-hidden rounded-full bg-[var(--orange-input-surface)]',
+          fullWidth ? 'w-full' : 'w-auto',
           SEG_LIST_SIZE[size],
           className,
         )}
@@ -507,9 +534,10 @@ export const OrangeSegmentedTabs = React.forwardRef<HTMLDivElement, OrangeSegmen
               }}
               onKeyDown={(e) => handleKeyDown(e, idx)}
               className={cn(
-                'orange-press-button relative z-10 inline-flex h-full min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full font-medium whitespace-nowrap select-none',
+                'orange-press-button relative z-10 inline-flex h-full min-w-0 items-center justify-center gap-1 rounded-full font-medium whitespace-nowrap select-none',
+                fullWidth ? 'flex-1' : 'flex-none',
                 'disabled:pointer-events-none disabled:opacity-40',
-                SEG_TRIGGER_SIZE[size],
+                size === 'xs' && options.length >= 5 ? 'px-1.5 text-[11px]' : SEG_TRIGGER_SIZE[size],
                 active
                   ? accentSelected
                     ? 'font-semibold text-[var(--orange-primary)]'
@@ -525,6 +553,9 @@ export const OrangeSegmentedTabs = React.forwardRef<HTMLDivElement, OrangeSegmen
             >
               {opt.icon}
               <span className="truncate">{opt.label}</span>
+              {opt.modifiedDot && (
+                <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--orange-primary)]" />
+              )}
             </button>
           );
         })}

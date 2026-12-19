@@ -56,6 +56,10 @@ export interface OrangeThemeProviderProps {
   onRailSideChange?: (side: OrangeRailSide) => void;
   simulation?: OrangeFoldSimulation | null;
   applyToRoot?: boolean;
+  /** 开启后同步维护 `html.dark` / `html.light` class，便于 Tailwind `dark:` 与宿主页首帧脚本一致 */
+  syncDarkClass?: boolean;
+  /** 同步更新 `<meta name="theme-color">` 以适配 PWA/移动状态栏颜色 */
+  themeColorMeta?: { light: string; dark: string };
   className?: string;
 }
 
@@ -82,6 +86,8 @@ export function OrangeThemeProvider({
   onRailSideChange,
   simulation,
   applyToRoot = true,
+  syncDarkClass = false,
+  themeColorMeta,
   className,
 }: OrangeThemeProviderProps) {
   const [uncontrolledMode, setUncontrolledMode] = useState<OrangeThemeMode>(defaultMode);
@@ -90,7 +96,11 @@ export function OrangeThemeProvider({
   const [uncontrolledDensity, setUncontrolledDensity] = useState<OrangeDensity>(defaultDensity);
   const [uncontrolledNavStyle, setUncontrolledNavStyle] = useState<OrangeNavStyle>(defaultNavStyle);
   const [uncontrolledRailSide, setUncontrolledRailSide] = useState<OrangeRailSide>(defaultRailSide);
-  const [systemDark, setSystemDark] = useState<boolean>(false);
+  const [systemDark, setSystemDark] = useState<boolean>(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : false,
+  );
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
@@ -194,11 +204,22 @@ export function OrangeThemeProvider({
     const prevTheme = root.dataset.orangeTheme;
     const prevDensity = root.dataset.orangeDensity;
     const prevColorScheme = root.style.colorScheme;
+    const hadDark = root.classList.contains('dark');
+    const hadLight = root.classList.contains('light');
+    const metaEl = themeColorMeta ? document.querySelector<HTMLMetaElement>('meta[name="theme-color"]') : null;
+    const prevMetaColor = metaEl?.getAttribute('content') ?? null;
     const prevVars = Object.keys(cssVars).map((key) => [key, root.style.getPropertyValue(key)] as const);
 
     root.dataset.orangeTheme = resolvedDark ? 'dark' : 'light';
     root.dataset.orangeDensity = density;
     root.style.colorScheme = resolvedDark ? 'dark' : 'light';
+    if (syncDarkClass) {
+      root.classList.toggle('dark', resolvedDark);
+      root.classList.toggle('light', !resolvedDark);
+    }
+    if (metaEl && themeColorMeta) {
+      metaEl.setAttribute('content', resolvedDark ? themeColorMeta.dark : themeColorMeta.light);
+    }
     for (const [key, val] of Object.entries(cssVars)) {
       root.style.setProperty(key, val);
     }
@@ -209,12 +230,20 @@ export function OrangeThemeProvider({
       if (prevDensity === undefined) delete root.dataset.orangeDensity;
       else root.dataset.orangeDensity = prevDensity;
       root.style.colorScheme = prevColorScheme;
+      if (syncDarkClass) {
+        root.classList.toggle('dark', hadDark);
+        root.classList.toggle('light', hadLight);
+      }
+      if (metaEl) {
+        if (prevMetaColor === null) metaEl.removeAttribute('content');
+        else metaEl.setAttribute('content', prevMetaColor);
+      }
       for (const [key, prevVal] of prevVars) {
         if (prevVal) root.style.setProperty(key, prevVal);
         else root.style.removeProperty(key);
       }
     };
-  }, [applyToRoot, resolvedDark, density, cssVars]);
+  }, [applyToRoot, resolvedDark, density, cssVars, syncDarkClass, themeColorMeta?.light, themeColorMeta?.dark]);
 
   const value = useMemo<OrangeThemeContextValue>(
     () => ({

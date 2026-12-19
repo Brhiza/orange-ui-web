@@ -13,6 +13,7 @@ export function useScrollEdgeFade<T extends HTMLElement>(
   ref: React.RefObject<T | null>,
   deps: readonly unknown[] = [],
   fadeSizePx = 16,
+  observeMutations = true,
 ): ScrollEdgeFadeState {
   const [edges, setEdges] = useState<{ left: boolean; right: boolean }>({
     left: false,
@@ -34,31 +35,37 @@ export function useScrollEdgeFade<T extends HTMLElement>(
     measure();
     el.addEventListener('scroll', measure, { passive: true });
     let ro: ResizeObserver | undefined;
+    let mo: MutationObserver | undefined;
     let rafId: number | null = null;
+    const scheduleMeasure = () => {
+      if (typeof requestAnimationFrame !== 'function') {
+        measure();
+        return;
+      }
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        measure();
+      });
+    };
     if (typeof ResizeObserver !== 'undefined') {
-      const scheduleMeasure = () => {
-        if (typeof requestAnimationFrame !== 'function') {
-          measure();
-          return;
-        }
-        if (rafId !== null) return;
-        rafId = requestAnimationFrame(() => {
-          rafId = null;
-          measure();
-        });
-      };
       ro = new ResizeObserver(scheduleMeasure);
       ro.observe(el);
+    }
+    if (observeMutations && typeof MutationObserver !== 'undefined') {
+      mo = new MutationObserver(scheduleMeasure);
+      mo.observe(el, { childList: true, subtree: true });
     }
     return () => {
       el.removeEventListener('scroll', measure);
       ro?.disconnect();
+      mo?.disconnect();
       if (rafId !== null && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(rafId);
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [measure, ...deps]);
+  }, [measure, observeMutations, ...deps]);
 
   let style: React.CSSProperties | undefined;
   if (edges.left && edges.right) {

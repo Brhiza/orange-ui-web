@@ -46,6 +46,27 @@ export interface OrangeToastContextValue {
 
 const OrangeToastContext = createContext<OrangeToastContextValue | null>(null);
 
+let activeToastApi: OrangeToastContextValue | null = null;
+
+/**
+ * 命令式 Toast 入口（可在 Zustand / 工具函数等非 React 组件内直接调用）。
+ */
+export const orangeToast = {
+  show(
+    message: string,
+    toneOrOptions?: OrangeToastTone | OrangeToastOptions,
+    extraOptions?: Omit<OrangeToastOptions, 'tone'>,
+  ): number {
+    return activeToastApi ? activeToastApi.showToast(message, toneOrOptions, extraOptions) : -1;
+  },
+  dismiss(id: number): void {
+    activeToastApi?.dismissToast(id);
+  },
+  clear(): void {
+    activeToastApi?.clearToasts();
+  },
+};
+
 export interface OrangeToastProviderProps {
   children: React.ReactNode;
   /** `'auto'`：桌面端（>=900px）右上角避开子页签栏，手机/折叠屏底部居中避开悬浮底栏 */
@@ -146,11 +167,20 @@ export function OrangeToastProvider({ children, placement = 'auto' }: OrangeToas
     [showToast, dismissToast, clearToasts],
   );
 
+  useEffect(() => {
+    activeToastApi = contextValue;
+    return () => {
+      if (activeToastApi === contextValue) {
+        activeToastApi = null;
+      }
+    };
+  }, [contextValue]);
+
   const fallbackPositionClass =
     resolvedPlacement === 'top-end'
       ? 'top-[calc(64px+env(safe-area-inset-top,0px))] right-[calc(16px+env(safe-area-inset-right,0px))] items-end'
       : resolvedPlacement === 'bottom-center'
-        ? 'bottom-[calc(84px+env(safe-area-inset-bottom,0px))] inset-x-0 items-center px-4'
+        ? 'bottom-[calc(var(--orange-toast-bottom-offset,84px)+env(safe-area-inset-bottom,0px))] inset-x-0 items-center px-4'
         : 'top-[calc(12px+env(safe-area-inset-top,0px))] inset-x-0 items-center px-4';
 
   return (
@@ -190,7 +220,7 @@ export function OrangeToastProvider({ children, placement = 'auto' }: OrangeToas
               key={item.id}
               role={item.tone === 'destructive' ? 'alert' : 'status'}
               level="L4"
-              className="orange-toast-item pointer-events-auto flex max-w-[min(92vw,420px)] items-center gap-2.5 rounded-[20px] px-4 py-2.5 text-[14px] font-medium text-[var(--orange-text-primary)]"
+              className="orange-toast-item pointer-events-auto flex max-w-[min(calc(100vw-24px),420px)] items-center gap-2.5 rounded-[20px] px-4 py-2.5 text-[14px] font-medium text-[var(--orange-text-primary)]"
             >
               <Icon className={cn('h-4 w-4 shrink-0', iconColor)} aria-hidden="true" />
               <span className="min-w-0 break-words">{item.message}</span>
@@ -201,7 +231,7 @@ export function OrangeToastProvider({ children, placement = 'auto' }: OrangeToas
                     item.action?.onClick();
                     dismissToast(item.id);
                   }}
-                  className="orange-press-button ml-0.5 shrink-0 rounded-full bg-[var(--orange-primary)]/14 px-2.5 py-0.5 text-[12px] font-semibold text-[var(--orange-primary)] hover:bg-[var(--orange-primary)]/22"
+                  className="orange-press-button ml-0.5 shrink-0 whitespace-nowrap rounded-full bg-[var(--orange-primary)]/14 px-2.5 py-0.5 text-[12px] font-semibold text-[var(--orange-primary)] hover:bg-[var(--orange-primary)]/22"
                 >
                   {item.action.label}
                 </button>

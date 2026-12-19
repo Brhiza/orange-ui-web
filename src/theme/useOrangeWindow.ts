@@ -1,6 +1,9 @@
 import React, { createContext, useContext, useEffect, useMemo, useState, type RefObject } from 'react';
 
 export type OrangeWidthClass = 'compact' | 'medium' | 'expanded';
+export type OrangeHeightClass = 'compact' | 'medium' | 'expanded';
+export type OrangeOrientation = 'portrait' | 'landscape';
+export type OrangePointerType = 'fine' | 'coarse';
 export type OrangeFoldPosture = 'flat' | 'book' | 'tabletop';
 export type OrangeHingeOrientation = 'none' | 'vertical' | 'horizontal';
 export type OrangeFormFactor = 'phone' | 'fold-inner' | 'desktop' | 'ultrawide';
@@ -31,10 +34,18 @@ export interface OrangeWindowInfo {
   width: number;
   height: number;
   widthClass: OrangeWidthClass;
+  heightClass: OrangeHeightClass;
+  orientation: OrangeOrientation;
+  pointerType: OrangePointerType;
   formFactor: OrangeFormFactor;
   isFoldInner: boolean;
   isLargeScreen: boolean;
   isExpanded: boolean;
+  isCompactHeight: boolean;
+  /** 宽 >= 520 且宽 > 高，或精细指针桌面端宽 >= 680 时启用左右分屏；折叠屏与平板竖屏保持上下宽底栏结构 */
+  isLandscapeSplit: boolean;
+  isWideBottom: boolean;
+  isCompactLandscape: boolean;
   /** >= 900px 启用桌面/横屏平板左侧 224px 常驻宽侧栏（避开 Fold6 841dp 内屏） */
   usePermanentSidebar: boolean;
   isUltrawide: boolean;
@@ -124,6 +135,7 @@ export function deriveFoldStateFromSegments(
 }
 
 export interface ClassifyOrangeWindowOptions {
+  pointerType?: OrangePointerType;
   posture?: OrangeFoldPosture;
   hinge?: OrangeHingeInfo;
   segments?: OrangeViewportSegment[];
@@ -135,14 +147,25 @@ export function classifyOrangeWindow(
   height = 900,
   options?: ClassifyOrangeWindowOptions,
 ): OrangeWindowInfo {
+  const safeW = Math.max(0, width);
+  const safeH = Math.max(0, height);
+  const pointerType: OrangePointerType = options?.pointerType ?? 'coarse';
   const widthClass: OrangeWidthClass =
-    width < 600 ? 'compact' : width < 840 ? 'medium' : 'expanded';
+    safeW < 600 ? 'compact' : safeW < 840 ? 'medium' : 'expanded';
+  const heightClass: OrangeHeightClass =
+    safeH < 520 ? 'compact' : safeH < 900 ? 'medium' : 'expanded';
+  const orientation: OrangeOrientation = safeW > safeH ? 'landscape' : 'portrait';
+  const isCompactHeight = safeH < 520;
+  const isLandscapeSplit =
+    (safeW >= 520 && safeW > safeH) || (pointerType === 'fine' && safeW >= 680);
+  const isWideBottom = !isLandscapeSplit && safeW >= 600;
+  const isCompactLandscape = isLandscapeSplit && safeH < 520;
   const formFactor: OrangeFormFactor =
-    width < 600
+    safeW < 600
       ? 'phone'
-      : width < 900
+      : safeW < 900
         ? 'fold-inner'
-        : width < 1440
+        : safeW < 1440
           ? 'desktop'
           : 'ultrawide';
   const posture: OrangeFoldPosture = options?.posture ?? 'flat';
@@ -156,18 +179,25 @@ export function classifyOrangeWindow(
   };
   const isLargeScreen = widthClass !== 'compact';
   return {
-    width,
-    height,
+    width: safeW,
+    height: safeH,
     widthClass,
+    heightClass,
+    orientation,
+    pointerType,
     formFactor,
-    isFoldInner: width >= 600 && width < 900,
+    isFoldInner: safeW >= 600 && safeW < 900,
     isLargeScreen,
     isExpanded: widthClass === 'expanded',
-    usePermanentSidebar: width >= 900,
-    isUltrawide: width >= 1440,
-    useThreePaneLayout: width >= 1440,
+    isCompactHeight,
+    isLandscapeSplit,
+    isWideBottom,
+    isCompactLandscape,
+    usePermanentSidebar: safeW >= 900,
+    isUltrawide: safeW >= 1440,
+    useThreePaneLayout: safeW >= 1440,
     useNavigationRail: isLargeScreen,
-    useTwoPaneLayout: width >= 600 || posture !== 'flat' || hinge.isSeparating,
+    useTwoPaneLayout: safeW >= 600 || posture !== 'flat' || hinge.isSeparating,
     posture,
     hinge,
     segments: options?.segments ?? [],
@@ -299,12 +329,23 @@ function buildSimulatedSnapshot(
   });
 }
 
+function readLivePointerType(): OrangePointerType {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return 'coarse';
+  }
+  return window.matchMedia('(pointer: fine)').matches ? 'fine' : 'coarse';
+}
+
 export function useOrangeWindow(
   overrideWidth?: number,
   containerRef?: RefObject<HTMLElement | null>,
 ): OrangeWindowInfo {
   const contextSim = useOrangeFoldSimulation();
-  const [liveSize, setLiveSize] = useState<{ w: number; h: number }>({ w: 1280, h: 800 });
+  const [liveSize, setLiveSize] = useState<{ w: number; h: number }>(() =>
+    typeof window !== 'undefined'
+      ? { w: window.innerWidth, h: window.innerHeight }
+      : { w: 1280, h: 800 },
+  );
   const [foldVersion, setFoldVersion] = useState(0);
 
   useEffect(() => {
@@ -361,7 +402,8 @@ export function useOrangeWindow(
     const shouldListenWindowResize = overrideWidth !== undefined || !el || !ro;
     if (shouldListenWindowResize) {
       onResize();
-      window.addEventListener('resize', onResize);
+      window.addEventListener('resize', onResize, { passive: true });
+      window.addEventListener('orientationchange', onResize, { passive: true });
     }
 
     const nav = navigator as Navigator & { devicePosture?: DevicePostureLike };
@@ -373,6 +415,7 @@ export function useOrangeWindow(
             window.matchMedia('(horizontal-viewport-segments: 2)'),
             window.matchMedia('(vertical-viewport-segments: 2)'),
             window.matchMedia('(device-posture: folded)'),
+            window.matchMedia('(pointer: fine)'),
           ]
         : [];
     for (const mq of mediaQueries) {
@@ -384,7 +427,10 @@ export function useOrangeWindow(
       if (rafId !== null && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(rafId);
       }
-      if (shouldListenWindowResize) window.removeEventListener('resize', onResize);
+      if (shouldListenWindowResize) {
+        window.removeEventListener('resize', onResize);
+        window.removeEventListener('orientationchange', onResize);
+      }
       nav.devicePosture?.removeEventListener('change', onFoldChange);
       for (const mq of mediaQueries) {
         mq.removeEventListener('change', onFoldChange);
@@ -403,7 +449,9 @@ export function useOrangeWindow(
       return buildSimulatedSnapshot(contextSim, liveSize.w, liveSize.h);
     }
     const snapshot = readLiveFoldSnapshot(liveSize.w, liveSize.h);
+    const pointerType = readLivePointerType();
     return classifyOrangeWindow(liveSize.w, liveSize.h, {
+      pointerType,
       posture: snapshot.posture,
       hinge: snapshot.hinge,
       segments: snapshot.segments,

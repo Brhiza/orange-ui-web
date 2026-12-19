@@ -9,7 +9,8 @@ export interface OrangeTextFieldProps
   onChange: (value: string) => void;
   error?: string;
   clearable?: boolean;
-  size?: 'sm' | 'md';
+  size?: 'xs' | 'sm' | 'md';
+  bordered?: boolean;
 }
 
 export const OrangeTextField = React.forwardRef<HTMLInputElement, OrangeTextFieldProps>(
@@ -21,6 +22,7 @@ export const OrangeTextField = React.forwardRef<HTMLInputElement, OrangeTextFiel
       error,
       clearable = true,
       size = 'md',
+      bordered = false,
       id,
       className,
       disabled,
@@ -53,15 +55,19 @@ export const OrangeTextField = React.forwardRef<HTMLInputElement, OrangeTextFiel
         )}
         <div
           className={cn(
-            'flex items-center gap-2 rounded-[12px] border transition-colors',
-            size === 'sm'
-              ? 'h-[var(--orange-control-h-sm)] px-[var(--orange-control-px-sm)]'
-              : 'h-[var(--orange-control-h-md)] px-[var(--orange-control-px-md)]',
+            'flex items-center gap-2 border transition-colors',
+            size === 'xs'
+              ? 'h-[var(--orange-control-h-xs)] rounded-[10px] px-2.5'
+              : size === 'sm'
+                ? 'h-[var(--orange-control-h-sm)] rounded-[11px] px-[var(--orange-control-px-sm)]'
+                : 'h-[var(--orange-control-h-md)] rounded-[12px] px-[var(--orange-control-px-md)]',
             'bg-[var(--orange-input-surface)]',
             disabled && 'cursor-not-allowed opacity-45',
             error
               ? 'border-[var(--orange-destructive)]'
-              : 'border-transparent focus-within:border-[var(--orange-primary)]',
+              : bordered
+                ? 'border-[var(--orange-divider)] focus-within:border-[var(--orange-primary)]'
+                : 'border-transparent focus-within:border-[var(--orange-primary)]',
           )}
         >
           <input
@@ -73,7 +79,10 @@ export const OrangeTextField = React.forwardRef<HTMLInputElement, OrangeTextFiel
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? errorId : undefined}
             onChange={(e) => onChange(e.target.value)}
-            className="w-full min-w-0 bg-transparent text-[15px] text-[var(--orange-text-primary)] placeholder:text-[var(--orange-text-hint)] focus-visible:outline-none disabled:cursor-not-allowed"
+            className={cn(
+              'w-full min-w-0 bg-transparent text-[var(--orange-text-primary)] placeholder:text-[var(--orange-text-hint)] focus-visible:outline-none disabled:cursor-not-allowed',
+              size === 'xs' ? 'text-[12px]' : size === 'sm' ? 'text-[13px]' : 'text-[15px]',
+            )}
             {...props}
           />
           {clearable && safeValue.length > 0 && !disabled && !readOnly && (
@@ -108,7 +117,8 @@ export interface OrangeSearchBarProps
   onClear?: () => void;
   placeholder?: string;
   shortcutHint?: string;
-  size?: 'sm' | 'md';
+  size?: 'xs' | 'sm' | 'md';
+  bordered?: boolean;
   className?: string;
 }
 
@@ -121,6 +131,7 @@ export const OrangeSearchBar = React.forwardRef<HTMLInputElement, OrangeSearchBa
       placeholder = '搜索',
       shortcutHint,
       size = 'md',
+      bordered = false,
       disabled,
       className,
       'aria-label': ariaLabel,
@@ -141,15 +152,19 @@ export const OrangeSearchBar = React.forwardRef<HTMLInputElement, OrangeSearchBa
       <div
         className={cn(
           'flex min-w-0 items-center gap-2 rounded-full bg-[var(--orange-input-surface)]',
-          size === 'sm'
-          ? 'h-[var(--orange-control-h-sm)] px-[var(--orange-control-px-sm)]'
-          : 'h-[var(--orange-control-h-md)] px-[var(--orange-control-px-md)]',
-          'border border-transparent focus-within:border-[var(--orange-primary)]',
+          size === 'xs'
+            ? 'h-[var(--orange-control-h-xs)] px-2.5'
+            : size === 'sm'
+              ? 'h-[var(--orange-control-h-sm)] px-[var(--orange-control-px-sm)]'
+              : 'h-[var(--orange-control-h-md)] px-[var(--orange-control-px-md)]',
+          bordered
+            ? 'border border-[var(--orange-divider)] focus-within:border-[var(--orange-primary)]'
+            : 'border border-transparent focus-within:border-[var(--orange-primary)]',
           disabled && 'cursor-not-allowed opacity-45',
           className,
         )}
       >
-        <Search className="h-4 w-4 shrink-0 text-[var(--orange-text-secondary)]" aria-hidden="true" />
+        <Search className={cn('shrink-0 text-[var(--orange-text-secondary)]', size === 'xs' ? 'h-3.5 w-3.5' : 'h-4 w-4')} aria-hidden="true" />
         <input
           ref={setRef}
           type="search"
@@ -161,7 +176,7 @@ export const OrangeSearchBar = React.forwardRef<HTMLInputElement, OrangeSearchBa
           className={cn(
             'min-w-0 flex-1 bg-transparent text-[var(--orange-text-primary)] placeholder:text-[var(--orange-text-hint)] focus-visible:outline-none disabled:cursor-not-allowed',
             '[&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden',
-            size === 'sm' ? 'text-[13px]' : 'text-[14px]',
+            size === 'xs' ? 'text-[12px]' : size === 'sm' ? 'text-[13px]' : 'text-[14px]',
           )}
           {...props}
         />

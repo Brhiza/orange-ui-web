@@ -30,14 +30,14 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run tests
-        run: npm run test
-
       - name: Typecheck
         run: npm run typecheck
 
       - name: Build library artifacts
         run: npm run build:lib
+
+      - name: Run tests
+        run: npm run test
 
       - name: Pack npm tarball and verify contents
         id: pack
@@ -51,6 +51,8 @@ jobs:
           for required in \
             "package/dist/orange-ui-web.js" \
             "package/dist/styles.css" \
+            "package/dist/tokens.css" \
+            "package/dist/tokens.d.ts" \
             "package/dist/index.d.ts" \
             "package/tokens/orange-tokens.json"; do
             if ! grep -qxF "$required" release-artifacts/contents.txt; then

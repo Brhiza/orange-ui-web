@@ -42,6 +42,16 @@ export function App() {
 }
 ```
 
+桌面端紧凑工作台可在 `OrangeThemeProvider` 传入 `density="compact"`（对应 `data-orange-density="compact"`，粗指触控设备会自动保底不缩减热区）。
+
+宿主已使用 Tailwind v4 时，也可改为引入纯变量样式（零 Preflight）并显式扫描组件产物：
+
+```css
+@import "tailwindcss";
+@import "orange-ui-web/tokens.css";
+@source "../node_modules/orange-ui-web/dist";
+```
+
 ## 远程安装与本地联调
 
 ### 1. 远程安装（推荐，适用于正式项目 / CI / Cloudflare Pages / Docker）

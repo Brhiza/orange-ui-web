@@ -10,7 +10,7 @@ const VARIANT_CLASSES: Record<OrangeButtonVariant, string> = {
   primary:
     'bg-[var(--orange-primary)] text-[var(--orange-on-primary)] hover:brightness-105',
   secondary:
-    'bg-[var(--orange-button-gray-fill)] text-[var(--orange-button-gray-text)] hover:brightness-95',
+    'bg-[var(--orange-button-gray-fill)] text-[var(--orange-button-gray-text)] hover:bg-[var(--orange-button-gray-hover)]',
   tonal:
     'bg-[var(--orange-primary)]/14 text-[var(--orange-primary)] hover:bg-[var(--orange-primary)]/20',
   destructive:
@@ -22,10 +22,10 @@ const VARIANT_CLASSES: Record<OrangeButtonVariant, string> = {
 };
 
 const SIZE_CLASSES: Record<OrangeButtonSize, string> = {
-  xs: 'h-7 px-2.5 text-[12px] rounded-[9px]',
-  sm: 'h-8 px-3 text-[13px] rounded-[10px]',
-  md: 'h-10 px-4 text-[15px] rounded-[12px]',
-  lg: 'h-[46px] px-5 text-[15px] rounded-[14px]',
+  xs: 'h-[var(--orange-control-h-xs)] px-2.5 text-[12px] rounded-[9px]',
+  sm: 'h-[var(--orange-control-h-sm)] px-[var(--orange-control-px-sm)] text-[13px] rounded-[10px]',
+  md: 'h-[var(--orange-control-h-md)] px-4 text-[15px] rounded-[12px]',
+  lg: 'h-[var(--orange-control-h-lg)] px-5 text-[15px] rounded-[14px]',
 };
 
 export interface OrangeButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -56,8 +56,9 @@ export const OrangeButton = React.forwardRef<HTMLButtonElement, OrangeButtonProp
         ref={ref}
         type={type}
         disabled={isDisabled}
+        aria-busy={loading || undefined}
         className={cn(
-          'orange-press-button inline-flex items-center justify-center gap-2 font-medium select-none',
+          'orange-press-button inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap font-medium select-none',
           'disabled:pointer-events-none disabled:opacity-45',
           VARIANT_CLASSES[variant],
           SIZE_CLASSES[size],
@@ -66,7 +67,7 @@ export const OrangeButton = React.forwardRef<HTMLButtonElement, OrangeButtonProp
         )}
         {...props}
       >
-        {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+        {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
         {children}
       </button>
     );
@@ -83,9 +84,9 @@ export interface OrangeIconButtonProps extends React.ButtonHTMLAttributes<HTMLBu
 }
 
 const ICON_BTN_SIZE: Record<'xs' | 'sm' | 'md', string> = {
-  xs: 'h-7 w-7',
-  sm: 'h-8 w-8',
-  md: 'h-[38px] w-[38px]',
+  xs: 'h-[var(--orange-control-h-xs)] w-[var(--orange-control-h-xs)] orange-hit-expand',
+  sm: 'h-[var(--orange-control-h-sm)] w-[var(--orange-control-h-sm)] orange-hit-expand',
+  md: 'h-[var(--orange-control-h-md)] w-[var(--orange-control-h-md)]',
 };
 
 export const OrangeIconButton = React.forwardRef<HTMLButtonElement, OrangeIconButtonProps>(
@@ -110,8 +111,10 @@ export const OrangeIconButton = React.forwardRef<HTMLButtonElement, OrangeIconBu
         ref={ref}
         type={type}
         disabled={disabled || loading}
+        aria-busy={loading || undefined}
+        aria-pressed={props['aria-pressed'] ?? (selected ? true : undefined)}
         className={cn(
-          'orange-press-toolbar relative inline-flex items-center justify-center rounded-full select-none',
+          'orange-press-toolbar relative inline-flex shrink-0 items-center justify-center rounded-full select-none',
           'disabled:pointer-events-none disabled:opacity-45',
           ICON_BTN_SIZE[size],
           VARIANT_CLASSES[resolvedVariant],
@@ -120,7 +123,7 @@ export const OrangeIconButton = React.forwardRef<HTMLButtonElement, OrangeIconBu
         )}
         {...props}
       >
-        {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : children}
+        {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : children}
         {badgeColor && (
           <span
             aria-hidden="true"
@@ -141,41 +144,45 @@ export interface OrangeHotCornerButtonProps extends React.ButtonHTMLAttributes<H
 /**
  * Duo 右下角 54px 圆形热区按钮。
  */
-export function OrangeHotCornerButton({
-  emphasized = false,
-  className,
-  type = 'button',
-  children,
-  ...props
-}: OrangeHotCornerButtonProps) {
-  if (emphasized) {
+export const OrangeHotCornerButton = React.forwardRef<HTMLButtonElement, OrangeHotCornerButtonProps>(
+  ({ emphasized = false, className, type = 'button', children, ...props }, ref) => {
+    if (emphasized) {
+      return (
+        <button
+          ref={ref}
+          type={type}
+          className={cn(
+            'orange-press-fab inline-flex h-[54px] w-[54px] shrink-0 select-none items-center justify-center rounded-full',
+            'bg-[var(--orange-primary)] text-[var(--orange-on-primary)] shadow-[0_10px_28px_rgba(0,0,0,0.22)]',
+            'disabled:pointer-events-none disabled:opacity-45',
+            className,
+          )}
+          {...props}
+        >
+          {children}
+        </button>
+      );
+    }
     return (
       <button
+        ref={ref}
         type={type}
         className={cn(
-          'orange-press-fab flex h-[54px] w-[54px] items-center justify-center rounded-full',
-          'bg-[var(--orange-primary)] text-[var(--orange-on-primary)] shadow-[0_10px_28px_rgba(0,0,0,0.22)]',
+          'orange-press-fab inline-flex h-[54px] w-[54px] shrink-0 select-none items-center justify-center rounded-full',
+          'disabled:pointer-events-none disabled:opacity-45',
           className,
         )}
         {...props}
       >
-        {children}
+        <OrangeGlassSurface
+          level="L1"
+          interactiveLight
+          className="flex h-full w-full items-center justify-center rounded-full text-[var(--orange-text-primary)]"
+        >
+          {children}
+        </OrangeGlassSurface>
       </button>
     );
-  }
-  return (
-    <button
-      type={type}
-      className={cn('orange-press-fab rounded-full', className)}
-      {...props}
-    >
-      <OrangeGlassSurface
-        level="L1"
-        interactiveLight
-        className="flex h-[54px] w-[54px] items-center justify-center rounded-full text-[var(--orange-text-primary)]"
-      >
-        {children}
-      </OrangeGlassSurface>
-    </button>
-  );
-}
+  },
+);
+OrangeHotCornerButton.displayName = 'OrangeHotCornerButton';

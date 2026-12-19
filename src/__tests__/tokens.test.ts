@@ -1,5 +1,4 @@
-// @ts-expect-error Vitest runs in Node where node:fs is available without @types/node
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import tokens from '../../tokens/orange-tokens.json';
 
@@ -21,22 +20,57 @@ describe('orange-tokens.json completeness', () => {
     expect(tokens.spacing.sidebarCollapsedWidth).toBe(68);
     expect(tokens.spacing.permanentSidebarWidth).toBe(224);
     expect(tokens.spacing.twoPaneLeftMaxWidth).toBe(360);
+    // L3 light glass surface stays bright enough for dark text readability
+    expect(tokens.glass.L3.lightBg).toContain('232');
   });
 });
 
-describe('orange.css Tailwind v4 cascade layer hygiene', () => {
-  it('wraps base elements in @layer base, dialog styles in @layer components, and guards closed dialogs', () => {
-    const css = readFileSync(new URL('../styles/orange.css', import.meta.url), 'utf8');
-    expect(css).toContain('@layer base');
-    expect(css).toContain('@layer components');
-    const layerCompIdx = css.indexOf('@layer components');
-    const dialogIdx = css.indexOf('dialog.orange-dialog {');
-    const sheetIdx = css.indexOf('dialog.orange-sheet {');
-    expect(layerCompIdx).toBeGreaterThan(-1);
-    expect(dialogIdx).toBeGreaterThan(layerCompIdx);
-    expect(sheetIdx).toBeGreaterThan(layerCompIdx);
-    expect(css).toContain('dialog.orange-dialog:not([open])');
-    expect(css).toContain('dialog.orange-sheet:not([open])');
-    expect(css).toContain('dialog.orange-action-sheet:not([open])');
+describe('orange CSS architecture & compiled dist artifacts', () => {
+  it('wraps base rules in zero-specificity :where() and keeps dark tokens on [data-orange-theme="dark"]', () => {
+    const tokensCss = readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8');
+    expect(tokensCss).not.toContain('@import "tailwindcss"');
+    expect(tokensCss).toContain('@layer base');
+    expect(tokensCss).toContain(':where(html)');
+    expect(tokensCss).toContain(':where(body)');
+    expect(tokensCss).toContain('[data-orange-theme="dark"]');
+    expect(tokensCss).toContain('[data-orange-theme="light"]');
+    expect(tokensCss).toContain('@layer components');
+    expect(tokensCss).toContain('dialog.orange-dialog:not([open])');
+    expect(tokensCss).toContain('dialog.orange-sheet:not([open])');
+    expect(tokensCss).toContain('dialog.orange-action-sheet:not([open])');
+    expect(tokensCss).toContain('html:has(dialog.orange-dialog:modal');
+    expect(tokensCss).toContain('.orange-toast-layer');
+    expect(tokensCss).toContain('.orange-hue-slider');
+    expect(tokensCss).toContain('--orange-control-h-md');
+    expect(tokensCss).toContain('touch-action: manipulation');
+    expect(tokensCss).toContain('.orange-hit-expand');
+    expect(tokensCss).toContain('.orange-no-scrollbar');
+    expect(tokensCss).toContain('@starting-style');
+    expect(tokensCss).toContain('orange-command-palette');
+    // Standard backdrop-filter must follow -webkit-backdrop-filter so css minifiers retain both
+    const glassIdx = tokensCss.indexOf('.orange-glass-l0,');
+    const glassSlice = tokensCss.slice(glassIdx, glassIdx + 400);
+    expect(glassSlice.indexOf('-webkit-backdrop-filter:')).toBeLessThan(
+      glassSlice.indexOf('\n    backdrop-filter:'),
+    );
+  });
+
+  it('compiles dist/styles.css with both backdrop-filter prefixes, de-prioritized theme layer, and zero dark:* collisions', () => {
+    const distStylesUrl = new URL('../../dist/styles.css', import.meta.url);
+    if (!existsSync(distStylesUrl) && !process.env.CI) return;
+    const compiled = readFileSync(distStylesUrl, 'utf8');
+    expect(compiled).toContain('@layer theme{:where(:root,:host){');
+    expect(compiled).toContain('-webkit-backdrop-filter:blur(');
+    expect(/[^-]backdrop-filter:blur\(/.test(compiled)).toBe(true);
+    expect(compiled).not.toContain('.dark\\:');
+    expect(compiled).not.toContain('@media (prefers-reduced-motion:reduce){*,');
+    expect(compiled).toContain('orange-toast-layer');
+    expect(compiled).toContain('orange-hit-expand');
+    expect(compiled).toContain('orange-command-palette');
+    expect(compiled).toContain('starting-style');
+
+    const distTokens = readFileSync(new URL('../../dist/tokens.css', import.meta.url), 'utf8');
+    expect(distTokens).not.toContain('tailwindcss');
+    expect(distTokens).not.toContain('::file-selector-button');
   });
 });

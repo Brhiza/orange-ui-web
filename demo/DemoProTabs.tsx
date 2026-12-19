@@ -21,6 +21,8 @@ import {
   OrangeThreePaneLayout,
   OrangeTreeView,
   OrangeTypingIndicator,
+  formatShortcut,
+  useOrangeRuntime,
   useOrangeToast,
   useOrangeWindow,
   type OrangeColumnDef,
@@ -227,8 +229,15 @@ const MEDIA_ITEMS: OrangeMediaItem[] = [
 export function WorkbenchTab({ onOpenPalette }: { onOpenPalette: () => void }) {
   const { showToast } = useOrangeToast();
   const win = useOrangeWindow();
+  const runtime = useOrangeRuntime();
   const [selectedId, setSelectedId] = useState('fold');
   const [inspectorOpen, setInspectorOpen] = useState(() => win.useThreePaneLayout);
+
+  useEffect(() => {
+    if (win.useThreePaneLayout) {
+      setInspectorOpen(true);
+    }
+  }, [win.useThreePaneLayout]);
   const [viewerOpen, setViewerOpen] = useState(false);
   const [viewerIndex, setViewerIndex] = useState(0);
   const [files, setFiles] = useState([
@@ -274,7 +283,7 @@ export function WorkbenchTab({ onOpenPalette }: { onOpenPalette: () => void }) {
                   </OrangeButton>
                   <OrangeButton size="sm" onClick={onOpenPalette}>
                     <Terminal className="h-3.5 w-3.5" />
-                    ⌘K
+                    {formatShortcut('Mod+K', runtime.os)}
                   </OrangeButton>
                 </div>
               </OrangeCard>

@@ -1,12 +1,12 @@
-import React from 'react';
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as SelectPrimitive from '@radix-ui/react-select';
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
 import * as TooltipPrimitive from '@radix-ui/react-tooltip';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, Search, X } from 'lucide-react';
 import { cn } from './cn.js';
 import { useOrangePortalContainer } from './OrangePortalContext.js';
-import { formatShortcut } from '../theme/useOrangeRuntime.js';
+import { formatShortcut, useOrangeRuntime } from '../theme/useOrangeRuntime.js';
 import { OrangeGlassSurface } from '../glass/OrangeGlassSurface.js';
 
 export interface OrangeSelectOption {
@@ -15,67 +15,310 @@ export interface OrangeSelectOption {
   disabled?: boolean;
 }
 
+const EMPTY_SELECT_SENTINEL = '__orange_empty__';
+
+export function encodeSelectValue(value: string): string {
+  return value === '' ? EMPTY_SELECT_SENTINEL : value;
+}
+
+export function decodeSelectValue(value: string): string {
+  return value === EMPTY_SELECT_SENTINEL ? '' : value;
+}
+
+export function filterSelectOptions(
+  options: OrangeSelectOption[],
+  query: string,
+): OrangeSelectOption[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return options;
+  return options.filter(
+    (opt) => opt.label.toLowerCase().includes(q) || opt.value.toLowerCase().includes(q),
+  );
+}
+
 export interface OrangeSelectProps {
   value: string;
   onValueChange: (value: string) => void;
   options: OrangeSelectOption[];
   placeholder?: string;
   disabled?: boolean;
+  size?: 'sm' | 'md';
+  searchable?: boolean;
+  searchPlaceholder?: string;
   'aria-label'?: string;
   className?: string;
 }
 
-export function OrangeSelect({
-  value,
-  onValueChange,
-  options,
-  placeholder = '请选择',
-  disabled = false,
-  className,
-  ...props
-}: OrangeSelectProps) {
-  const portalContainer = useOrangePortalContainer();
-  return (
-    <SelectPrimitive.Root value={value} onValueChange={onValueChange} disabled={disabled}>
-      <SelectPrimitive.Trigger
-        aria-label={props['aria-label']}
-        className={cn(
-          'orange-press-button inline-flex h-[40px] min-w-[140px] items-center justify-between gap-2 rounded-[12px] bg-[var(--orange-input-surface)] px-3 text-[14px] font-medium text-[var(--orange-text-primary)]',
-          'disabled:cursor-not-allowed disabled:opacity-45',
-          className,
-        )}
-      >
-        <SelectPrimitive.Value placeholder={placeholder} />
-        <SelectPrimitive.Icon>
-          <ChevronDown className="h-4 w-4 text-[var(--orange-text-secondary)]" />
-        </SelectPrimitive.Icon>
-      </SelectPrimitive.Trigger>
-      <SelectPrimitive.Portal container={portalContainer}>
-        <SelectPrimitive.Content
-          position="popper"
-          sideOffset={6}
-          className="z-50 min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-[17px] border border-[var(--orange-divider)] bg-[var(--orange-floating-surface)]/95 p-1.5 shadow-[0_14px_38px_rgba(0,0,0,0.2)] backdrop-blur-xl"
+export const OrangeSelect = React.forwardRef<HTMLButtonElement, OrangeSelectProps>(
+  (
+    {
+      value,
+      onValueChange,
+      options,
+      placeholder = '请选择',
+      disabled = false,
+      size = 'md',
+      searchable,
+      searchPlaceholder = '搜索选项...',
+      className,
+      ...props
+    },
+    ref,
+  ) => {
+    const portalContainer = useOrangePortalContainer();
+    const runtime = useOrangeRuntime();
+    const listboxId = useId();
+    const [open, setOpen] = useState(false);
+    const [query, setQuery] = useState('');
+    const [activeIndex, setActiveIndex] = useState(0);
+    const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+    const isSearchable = searchable ?? options.length >= 10;
+    const hasEmptyOption = useMemo(() => options.some((opt) => opt.value === ''), [options]);
+    const selectedOption = useMemo(
+      () => options.find((opt) => opt.value === value),
+      [options, value],
+    );
+    const filteredOptions = useMemo(
+      () => filterSelectOptions(options, query),
+      [options, query],
+    );
+
+    useEffect(() => {
+      if (!open) return;
+      const selectedIdx = filteredOptions.findIndex((opt) => opt.value === value && !opt.disabled);
+      const firstEnabled = filteredOptions.findIndex((opt) => !opt.disabled);
+      setActiveIndex(selectedIdx >= 0 ? selectedIdx : Math.max(0, firstEnabled));
+    }, [open, query, filteredOptions, value]);
+
+    useEffect(() => {
+      if (!open || !isSearchable) return;
+      const node = optionRefs.current[activeIndex];
+      if (node && typeof node.scrollIntoView === 'function') {
+        node.scrollIntoView({ block: 'nearest' });
+      }
+    }, [activeIndex, open, isSearchable]);
+
+    const triggerClassName = cn(
+      'orange-press-button inline-flex w-full min-w-0 items-center justify-between gap-1.5 bg-[var(--orange-input-surface)] font-medium text-[var(--orange-text-primary)]',
+      'data-[placeholder]:text-[var(--orange-text-hint)]',
+      size === 'sm'
+        ? 'h-[var(--orange-control-h-sm)] rounded-[10px] px-[var(--orange-control-px-sm)] text-[13px]'
+        : 'h-[var(--orange-control-h-md)] rounded-[12px] px-[var(--orange-control-px-md)] text-[14px]',
+      'disabled:cursor-not-allowed disabled:opacity-45',
+      className,
+    );
+
+    if (isSearchable) {
+      const safeActiveIndex =
+        filteredOptions.length > 0 ? Math.min(activeIndex, filteredOptions.length - 1) : -1;
+      const activeOption = safeActiveIndex >= 0 ? filteredOptions[safeActiveIndex] : undefined;
+
+      const moveActive = (dir: 1 | -1) => {
+        const len = filteredOptions.length;
+        if (len === 0) return;
+        for (let step = 1; step <= len; step++) {
+          const next = (safeActiveIndex + dir * step + len) % len;
+          if (!filteredOptions[next].disabled) {
+            setActiveIndex(next);
+            return;
+          }
+        }
+      };
+
+      return (
+        <PopoverPrimitive.Root
+          open={open}
+          onOpenChange={(next) => {
+            setOpen(next);
+            if (!next) setQuery('');
+          }}
         >
-          <SelectPrimitive.Viewport>
-            {options.map((opt) => (
-              <SelectPrimitive.Item
-                key={opt.value}
-                value={opt.value}
-                disabled={opt.disabled}
-                className="flex cursor-pointer select-none items-center justify-between gap-3 rounded-[11px] px-3 py-2 text-[14px] text-[var(--orange-text-primary)] outline-none data-[highlighted]:bg-[var(--orange-primary)]/12 data-[highlighted]:text-[var(--orange-primary)] data-[disabled]:opacity-40"
+          <PopoverPrimitive.Trigger asChild>
+            <button
+              ref={ref}
+              type="button"
+              role="combobox"
+              aria-expanded={open}
+              aria-haspopup="listbox"
+              aria-controls={open ? listboxId : undefined}
+              disabled={disabled}
+              aria-label={props['aria-label']}
+              title={selectedOption?.label ?? placeholder}
+              className={triggerClassName}
+            >
+              <span
+                className={cn(
+                  'min-w-0 flex-1 truncate text-left',
+                  !selectedOption && 'text-[var(--orange-text-hint)]',
+                )}
               >
-                <SelectPrimitive.ItemText>{opt.label}</SelectPrimitive.ItemText>
-                <SelectPrimitive.ItemIndicator>
-                  <Check className="h-3.5 w-3.5 text-[var(--orange-primary)]" />
-                </SelectPrimitive.ItemIndicator>
-              </SelectPrimitive.Item>
-            ))}
-          </SelectPrimitive.Viewport>
-        </SelectPrimitive.Content>
-      </SelectPrimitive.Portal>
-    </SelectPrimitive.Root>
-  );
-}
+                {selectedOption?.label ?? placeholder}
+              </span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--orange-text-secondary)]" aria-hidden="true" />
+            </button>
+          </PopoverPrimitive.Trigger>
+          <PopoverPrimitive.Portal container={portalContainer}>
+            <PopoverPrimitive.Content
+              align="start"
+              sideOffset={6}
+              collisionPadding={12}
+              className="orange-popover-anim z-50 w-[max(var(--radix-popover-trigger-width),220px)] max-w-[min(92vw,360px)] overflow-hidden rounded-[17px] border border-[var(--orange-divider)] bg-[var(--orange-floating-surface)]/95 p-1.5 shadow-[0_14px_38px_rgba(0,0,0,0.2)] backdrop-blur-xl"
+            >
+              <div className="flex items-center gap-1.5 border-b border-[var(--orange-divider)] px-2 pb-1.5 pt-1">
+                <Search className="h-3.5 w-3.5 shrink-0 text-[var(--orange-text-secondary)]" aria-hidden="true" />
+                <input
+                  type="text"
+                  role="searchbox"
+                  aria-label={searchPlaceholder}
+                  aria-controls={listboxId}
+                  aria-activedescendant={
+                    activeOption ? `${listboxId}-opt-${encodeSelectValue(activeOption.value)}` : undefined
+                  }
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing) return;
+                    if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      moveActive(1);
+                    } else if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      moveActive(-1);
+                    } else if (e.key === 'Enter' && activeOption && !activeOption.disabled) {
+                      e.preventDefault();
+                      onValueChange(activeOption.value);
+                      setOpen(false);
+                      setQuery('');
+                    }
+                  }}
+                  placeholder={searchPlaceholder}
+                  autoFocus={runtime.pointer !== 'coarse'}
+                  className="min-w-0 flex-1 bg-transparent text-[13px] text-[var(--orange-text-primary)] placeholder:text-[var(--orange-text-hint)] focus-visible:outline-none"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    aria-label="清空选项搜索"
+                    onClick={() => setQuery('')}
+                    className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-secondary)]"
+                  >
+                    <X className="h-2.5 w-2.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+              <div
+                id={listboxId}
+                role="listbox"
+                className="mt-1 flex max-h-[260px] flex-col gap-0.5 overflow-y-auto overscroll-contain"
+              >
+                {filteredOptions.length === 0 ? (
+                  <div className="px-3 py-4 text-center text-[12px] text-[var(--orange-text-secondary)]">
+                    无匹配选项
+                  </div>
+                ) : (
+                  filteredOptions.map((opt, idx) => {
+                    const active = opt.value === value;
+                    const highlighted = idx === safeActiveIndex;
+                    const encodedOpt = encodeSelectValue(opt.value);
+                    return (
+                      <button
+                        key={encodedOpt}
+                        id={`${listboxId}-opt-${encodedOpt}`}
+                        ref={(el) => {
+                          optionRefs.current[idx] = el;
+                        }}
+                        type="button"
+                        role="option"
+                        aria-selected={active}
+                        disabled={opt.disabled}
+                        onMouseEnter={() => {
+                          if (!opt.disabled) setActiveIndex(idx);
+                        }}
+                        onClick={() => {
+                          onValueChange(opt.value);
+                          setOpen(false);
+                          setQuery('');
+                        }}
+                        className={cn(
+                          'flex w-full cursor-pointer select-none items-center justify-between gap-2 rounded-[11px] px-3 py-[var(--orange-menu-item-y)] text-left text-[13px] outline-none transition-colors',
+                          active
+                            ? 'bg-[var(--orange-primary)]/12 font-medium text-[var(--orange-primary)]'
+                            : highlighted
+                              ? 'bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-primary)]'
+                              : 'text-[var(--orange-text-primary)] hover:bg-[var(--orange-button-gray-fill)]',
+                          opt.disabled && 'cursor-not-allowed opacity-40',
+                        )}
+                      >
+                        <span className="min-w-0 flex-1 truncate">{opt.label}</span>
+                        {active && (
+                          <Check className="h-3.5 w-3.5 shrink-0 text-[var(--orange-primary)]" aria-hidden="true" />
+                        )}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </PopoverPrimitive.Content>
+          </PopoverPrimitive.Portal>
+        </PopoverPrimitive.Root>
+      );
+    }
+
+    // Only encode "" to sentinel when an option explicitly uses ""; otherwise pass "" so Radix renders placeholder
+    const encodedValue = value === '' && !hasEmptyOption ? '' : encodeSelectValue(value);
+
+    return (
+      <SelectPrimitive.Root
+        value={encodedValue}
+        onValueChange={(next) => onValueChange(decodeSelectValue(next))}
+        disabled={disabled}
+      >
+        <SelectPrimitive.Trigger
+          ref={ref}
+          aria-label={props['aria-label']}
+          title={selectedOption?.label ?? placeholder}
+          className={triggerClassName}
+        >
+          <span className="min-w-0 flex-1 truncate text-left">
+            <SelectPrimitive.Value placeholder={placeholder} />
+          </span>
+          <SelectPrimitive.Icon asChild>
+            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--orange-text-secondary)]" aria-hidden="true" />
+          </SelectPrimitive.Icon>
+        </SelectPrimitive.Trigger>
+        <SelectPrimitive.Portal container={portalContainer}>
+          <SelectPrimitive.Content
+            position="popper"
+            sideOffset={6}
+            collisionPadding={12}
+            className="orange-popover-anim z-50 max-h-[min(320px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] max-w-[min(92vw,360px)] overflow-hidden rounded-[17px] border border-[var(--orange-divider)] bg-[var(--orange-floating-surface)]/95 p-1.5 shadow-[0_14px_38px_rgba(0,0,0,0.2)] backdrop-blur-xl"
+          >
+            <SelectPrimitive.Viewport className="max-h-[296px] overflow-y-auto overscroll-contain">
+              {options.map((opt) => {
+                const encodedOpt = encodeSelectValue(opt.value);
+                return (
+                  <SelectPrimitive.Item
+                    key={encodedOpt}
+                    value={encodedOpt}
+                    disabled={opt.disabled}
+                    className="flex cursor-pointer select-none items-center justify-between gap-3 rounded-[11px] px-3 py-[var(--orange-menu-item-y)] text-[14px] text-[var(--orange-text-primary)] outline-none data-[highlighted]:bg-[var(--orange-primary)]/12 data-[highlighted]:text-[var(--orange-primary)] data-[disabled]:opacity-40"
+                  >
+                    <SelectPrimitive.ItemText>{opt.label}</SelectPrimitive.ItemText>
+                    <SelectPrimitive.ItemIndicator>
+                      <Check className="h-3.5 w-3.5 shrink-0 text-[var(--orange-primary)]" aria-hidden="true" />
+                    </SelectPrimitive.ItemIndicator>
+                  </SelectPrimitive.Item>
+                );
+              })}
+            </SelectPrimitive.Viewport>
+          </SelectPrimitive.Content>
+        </SelectPrimitive.Portal>
+      </SelectPrimitive.Root>
+    );
+  },
+);
+OrangeSelect.displayName = 'OrangeSelect';
 
 export interface OrangeDropdownAction {
   type?: 'item' | 'separator';
@@ -91,23 +334,41 @@ export interface OrangeDropdownAction {
 export interface OrangeDropdownMenuProps {
   trigger: React.ReactNode;
   items: OrangeDropdownAction[];
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   align?: 'start' | 'center' | 'end';
+  side?: 'top' | 'right' | 'bottom' | 'left';
+  sideOffset?: number;
+  modal?: boolean;
+  className?: string;
 }
 
 export function OrangeDropdownMenu({
   trigger,
   items,
+  open,
+  onOpenChange,
   align = 'end',
+  side = 'bottom',
+  sideOffset = 6,
+  modal,
+  className,
 }: OrangeDropdownMenuProps) {
   const portalContainer = useOrangePortalContainer();
+  const runtime = useOrangeRuntime();
   return (
-    <DropdownMenuPrimitive.Root>
+    <DropdownMenuPrimitive.Root open={open} onOpenChange={onOpenChange} modal={modal}>
       <DropdownMenuPrimitive.Trigger asChild>{trigger}</DropdownMenuPrimitive.Trigger>
       <DropdownMenuPrimitive.Portal container={portalContainer}>
         <DropdownMenuPrimitive.Content
           align={align}
-          sideOffset={6}
-          className="z-50 min-w-[180px] rounded-[17px] border border-[var(--orange-divider)] bg-[var(--orange-floating-surface)]/95 p-1.5 shadow-[0_14px_38px_rgba(0,0,0,0.22)] backdrop-blur-xl"
+          side={side}
+          sideOffset={sideOffset}
+          collisionPadding={12}
+          className={cn(
+            'orange-popover-anim z-50 max-h-[min(320px,var(--radix-dropdown-menu-content-available-height))] min-w-[180px] max-w-[min(92vw,320px)] overflow-y-auto overscroll-contain rounded-[17px] border border-[var(--orange-divider)] bg-[var(--orange-floating-surface)]/95 p-1.5 shadow-[0_14px_38px_rgba(0,0,0,0.22)] backdrop-blur-xl',
+            className,
+          )}
         >
           {items.map((item) =>
             item.type === 'separator' ? (
@@ -121,20 +382,20 @@ export function OrangeDropdownMenu({
                 disabled={item.disabled}
                 onSelect={item.onSelect}
                 className={cn(
-                  'flex cursor-pointer select-none items-center justify-between gap-4 rounded-[11px] px-3 py-2 text-[14px] font-medium outline-none',
+                  'flex cursor-pointer select-none items-center justify-between gap-4 rounded-[11px] px-3 py-[var(--orange-menu-item-y)] text-[14px] font-medium outline-none',
                   'data-[disabled]:pointer-events-none data-[disabled]:opacity-40',
                   item.destructive
                     ? 'text-[var(--orange-destructive)] data-[highlighted]:bg-[var(--orange-destructive)]/12'
                     : 'text-[var(--orange-text-primary)] data-[highlighted]:bg-[var(--orange-primary)]/12 data-[highlighted]:text-[var(--orange-primary)]',
                 )}
               >
-                <span className="flex items-center gap-2">
+                <span className="flex min-w-0 items-center gap-2">
                   {item.icon}
-                  <span>{item.label}</span>
+                  <span className="truncate">{item.label}</span>
                 </span>
                 {item.shortcut && (
-                  <kbd className="text-[11px] text-[var(--orange-text-secondary)]">
-                    {formatShortcut(item.shortcut)}
+                  <kbd className="shrink-0 text-[11px] text-[var(--orange-text-secondary)]">
+                    {formatShortcut(item.shortcut, runtime.os)}
                   </kbd>
                 )}
               </DropdownMenuPrimitive.Item>
@@ -146,26 +407,71 @@ export function OrangeDropdownMenu({
   );
 }
 
-export function OrangeTooltipProvider({ children }: { children: React.ReactNode }) {
-  return <TooltipPrimitive.Provider delayDuration={250}>{children}</TooltipPrimitive.Provider>;
+export function OrangeTooltipProvider({
+  children,
+  delayDuration = 250,
+  skipDelayDuration = 300,
+}: {
+  children: React.ReactNode;
+  delayDuration?: number;
+  skipDelayDuration?: number;
+}) {
+  return (
+    <TooltipPrimitive.Provider delayDuration={delayDuration} skipDelayDuration={skipDelayDuration}>
+      {children}
+    </TooltipPrimitive.Provider>
+  );
 }
 
 export interface OrangeTooltipProps {
   content: React.ReactNode;
   children: React.ReactNode;
   side?: 'top' | 'right' | 'bottom' | 'left';
+  align?: 'start' | 'center' | 'end';
+  sideOffset?: number;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  disabled?: boolean;
+  allowOnTouch?: boolean;
+  className?: string;
 }
 
-export function OrangeTooltip({ content, children, side = 'top' }: OrangeTooltipProps) {
+export function OrangeTooltip({
+  content,
+  children,
+  side = 'top',
+  align = 'center',
+  sideOffset = 6,
+  open,
+  onOpenChange,
+  disabled = false,
+  allowOnTouch = false,
+  className,
+}: OrangeTooltipProps) {
   const portalContainer = useOrangePortalContainer();
+  const runtime = useOrangeRuntime();
+  if (
+    disabled ||
+    content === null ||
+    content === undefined ||
+    content === '' ||
+    (runtime.pointer === 'coarse' && !allowOnTouch && open === undefined)
+  ) {
+    return <>{children}</>;
+  }
   return (
-    <TooltipPrimitive.Root>
+    <TooltipPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
       <TooltipPrimitive.Portal container={portalContainer}>
         <TooltipPrimitive.Content
           side={side}
-          sideOffset={6}
-          className="z-50 rounded-[10px] border border-[var(--orange-divider)] bg-[var(--orange-floating-surface)] px-2.5 py-1.5 text-[12px] font-medium text-[var(--orange-text-primary)] shadow-md"
+          align={align}
+          sideOffset={sideOffset}
+          collisionPadding={12}
+          className={cn(
+            'orange-popover-anim z-50 max-w-[260px] break-words rounded-[10px] border border-[var(--orange-divider)] bg-[var(--orange-floating-surface)] px-2.5 py-1.5 text-[12px] font-medium text-[var(--orange-text-primary)] shadow-md',
+            className,
+          )}
         >
           {content}
         </TooltipPrimitive.Content>
@@ -206,13 +512,14 @@ export function OrangePopover({
           align={align}
           side={side}
           sideOffset={sideOffset}
-          className="z-50 focus:outline-none"
+          collisionPadding={12}
+          className="orange-popover-anim z-50 focus:outline-none"
         >
           <OrangeGlassSurface
             level="L4"
             tier={useGlass ? 'real' : 'off'}
             className={cn(
-              'w-[260px] rounded-[17px] p-3.5 text-[13px] text-[var(--orange-text-primary)] shadow-[0_14px_38px_rgba(0,0,0,0.22)]',
+              'w-[260px] max-w-[calc(100vw-24px)] rounded-[17px] p-3.5 text-[13px] text-[var(--orange-text-primary)] shadow-[0_14px_38px_rgba(0,0,0,0.22)]',
               className,
             )}
           >
@@ -233,59 +540,86 @@ export interface OrangeTextAreaProps
   autoResize?: boolean;
 }
 
-export function OrangeTextArea({
-  label,
-  value,
-  onChange,
-  error,
-  maxLength,
-  autoResize = true,
-  rows = 3,
-  id,
-  className,
-  ...props
-}: OrangeTextAreaProps) {
-  const autoId = React.useId();
-  const fieldId = id ?? autoId;
+export const OrangeTextArea = React.forwardRef<HTMLTextAreaElement, OrangeTextAreaProps>(
+  (
+    {
+      label,
+      value,
+      onChange,
+      error,
+      maxLength,
+      autoResize = true,
+      rows = 3,
+      id,
+      className,
+      disabled,
+      ...props
+    },
+    forwardedRef,
+  ) => {
+    const autoId = React.useId();
+    const fieldId = id ?? autoId;
+    const errorId = `${fieldId}-error`;
+    const localRef = useRef<HTMLTextAreaElement | null>(null);
 
-  return (
-    <div className={cn('flex flex-col gap-1.5', className)}>
-      {label && (
-        <label
-          htmlFor={fieldId}
-          className="text-[12px] font-medium text-[var(--orange-text-secondary)]"
-        >
-          {label}
-        </label>
-      )}
-      <textarea
-        id={fieldId}
-        rows={rows}
-        maxLength={maxLength}
-        value={value}
-        onChange={(e) => {
-          if (autoResize) {
-            e.currentTarget.style.height = 'auto';
-            e.currentTarget.style.height = `${Math.min(e.currentTarget.scrollHeight, 220)}px`;
-          }
-          onChange(e.target.value);
-        }}
-        className={cn(
-          'w-full resize-none rounded-[12px] border bg-[var(--orange-input-surface)] px-3 py-2.5 text-[14px] leading-[1.55] text-[var(--orange-text-primary)] placeholder:text-[var(--orange-text-hint)] focus:outline-none',
-          error
-            ? 'border-[var(--orange-destructive)]'
-            : 'border-transparent focus:border-[var(--orange-primary)]',
+    const setRef = (el: HTMLTextAreaElement | null) => {
+      localRef.current = el;
+      if (typeof forwardedRef === 'function') forwardedRef(el);
+      else if (forwardedRef) forwardedRef.current = el;
+    };
+
+    useLayoutEffect(() => {
+      const el = localRef.current;
+      if (!el || !autoResize) return;
+      el.style.height = 'auto';
+      el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
+    }, [value, autoResize]);
+
+    const showFooter = Boolean(error) || maxLength !== undefined;
+
+    return (
+      <div className={cn('flex flex-col gap-1.5', className)}>
+        {label && (
+          <label
+            htmlFor={fieldId}
+            className="text-[12px] font-medium text-[var(--orange-text-secondary)]"
+          >
+            {label}
+          </label>
         )}
-        {...props}
-      />
-      <div className="flex items-center justify-between text-[11px]">
-        <span className="text-[var(--orange-destructive)]">{error ?? ''}</span>
-        {maxLength !== undefined && (
-          <span className="tabular-nums text-[var(--orange-text-secondary)]">
-            {value.length}/{maxLength}
-          </span>
+        <textarea
+          ref={setRef}
+          id={fieldId}
+          rows={rows}
+          maxLength={maxLength}
+          disabled={disabled}
+          value={value ?? ''}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
+          onChange={(e) => onChange(e.target.value)}
+          className={cn(
+            'w-full resize-none rounded-[12px] border bg-[var(--orange-input-surface)] px-3 py-2.5 text-[14px] leading-[1.55] text-[var(--orange-text-primary)] placeholder:text-[var(--orange-text-hint)] focus-visible:outline-none',
+            'disabled:cursor-not-allowed disabled:opacity-45',
+            error
+              ? 'border-[var(--orange-destructive)]'
+              : 'border-transparent focus:border-[var(--orange-primary)]',
+          )}
+          {...props}
+        />
+        {showFooter && (
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <span id={errorId} role={error ? 'alert' : undefined} className="text-[var(--orange-destructive)]">
+              {error ?? ''}
+            </span>
+            {maxLength !== undefined && (
+              <span className="tabular-nums text-[var(--orange-text-secondary)]">
+                {(value ?? '').length}/{maxLength}
+              </span>
+            )}
+          </div>
         )}
       </div>
-    </div>
-  );
-}
+    );
+  },
+);
+OrangeTextArea.displayName = 'OrangeTextArea';

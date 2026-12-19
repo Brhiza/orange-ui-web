@@ -14,7 +14,7 @@ export interface UseModalDialogSyncOptions {
 }
 
 /**
- * 同步受控 `open` 与原生 `<dialog>` Top Layer，防重复回调、防父组件拦截后脱节，并兼容 Safari 遮罩轻触关闭。
+ * 同步受控 `open` 与原生 `<dialog>` Top Layer，防重复回调、防父组件拦截后脱节，并兼容 Safari/Firefox 遮罩轻触关闭。
  */
 export function useModalDialogSync({
   dialogRef,
@@ -30,10 +30,11 @@ export function useModalDialogSync({
   const onAfterOpenRef = useRef(onAfterOpen);
   onAfterOpenRef.current = onAfterOpen;
   const closingFromPropRef = useRef(false);
+  const rafRef = useRef<number | null>(null);
 
   useEffect(() => {
     const dialog = dialogRef.current;
-    if (!dialog) return;
+    if (!dialog || !dialog.isConnected) return;
     if (open) {
       closingFromPropRef.current = false;
       if (!dialog.open) {
@@ -47,22 +48,49 @@ export function useModalDialogSync({
   }, [dialogRef, open]);
 
   useEffect(() => {
+    return () => {
+      if (rafRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     const dialog = dialogRef.current;
-    if (!dialog || !lightDismiss || 'closedBy' in HTMLDialogElement.prototype) return;
+    if (!dialog || !lightDismiss || typeof HTMLDialogElement === 'undefined' || 'closedBy' in HTMLDialogElement.prototype) {
+      return;
+    }
     let pressedOutside = false;
     const onPointerDown = (e: PointerEvent) => {
+      // Must originate on the <dialog> backdrop itself, never on portaled child popups/menus
+      if (e.target !== dialog || !dialog.open) {
+        pressedOutside = false;
+        return;
+      }
       pressedOutside = isPointOutsideRect(e.clientX, e.clientY, dialog.getBoundingClientRect());
     };
     const onPointerUp = (e: PointerEvent) => {
-      if (pressedOutside && isPointOutsideRect(e.clientX, e.clientY, dialog.getBoundingClientRect())) {
+      const shouldClose =
+        pressedOutside &&
+        e.target === dialog &&
+        dialog.open &&
+        isPointOutsideRect(e.clientX, e.clientY, dialog.getBoundingClientRect());
+      pressedOutside = false;
+      if (shouldClose) {
         dialog.close();
       }
     };
+    const onPointerCancel = () => {
+      pressedOutside = false;
+    };
     dialog.addEventListener('pointerdown', onPointerDown);
     dialog.addEventListener('pointerup', onPointerUp);
+    dialog.addEventListener('pointercancel', onPointerCancel);
     return () => {
       dialog.removeEventListener('pointerdown', onPointerDown);
       dialog.removeEventListener('pointerup', onPointerUp);
+      dialog.removeEventListener('pointercancel', onPointerCancel);
     };
   }, [dialogRef, lightDismiss]);
 
@@ -73,12 +101,18 @@ export function useModalDialogSync({
     }
     onOpenChangeRef.current(false);
     // 若父组件在受控状态下拦截关闭并维持 open=true，下一帧恢复原生模态打开状态
-    requestAnimationFrame(() => {
-      const dialog = dialogRef.current;
-      if (openRef.current && dialog && !dialog.open) {
-        dialog.showModal();
+    if (typeof requestAnimationFrame === 'function') {
+      if (rafRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafRef.current);
       }
-    });
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = null;
+        const dialog = dialogRef.current;
+        if (openRef.current && dialog && dialog.isConnected && !dialog.open) {
+          dialog.showModal();
+        }
+      });
+    }
   }, [dialogRef]);
 
   const handleCancel = useCallback(

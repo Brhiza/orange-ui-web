@@ -4,6 +4,7 @@ import { cn } from './cn.js';
 import { OrangeGlassSurface } from '../glass/OrangeGlassSurface.js';
 import { OrangeButton } from './OrangeButton.js';
 import { OrangeProgress } from './OrangeFeedback.js';
+import { useScrollEdgeFade } from './useScrollEdgeFade.js';
 import { useModalDialogSync } from './useModalDialogSync.js';
 
 export type OrangeTimelineStatus = 'completed' | 'current' | 'pending' | 'warning' | 'destructive';
@@ -36,10 +37,10 @@ export function OrangeTimeline({ items, className }: OrangeTimelineProps) {
                 className="absolute left-[11px] top-6 bottom-0 w-[1.5px] bg-[var(--orange-divider)]"
               />
             )}
-            <div className="relative z-10 mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center">
+            <div className="relative mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center">
               {status === 'completed' ? (
                 <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--orange-success)] text-white">
-                  <Check className="h-3 w-3 stroke-[2.8]" />
+                  <Check className="h-3 w-3 stroke-[2.8]" aria-hidden="true" />
                 </span>
               ) : status === 'current' ? (
                 <span className="relative flex h-5 w-5 items-center justify-center rounded-full bg-[var(--orange-primary)]/18">
@@ -47,11 +48,11 @@ export function OrangeTimeline({ items, className }: OrangeTimelineProps) {
                 </span>
               ) : status === 'warning' ? (
                 <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--orange-warning)] text-white">
-                  <AlertTriangle className="h-3 w-3" />
+                  <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                 </span>
               ) : status === 'destructive' ? (
                 <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--orange-destructive)] text-white">
-                  <X className="h-3 w-3 stroke-[2.6]" />
+                  <X className="h-3 w-3 stroke-[2.6]" aria-hidden="true" />
                 </span>
               ) : (
                 <span className="h-2.5 w-2.5 rounded-full border-2 border-[var(--orange-text-tertiary)] bg-[var(--orange-card-surface)]" />
@@ -101,58 +102,76 @@ export function OrangeStepIndicator({
   onStepClick,
   className,
 }: OrangeStepIndicatorProps) {
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const fade = useScrollEdgeFade(listRef, [steps.length]);
   return (
-    <div role="list" className={cn('flex w-full items-start', className)}>
+    <div
+      ref={listRef}
+      style={fade.style}
+      role="list"
+      className={cn('orange-no-scrollbar flex w-full items-start overflow-x-auto pb-1', className)}
+    >
       {steps.map((step, idx) => {
         const completed = idx < currentStep;
         const current = idx === currentStep;
         const isLast = idx === steps.length - 1;
         const clickable = Boolean(onStepClick);
+        const inner = (
+          <>
+            <span
+              className={cn(
+                'flex h-7 w-7 items-center justify-center rounded-full text-[12px] font-semibold transition-colors',
+                completed
+                  ? 'bg-[var(--orange-primary)] text-[var(--orange-on-primary)]'
+                  : current
+                    ? 'border-2 border-[var(--orange-primary)] bg-[var(--orange-primary)]/12 text-[var(--orange-primary)]'
+                    : 'border border-[var(--orange-divider)] bg-[var(--orange-input-surface)] text-[var(--orange-text-secondary)]',
+              )}
+            >
+              {completed ? <Check className="h-3.5 w-3.5 stroke-[2.6]" aria-hidden="true" /> : idx + 1}
+            </span>
+            <span
+              title={step.label}
+              className={cn(
+                'max-w-[84px] truncate text-[12px] font-medium',
+                current || completed
+                  ? 'text-[var(--orange-text-primary)]'
+                  : 'text-[var(--orange-text-tertiary)]',
+              )}
+            >
+              {step.label}
+            </span>
+            {step.description && (
+              <span
+                title={step.description}
+                className="max-w-[92px] truncate text-[10px] text-[var(--orange-text-tertiary)]"
+              >
+                {step.description}
+              </span>
+            )}
+          </>
+        );
+
         return (
           <div
             key={step.id}
             role="listitem"
-            className={cn('flex min-w-0 items-start', !isLast && 'flex-1')}
+            aria-current={current ? 'step' : undefined}
+            className={cn('flex min-w-0 shrink-0 items-start', !isLast && 'flex-1')}
           >
-            <button
-              type="button"
-              disabled={!clickable}
-              onClick={() => onStepClick?.(idx)}
-              className={cn(
-                'flex flex-col items-center gap-1.5 text-center',
-                clickable ? 'cursor-pointer' : 'cursor-default',
-              )}
-            >
-              <span
-                className={cn(
-                  'flex h-7 w-7 items-center justify-center rounded-full text-[12px] font-semibold transition-colors',
-                  completed
-                    ? 'bg-[var(--orange-primary)] text-[var(--orange-on-primary)]'
-                    : current
-                      ? 'border-2 border-[var(--orange-primary)] bg-[var(--orange-primary)]/12 text-[var(--orange-primary)]'
-                      : 'border border-[var(--orange-divider)] bg-[var(--orange-input-surface)] text-[var(--orange-text-secondary)]',
-                )}
+            {clickable ? (
+              <button
+                type="button"
+                onClick={() => onStepClick?.(idx)}
+                className="flex cursor-pointer flex-col items-center gap-1.5 rounded-lg text-center"
               >
-                {completed ? <Check className="h-3.5 w-3.5 stroke-[2.6]" /> : idx + 1}
-              </span>
-              <span
-                className={cn(
-                  'max-w-[76px] truncate text-[12px] font-medium',
-                  current || completed
-                    ? 'text-[var(--orange-text-primary)]'
-                    : 'text-[var(--orange-text-tertiary)]',
-                )}
-              >
-                {step.label}
-              </span>
-              {step.description && (
-                <span className="max-w-[84px] truncate text-[10px] text-[var(--orange-text-tertiary)]">
-                  {step.description}
-                </span>
-              )}
-            </button>
+                {inner}
+              </button>
+            ) : (
+              <div className="flex flex-col items-center gap-1.5 text-center">{inner}</div>
+            )}
             {!isLast && (
-              <div className="mx-2 mt-3.5 h-[2px] flex-1 overflow-hidden rounded-full bg-[var(--orange-divider)]">
+              <div className="mx-2 mt-3.5 h-[2px] min-w-[20px] flex-1 overflow-hidden rounded-full bg-[var(--orange-divider)]">
                 <div
                   className={cn(
                     'h-full rounded-full bg-[var(--orange-primary)] transition-[width] duration-200',
@@ -208,12 +227,12 @@ export function OrangeResultState({
   return (
     <div
       className={cn(
-        'flex flex-col items-center justify-center gap-3 rounded-[var(--orange-radius-card)] border border-black/[0.04] bg-[var(--orange-card-surface)] px-6 py-8 text-center dark:border-white/[0.06]',
+        'flex flex-col items-center justify-center gap-3 rounded-[var(--orange-radius-card)] border border-[var(--orange-card-border)] bg-[var(--orange-card-surface)] px-6 py-8 text-center',
         className,
       )}
     >
       <div className={cn('flex h-14 w-14 items-center justify-center rounded-full', badgeTone)}>
-        <Icon className="h-7 w-7" />
+        <Icon className="h-7 w-7" aria-hidden="true" />
       </div>
       <div className="text-[17px] font-semibold text-[var(--orange-text-primary)]">{title}</div>
       {description && (
@@ -277,7 +296,7 @@ export function OrangeLoadingOverlay({
       level="L4"
       className="flex min-w-[200px] max-w-[280px] flex-col items-center gap-3 rounded-[22px] px-6 py-5 text-center"
     >
-      <OrangeProgress variant="circular" size={34} />
+      <OrangeProgress variant="circular" size={34} aria-label={message} />
       <div id={titleId} className="text-[14px] font-medium text-[var(--orange-text-primary)]">
         {message}
       </div>
@@ -316,11 +335,14 @@ export function OrangeLoadingOverlay({
 
   return (
     <div
-      role="dialog"
-      aria-modal={false}
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
       aria-labelledby={titleId}
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
       className={cn(
-        'absolute inset-0 z-30 flex items-center justify-center rounded-[inherit] bg-[var(--orange-scrim)] p-4 backdrop-blur-xs',
+        'pointer-events-auto absolute inset-0 z-30 flex items-center justify-center rounded-[inherit] bg-[var(--orange-scrim)] p-4 backdrop-blur-xs',
         className,
       )}
     >
@@ -373,31 +395,32 @@ export function OrangeActionSheet({
     <dialog
       ref={dialogRef}
       aria-labelledby={title ? titleId : undefined}
+      aria-label={title ? undefined : '操作菜单'}
       onClose={handleClose}
       onCancel={handleCancel}
       {...({ closedby: 'any' } as Record<string, string>)}
       className={cn('orange-action-sheet', className)}
     >
-      <div className="flex flex-col gap-2.5">
-        <OrangeGlassSurface level="L4" className="overflow-hidden rounded-[24px]">
+      <div className="flex max-h-full flex-col gap-2.5">
+        <OrangeGlassSurface level="L4" className="flex flex-col overflow-hidden rounded-[var(--orange-radius-action-sheet,22px)]">
           {(title || description) && (
-            <div className="border-b border-[var(--orange-divider)] px-4 py-3 text-center">
+            <div className="shrink-0 border-b border-[var(--orange-divider)] px-4 py-3 text-center">
               {title && (
                 <div
                   id={titleId}
-                  className="text-[14px] font-semibold text-[var(--orange-text-primary)]"
+                  className="text-[12px] font-medium text-[var(--orange-text-secondary)]"
                 >
                   {title}
                 </div>
               )}
               {description && (
-                <div className="mt-0.5 text-[12px] text-[var(--orange-text-secondary)]">
+                <div className="mt-0.5 text-[12px] text-[var(--orange-text-tertiary)]">
                   {description}
                 </div>
               )}
             </div>
           )}
-          <div className="divide-y divide-[var(--orange-divider)]">
+          <div className="max-h-[65dvh] divide-y divide-[var(--orange-divider)] overflow-y-auto overscroll-contain">
             {actions.map((action) => (
               <button
                 key={action.id}
@@ -408,7 +431,7 @@ export function OrangeActionSheet({
                   onOpenChange(false);
                 }}
                 className={cn(
-                  'orange-press-button flex min-h-[50px] w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors',
+                  'orange-press-button flex min-h-[52px] w-full items-center justify-between gap-3 px-4 py-2.5 text-left',
                   'disabled:pointer-events-none disabled:opacity-40',
                   'hover:bg-[var(--orange-button-gray-fill)]',
                   action.destructive
@@ -427,17 +450,17 @@ export function OrangeActionSheet({
                     )}
                   </div>
                 </div>
-                {action.selected && <Check className="h-4 w-4 shrink-0 text-[var(--orange-primary)]" />}
+                {action.selected && <Check className="h-4 w-4 shrink-0 text-[var(--orange-primary)]" aria-hidden="true" />}
               </button>
             ))}
           </div>
         </OrangeGlassSurface>
 
-        <OrangeGlassSurface level="L4" className="overflow-hidden rounded-[20px]">
+        <OrangeGlassSurface level="L4" className="shrink-0 overflow-hidden rounded-[var(--orange-radius-action-sheet,22px)]">
           <button
             type="button"
             onClick={() => onOpenChange(false)}
-            className="orange-press-button flex h-[50px] w-full items-center justify-center text-[15px] font-semibold text-[var(--orange-text-primary)] hover:bg-[var(--orange-button-gray-fill)]"
+            className="orange-press-button flex h-[52px] w-full items-center justify-center text-[15px] font-semibold text-[var(--orange-primary)] hover:bg-[var(--orange-button-gray-fill)]"
           >
             {cancelLabel}
           </button>

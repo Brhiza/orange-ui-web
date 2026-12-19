@@ -18,11 +18,13 @@ import {
   OrangeFoldSimulationProvider,
   OrangeHotCornerButton,
   OrangeIconButton,
+  OrangeSelect,
   OrangeThemeProvider,
   OrangeToastProvider,
   OrangeTooltipProvider,
   OrangeWindowTitleBar,
   formatShortcut,
+  useOrangeRuntime,
   useOrangeTheme,
   useOrangeToast,
   type OrangeCommandItem,
@@ -54,6 +56,7 @@ const FOLD_PRESETS: Record<ViewportPreset, { label: string; sim: OrangeFoldSimul
 function DemoWorkspace() {
   const { resolvedDark, setMode, navStyle, setNavStyle, setSeedColor } = useOrangeTheme();
   const { showToast } = useOrangeToast();
+  const runtime = useOrangeRuntime();
   const [tab, setTab] = useState('overview');
   const [viewport, setViewport] = useState<ViewportPreset>('auto');
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -80,8 +83,13 @@ function DemoWorkspace() {
       { id: 'go-workbench', label: '前往工作台三栏', group: '导航', onSelect: () => setTab('workbench') },
       { id: 'go-controls', label: '前往组件', group: '导航', onSelect: () => setTab('controls') },
       { id: 'go-settings', label: '前往设置', group: '导航', onSelect: () => setTab('settings') },
-      { id: 'sim-fold', label: '模拟 Fold6 841 展开态', group: '端点', onSelect: () => setViewport('fold') },
-      { id: 'sim-ultrawide', label: '模拟超宽 1600 三栏', group: '端点', onSelect: () => setViewport('ultrawide') },
+      { id: 'sim-auto', label: '端点：自适应视口', group: '端点', onSelect: () => setViewport('auto') },
+      { id: 'sim-phone', label: '端点：外屏 390', group: '端点', onSelect: () => setViewport('phone') },
+      { id: 'sim-fold', label: '端点：Fold6 841 展开态', group: '端点', onSelect: () => setViewport('fold') },
+      { id: 'sim-book', label: '端点：书本半折', group: '端点', onSelect: () => setViewport('book') },
+      { id: 'sim-tabletop', label: '端点：悬停半折', group: '端点', onSelect: () => setViewport('tabletop') },
+      { id: 'sim-desktop', label: '端点：桌面 1180', group: '端点', onSelect: () => setViewport('desktop') },
+      { id: 'sim-ultrawide', label: '端点：超宽 1600 三栏', group: '端点', onSelect: () => setViewport('ultrawide') },
       {
         id: 'toggle-dark',
         label: resolvedDark ? '切换浅色模式' : '切换纯黑 OLED',
@@ -103,10 +111,13 @@ function DemoWorkspace() {
 
   return (
     <OrangeFoldSimulationProvider simulation={activeSim}>
-      <div className="flex min-h-[100dvh] flex-col bg-[var(--orange-page-bg)]">
+      <div className="flex h-[100dvh] flex-col overflow-hidden bg-[var(--orange-page-bg)]">
         <OrangeWindowTitleBar
           title="Orange UI Web"
           platform="auto"
+          onMinimize={() => showToast('已最小化窗口（模拟）')}
+          onMaximize={() => showToast('已切换窗口最大化（模拟）')}
+          onClose={() => showToast('已拦截窗口关闭（模拟）', 'warning')}
           center={
             <div className="hidden items-center gap-1 rounded-full bg-[var(--orange-input-surface)] p-1 lg:flex">
               {(Object.keys(FOLD_PRESETS) as ViewportPreset[]).map((key) => (
@@ -127,9 +138,22 @@ function DemoWorkspace() {
           }
           trailing={
             <div className="flex items-center gap-1.5">
+              <div className="lg:hidden">
+                <OrangeSelect
+                  size="sm"
+                  value={viewport}
+                  onValueChange={(v) => setViewport(v as ViewportPreset)}
+                  aria-label="端点姿态"
+                  className="w-[104px]"
+                  options={(Object.keys(FOLD_PRESETS) as ViewportPreset[]).map((key) => ({
+                    value: key,
+                    label: FOLD_PRESETS[key].label,
+                  }))}
+                />
+              </div>
               <OrangeButton size="sm" variant="secondary" onClick={() => setPaletteOpen(true)} aria-label="命令面板">
                 <Search className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">{formatShortcut('Mod+K')}</span>
+                <span className="hidden sm:inline">{formatShortcut('Mod+K', runtime.os)}</span>
               </OrangeButton>
               <OrangeIconButton
                 size="sm"
@@ -143,13 +167,17 @@ function DemoWorkspace() {
           }
         />
 
-        <div className={`flex min-w-0 flex-1 justify-center ${activeSim !== null ? 'p-0 sm:p-3' : 'p-0'}`}>
+        <div
+          className={`flex min-h-0 min-w-0 flex-1 overflow-x-auto ${
+            activeSim !== null ? 'justify-start p-0 sm:p-3 xl:justify-center' : 'justify-center p-0'
+          }`}
+        >
           <div
             style={frameStyle}
             className={
               activeSim !== null
-                ? 'relative flex h-[calc(100dvh-76px)] min-w-0 overflow-hidden rounded-[24px] border border-[var(--orange-divider)] shadow-xl'
-                : 'flex min-h-[calc(100dvh-52px)] min-w-0 w-full'
+                ? 'relative mx-auto flex h-full shrink-0 min-w-0 overflow-hidden rounded-[24px] border border-[var(--orange-divider)] shadow-xl'
+                : 'flex h-full min-h-0 min-w-0 w-full'
             }
           >
             <OrangeAdaptiveScaffold

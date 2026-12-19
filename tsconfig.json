@@ -15,7 +15,7 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
-    "types": ["vitest/globals"]
+    "types": ["vitest/globals", "node"]
   },
-  "include": ["src", "demo", "tokens"]
+  "include": ["src", "demo", "tokens", "vite.config.ts", "vite.lib.config.ts", "vitest.config.ts"]
 }

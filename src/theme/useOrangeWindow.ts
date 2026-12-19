@@ -160,7 +160,7 @@ export function classifyOrangeWindow(
     height,
     widthClass,
     formFactor,
-    isFoldInner: width >= 600,
+    isFoldInner: width >= 600 && width < 900,
     isLargeScreen,
     isExpanded: widthClass === 'expanded',
     usePermanentSidebar: width >= 900,
@@ -215,7 +215,7 @@ function readLiveFoldSnapshot(
 
   let postureHint: 'continuous' | 'folded' | undefined = nav.devicePosture?.type;
 
-  if (!postureHint && typeof window.matchMedia === 'function') {
+  if ((!postureHint || (postureHint === 'continuous' && segments.length < 2)) && typeof window.matchMedia === 'function') {
     if (window.matchMedia('(device-posture: folded)').matches) {
       postureHint = 'folded';
     } else if (window.matchMedia('(horizontal-viewport-segments: 2)').matches) {
@@ -304,39 +304,62 @@ export function useOrangeWindow(
   containerRef?: RefObject<HTMLElement | null>,
 ): OrangeWindowInfo {
   const contextSim = useOrangeFoldSimulation();
-  const [liveSize, setLiveSize] = useState<{ w: number; h: number }>(() => {
-    if (typeof window !== 'undefined') {
-      return { w: window.innerWidth, h: window.innerHeight };
-    }
-    return { w: 1280, h: 800 };
-  });
+  const [liveSize, setLiveSize] = useState<{ w: number; h: number }>({ w: 1280, h: 800 });
   const [foldVersion, setFoldVersion] = useState(0);
 
   useEffect(() => {
-    if (overrideWidth !== undefined || contextSim !== null) return;
+    if (contextSim !== null) return;
 
     const el = containerRef?.current;
     let ro: ResizeObserver | undefined;
-    if (el && typeof ResizeObserver !== 'undefined') {
+    let rafId: number | null = null;
+    if (el && overrideWidth === undefined && typeof ResizeObserver !== 'undefined') {
+      const applySize = (w: number, h: number) => {
+        const nextW = Math.round(w);
+        const nextH = Math.round(h);
+        setLiveSize((prev) => (prev.w === nextW && prev.h === nextH ? prev : { w: nextW, h: nextH }));
+      };
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0) {
+        applySize(rect.width, rect.height);
+      }
       ro = new ResizeObserver((entries) => {
-        const rect = entries[0]?.contentRect;
-        if (rect && rect.width > 0) {
-          setLiveSize({ w: Math.round(rect.width), h: Math.round(rect.height) });
+        const entryRect = entries[0]?.contentRect;
+        if (!entryRect || entryRect.width <= 0) return;
+        if (typeof requestAnimationFrame !== 'function') {
+          applySize(entryRect.width, entryRect.height);
+          return;
         }
+        if (rafId !== null) return;
+        const { width, height } = entryRect;
+        rafId = requestAnimationFrame(() => {
+          rafId = null;
+          applySize(width, height);
+        });
       });
       ro.observe(el);
     }
 
     if (typeof window === 'undefined') {
-      return () => ro?.disconnect();
+      return () => {
+        ro?.disconnect();
+        if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(rafId);
+        }
+      };
     }
 
     const onResize = () => {
-      setLiveSize({ w: window.innerWidth, h: window.innerHeight });
+      const nextH = window.innerHeight;
+      setLiveSize((prev) => {
+        const nextW = overrideWidth !== undefined ? prev.w : window.innerWidth;
+        return prev.w === nextW && prev.h === nextH ? prev : { w: nextW, h: nextH };
+      });
     };
     const onFoldChange = () => setFoldVersion((v) => v + 1);
 
-    if (!el) {
+    const shouldListenWindowResize = overrideWidth !== undefined || !el || !ro;
+    if (shouldListenWindowResize) {
       onResize();
       window.addEventListener('resize', onResize);
     }
@@ -358,7 +381,10 @@ export function useOrangeWindow(
 
     return () => {
       ro?.disconnect();
-      if (!el) window.removeEventListener('resize', onResize);
+      if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId);
+      }
+      if (shouldListenWindowResize) window.removeEventListener('resize', onResize);
       nav.devicePosture?.removeEventListener('change', onFoldChange);
       for (const mq of mediaQueries) {
         mq.removeEventListener('change', onFoldChange);

@@ -21,21 +21,45 @@ export interface RuntimeDetectEnv {
   prefersReducedTransparency?: boolean;
 }
 
-export function detectOS(userAgent: string): OrangeOS {
+export function detectOS(userAgent: string, maxTouchPoints = 0): OrangeOS {
   const ua = userAgent.toLowerCase();
   if (/iphone|ipad|ipod/.test(ua)) return 'ios';
   if (/android/.test(ua)) return 'android';
-  if (/mac os x|macintosh/.test(ua)) return 'macos';
+  if (/mac os x|macintosh/.test(ua)) {
+    return maxTouchPoints > 1 ? 'ios' : 'macos';
+  }
   if (/windows|win32|win64/.test(ua)) return 'windows';
   if (/linux|x11/.test(ua)) return 'linux';
   return 'unknown';
 }
 
+function isWailsHost(win: Record<string, unknown> | undefined): boolean {
+  if (!win) return false;
+  const rt = win.runtime as Record<string, unknown> | undefined;
+  return Boolean(
+    rt &&
+      typeof rt === 'object' &&
+      (typeof rt.EventsOn === 'function' || typeof rt.WindowMinimise === 'function'),
+  );
+}
+
+const SSR_DEFAULT_RUNTIME: OrangeRuntimeInfo = {
+  kind: 'browser',
+  os: 'unknown',
+  pointer: 'fine',
+  isDesktopShell: false,
+  prefersReducedTransparency: false,
+};
+
 export function detectOrangeRuntime(env?: RuntimeDetectEnv): OrangeRuntimeInfo {
   const win = typeof window !== 'undefined' ? (window as unknown as Record<string, unknown>) : undefined;
   const ua = env?.userAgent ?? (typeof navigator !== 'undefined' ? navigator.userAgent : '');
-  const hasWails = env?.hasWails ?? Boolean(win && (win.runtime || win.go));
-  const hasMyGo = env?.hasMyGo ?? Boolean(win && win.mygo);
+  const touchPoints =
+    env?.userAgent === undefined && typeof navigator !== 'undefined'
+      ? navigator.maxTouchPoints ?? 0
+      : 0;
+  const hasWails = env?.hasWails ?? isWailsHost(win);
+  const hasMyGo = env?.hasMyGo ?? Boolean(win && win.mygo && typeof win.mygo === 'object');
   const mm =
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
       ? window.matchMedia.bind(window)
@@ -58,7 +82,7 @@ export function detectOrangeRuntime(env?: RuntimeDetectEnv): OrangeRuntimeInfo {
 
   return {
     kind,
-    os: detectOS(ua),
+    os: detectOS(ua, touchPoints),
     pointer: isCoarsePointer ? 'coarse' : 'fine',
     isDesktopShell: kind === 'wails' || kind === 'mygo',
     prefersReducedTransparency,
@@ -66,17 +90,18 @@ export function detectOrangeRuntime(env?: RuntimeDetectEnv): OrangeRuntimeInfo {
 }
 
 export function useOrangeRuntime(): OrangeRuntimeInfo {
-  const [info, setInfo] = useState<OrangeRuntimeInfo>(() => detectOrangeRuntime());
+  const [info, setInfo] = useState<OrangeRuntimeInfo>(SSR_DEFAULT_RUNTIME);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    if (typeof window === 'undefined') return;
+    const refresh = () => setInfo(detectOrangeRuntime());
+    refresh();
+    if (typeof window.matchMedia !== 'function') return;
     const queries = [
       window.matchMedia('(pointer: coarse)'),
       window.matchMedia('(prefers-reduced-transparency: reduce)'),
       window.matchMedia('(display-mode: standalone)'),
     ];
-    const refresh = () => setInfo(detectOrangeRuntime());
-    refresh();
     for (const mq of queries) {
       mq.addEventListener('change', refresh);
     }
@@ -95,7 +120,10 @@ export function useOrangeRuntime(): OrangeRuntimeInfo {
  */
 export function formatShortcut(shortcut: string, os?: OrangeOS): string {
   const resolvedOs =
-    os ?? (typeof navigator !== 'undefined' ? detectOS(navigator.userAgent) : 'unknown');
+    os ??
+    (typeof navigator !== 'undefined'
+      ? detectOS(navigator.userAgent, navigator.maxTouchPoints ?? 0)
+      : 'unknown');
   const isApple = resolvedOs === 'macos' || resolvedOs === 'ios';
   const parts = shortcut.split('+').map((p) => p.trim()).filter(Boolean);
 

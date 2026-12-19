@@ -18,8 +18,10 @@ describe('OrangeColorScheme & Seed Derivation', () => {
 
     expect(dark.pageBackground).toBe('#000000');
     expect(dark.cardSurface).toBe('#202020');
+    expect(dark.cardPressed).toBe('#2E2E30');
     expect(dark.primary).toBe('#2785FF');
-    expect(dark.onPrimary).toBe('#0A0A0A');
+    expect(dark.onPrimary).toBe('#FFFFFF');
+    expect(dark.textHint).toBe('rgba(255, 255, 255, 0.35)');
   });
 
   it('chooses dark foreground for bright warm gold seeds', () => {
@@ -32,7 +34,9 @@ describe('OrangeColorScheme & Seed Derivation', () => {
     const dark = orangeColorSchemeFromSeed('#FF6A1A', true);
 
     expect(light.primary).not.toBe('#0F77FF');
-    expect(light.onPrimary).toBe('#FFFFFF');
+    // Tangerine (#FF6A1A) has higher WCAG contrast with #0A0A0A (~6.91:1) than #FFFFFF (~2.87:1)
+    expect(light.onPrimary).toBe('#0A0A0A');
+    expect(orangeColorSchemeFromSeed('#0033AA', false).onPrimary).toBe('#FFFFFF');
     expect(light.switchTrackOn).toContain('0.20)');
     expect(dark.switchTrackOn).toContain('0.30)');
     expect(dark.pageBackground).toBe('#000000');
@@ -77,9 +81,11 @@ describe('classifyOrangeWindow breakpoints', () => {
 
     const desktopMin = classifyOrangeWindow(900, 800);
     expect(desktopMin.usePermanentSidebar).toBe(true);
+    expect(desktopMin.isFoldInner).toBe(false);
 
     const desktopWide = classifyOrangeWindow(1440, 900);
     expect(desktopWide.usePermanentSidebar).toBe(true);
     expect(desktopWide.useTwoPaneLayout).toBe(true);
+    expect(desktopWide.isFoldInner).toBe(false);
   });
 });

@@ -14,9 +14,9 @@ export interface OrangeChipProps extends React.ButtonHTMLAttributes<HTMLButtonEl
 }
 
 const CHIP_SIZE: Record<'xs' | 'sm' | 'md', string> = {
-  xs: 'h-7 px-2.5 text-[11px] rounded-[10px]',
-  sm: 'h-8 px-3 text-[12px] rounded-[11px]',
-  md: 'h-[34px] px-3.5 text-[12.5px] rounded-[14px]',
+  xs: 'h-[var(--orange-control-h-xs)] px-2.5 text-[11px] rounded-[10px]',
+  sm: 'h-[var(--orange-control-h-sm)] px-3 text-[12px] rounded-[11px]',
+  md: 'h-[var(--orange-control-h-md)] px-3.5 text-[13px] rounded-[14px]',
 };
 
 /**
@@ -44,7 +44,7 @@ export const OrangeChip = React.forwardRef<HTMLButtonElement, OrangeChipProps>(
         type={type}
         aria-pressed={selected}
         className={cn(
-          'orange-press-toolbar inline-flex shrink-0 items-center justify-center gap-1.5 border font-medium whitespace-nowrap select-none transition-colors',
+          'orange-press-toolbar inline-flex shrink-0 items-center justify-center gap-1.5 border font-medium whitespace-nowrap select-none',
           'disabled:pointer-events-none disabled:opacity-45',
           CHIP_SIZE[size],
           selected
@@ -57,7 +57,7 @@ export const OrangeChip = React.forwardRef<HTMLButtonElement, OrangeChipProps>(
         {swatchColor && (
           <span
             aria-hidden="true"
-            className="h-3 w-3 shrink-0 rounded-full ring-1 ring-black/10 dark:ring-white/15"
+            className="h-3 w-3 shrink-0 rounded-full ring-1 ring-[var(--orange-hairline)]"
             style={{ backgroundColor: swatchColor }}
           />
         )}
@@ -103,12 +103,15 @@ export function OrangeSplitButton({
 }: OrangeSplitButtonProps) {
   const active = !disabled && !loading;
   const display = loading ? (loadingText ?? text) : text;
-  const hCls = size === 'sm' ? 'h-8 rounded-[10px] text-[12px]' : 'h-10 rounded-[12px] text-[14px]';
+  const hCls =
+    size === 'sm'
+      ? 'h-[var(--orange-control-h-sm)] rounded-[10px] text-[12px]'
+      : 'h-[var(--orange-control-h-md)] rounded-[12px] text-[14px]';
 
   return (
     <div
       className={cn(
-        'inline-flex items-center overflow-hidden select-none font-semibold transition-colors',
+        'inline-flex shrink-0 items-center overflow-hidden select-none font-semibold',
         active && 'orange-press-button',
         hCls,
         active || loading
@@ -120,10 +123,11 @@ export function OrangeSplitButton({
       <button
         type="button"
         disabled={!active}
+        aria-busy={loading || undefined}
         onClick={onPrimaryClick}
-        className="inline-flex h-full items-center gap-1.5 pl-3 pr-2.5 whitespace-nowrap hover:brightness-105 disabled:pointer-events-none"
+        className="inline-flex h-full items-center gap-1.5 pl-3 pr-2.5 whitespace-nowrap transition-colors hover:bg-white/15 disabled:pointer-events-none"
       >
-        {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+        {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
         <span>{display}</span>
       </button>
       <span
@@ -135,9 +139,9 @@ export function OrangeSplitButton({
         disabled={!active}
         aria-label={secondaryLabel}
         onClick={onSecondaryClick}
-        className="inline-flex h-full items-center justify-center pl-1.5 pr-2 hover:brightness-105 disabled:pointer-events-none"
+        className="inline-flex h-full items-center justify-center pl-1.5 pr-2 transition-colors hover:bg-white/15 disabled:pointer-events-none"
       >
-        {secondaryIcon ?? <ChevronDown className="h-3.5 w-3.5" />}
+        {secondaryIcon ?? <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />}
       </button>
     </div>
   );
@@ -153,33 +157,43 @@ export interface OrangeHudPillProps {
 /**
  * 视口悬浮状态胶囊（L2 液态玻璃或紧凑底色）。
  */
-export function OrangeHudPill({
-  children,
-  onClick,
-  useGlass = true,
-  className,
-}: OrangeHudPillProps) {
-  const inner = (
-    <OrangeGlassSurface
-      level="L2"
-      tier={useGlass ? 'real' : 'off'}
-      className={cn(
-        'inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-medium text-[var(--orange-text-primary)]',
-        className,
-      )}
-    >
-      {children}
-    </OrangeGlassSurface>
-  );
-  if (onClick) {
-    return (
-      <button type="button" onClick={onClick} className="orange-press-toolbar rounded-full">
-        {inner}
-      </button>
+export const OrangeHudPill = React.forwardRef<HTMLElement, OrangeHudPillProps>(
+  ({ children, onClick, useGlass = true, className }, ref) => {
+    const surfaceClass = cn(
+      'inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-medium text-[var(--orange-text-primary)]',
+      !onClick && className,
     );
-  }
-  return inner;
-}
+    if (onClick) {
+      return (
+        <button
+          ref={ref as React.Ref<HTMLButtonElement>}
+          type="button"
+          onClick={onClick}
+          className={cn('orange-press-toolbar inline-flex rounded-full', className)}
+        >
+          <OrangeGlassSurface
+            level="L2"
+            tier={useGlass ? 'real' : 'off'}
+            className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-medium text-[var(--orange-text-primary)]"
+          >
+            {children}
+          </OrangeGlassSurface>
+        </button>
+      );
+    }
+    return (
+      <OrangeGlassSurface
+        ref={ref as React.Ref<HTMLDivElement>}
+        level="L2"
+        tier={useGlass ? 'real' : 'off'}
+        className={surfaceClass}
+      >
+        {children}
+      </OrangeGlassSurface>
+    );
+  },
+);
+OrangeHudPill.displayName = 'OrangeHudPill';
 
 export interface OrangeLoadingPillProps {
   text: string;
@@ -201,20 +215,22 @@ export function OrangeLoadingPill({
 }: OrangeLoadingPillProps) {
   return (
     <OrangeGlassSurface
+      role="status"
+      aria-live="polite"
       level="L2"
       tier={useGlass ? 'real' : 'off'}
       className={cn(
-        'inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-[12px] font-medium text-[var(--orange-text-primary)]',
+        'inline-flex h-[var(--orange-control-h-sm)] items-center gap-2 rounded-full px-3 text-[12px] font-medium text-[var(--orange-text-primary)]',
         className,
       )}
     >
-      <Loader2 className="h-4 w-4 animate-spin text-[var(--orange-primary)]" />
+      <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[var(--orange-primary)]" aria-hidden="true" />
       <span>{text}</span>
       {onCancel && (
         <button
           type="button"
           onClick={onCancel}
-          className="orange-press-toolbar rounded-full px-1.5 py-0.5 text-[11px] font-semibold text-[var(--orange-primary)] hover:bg-[var(--orange-primary)]/12"
+          className="orange-press-toolbar shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-semibold text-[var(--orange-primary)] hover:bg-[var(--orange-primary)]/12"
         >
           {cancelLabel}
         </button>

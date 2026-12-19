@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, Inbox, X } from 'lucide-react';
 import { cn } from './cn.js';
 
@@ -38,7 +38,7 @@ export function OrangeTag({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-full font-medium leading-none select-none',
+        'inline-flex shrink-0 items-center gap-1 rounded-full font-medium leading-none whitespace-nowrap select-none',
         size === 'sm' ? 'h-5 px-2 text-[11px]' : 'h-6 px-2.5 text-[12px]',
         variant === 'filled' ? TAG_FILLED[tone] : TAG_OUTLINE[tone],
         className,
@@ -72,7 +72,7 @@ export function OrangeStatusDot({
 }: OrangeStatusDotProps) {
   return (
     <span className={cn('inline-flex items-center gap-1.5', className)}>
-      <span className="relative flex h-2.5 w-2.5 items-center justify-center">
+      <span className="relative flex h-2.5 w-2.5 shrink-0 items-center justify-center" aria-hidden="true">
         {pulsing && (
           <span
             className={cn(
@@ -88,67 +88,89 @@ export function OrangeStatusDot({
   );
 }
 
+const PROGRESS_FILL: Record<OrangeSemanticTone, string> = {
+  neutral: 'var(--orange-text-secondary)',
+  primary: 'var(--orange-primary)',
+  success: 'var(--orange-success)',
+  warning: 'var(--orange-warning)',
+  destructive: 'var(--orange-destructive)',
+};
+
 export interface OrangeProgressProps {
   value?: number;
   variant?: 'linear' | 'circular';
+  tone?: OrangeSemanticTone;
   size?: number;
   showValue?: boolean;
+  'aria-label'?: string;
   className?: string;
 }
 
 export function OrangeProgress({
   value,
   variant = 'linear',
+  tone = 'primary',
   size = 32,
   showValue = false,
+  'aria-label': ariaLabel,
   className,
 }: OrangeProgressProps) {
-  const clamped = value === undefined ? undefined : Math.min(100, Math.max(0, value));
+  const clamped =
+    value === undefined
+      ? undefined
+      : Number.isFinite(value)
+        ? Math.min(100, Math.max(0, value))
+        : 0;
+  const fillColor = PROGRESS_FILL[tone];
 
   if (variant === 'circular') {
-    const stroke = 3.5;
-    const radius = (size - stroke) / 2;
+    const safeSize = Number.isFinite(size) && size > 8 ? size : 32;
+    const stroke = Math.min(3.5, safeSize / 5);
+    const radius = Math.max(1, (safeSize - stroke) / 2);
     const circumference = 2 * Math.PI * radius;
     const dashOffset =
       clamped === undefined ? circumference * 0.72 : circumference * (1 - clamped / 100);
     return (
       <div
         role="progressbar"
+        aria-label={ariaLabel}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={clamped}
-        style={{ width: size, height: size }}
-        className={cn('relative inline-flex items-center justify-center', className)}
+        style={{ width: safeSize, height: safeSize }}
+        className={cn('relative inline-flex shrink-0 items-center justify-center', className)}
       >
         <svg
-          width={size}
-          height={size}
-          viewBox={`0 0 ${size} ${size}`}
+          width={safeSize}
+          height={safeSize}
+          viewBox={`0 0 ${safeSize} ${safeSize}`}
           className={cn('-rotate-90', clamped === undefined && 'animate-spin')}
         >
           <circle
-            cx={size / 2}
-            cy={size / 2}
+            cx={safeSize / 2}
+            cy={safeSize / 2}
             r={radius}
             fill="none"
             stroke="var(--orange-slider-track)"
             strokeWidth={stroke}
           />
-          <circle
-            cx={size / 2}
-            cy={size / 2}
-            r={radius}
-            fill="none"
-            stroke="var(--orange-primary)"
-            strokeWidth={stroke}
-            strokeLinecap="round"
-            strokeDasharray={circumference}
-            strokeDashoffset={dashOffset}
-            className="transition-[stroke-dashoffset] duration-200"
-          />
+          {clamped !== 0 && (
+            <circle
+              cx={safeSize / 2}
+              cy={safeSize / 2}
+              r={radius}
+              fill="none"
+              stroke={fillColor}
+              strokeWidth={stroke}
+              strokeLinecap="round"
+              strokeDasharray={circumference}
+              strokeDashoffset={dashOffset}
+              className="transition-[stroke-dashoffset] duration-200"
+            />
+          )}
         </svg>
         {showValue && clamped !== undefined && (
-          <span className="absolute text-[10px] font-semibold text-[var(--orange-text-primary)]">
+          <span className="absolute text-[10px] font-semibold tabular-nums text-[var(--orange-text-primary)]">
             {Math.round(clamped)}
           </span>
         )}
@@ -160,15 +182,19 @@ export function OrangeProgress({
     <div className={cn('flex items-center gap-2.5', className)}>
       <div
         role="progressbar"
+        aria-label={ariaLabel}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={clamped}
         className="relative h-2 w-full overflow-hidden rounded-full bg-[var(--orange-slider-track)]"
       >
         <div
-          style={{ width: clamped === undefined ? '38%' : `${clamped}%` }}
+          style={{
+            width: clamped === undefined ? '38%' : `${clamped}%`,
+            backgroundColor: fillColor,
+          }}
           className={cn(
-            'h-full rounded-full bg-[var(--orange-primary)] transition-[width] duration-200',
+            'h-full rounded-full transition-[width] duration-200',
             clamped === undefined && 'animate-pulse',
           )}
         />
@@ -199,12 +225,12 @@ export function OrangeSkeletonCard({ lines = 3, className }: { lines?: number; c
     <div
       aria-hidden="true"
       className={cn(
-        'flex flex-col gap-2.5 rounded-[var(--orange-radius-card)] bg-[var(--orange-card-surface)] p-4',
+        'flex flex-col gap-2.5 rounded-[var(--orange-radius-card)] border border-[var(--orange-card-border)] bg-[var(--orange-card-surface)] p-4',
         className,
       )}
     >
       <OrangeSkeleton className="h-4 w-1/3" />
-      {Array.from({ length: lines }).map((_, idx) => (
+      {Array.from({ length: Math.max(0, lines) }).map((_, idx) => (
         <OrangeSkeleton
           key={idx}
           className={cn('h-3.5', idx === lines - 1 ? 'w-2/3' : 'w-full')}
@@ -237,7 +263,7 @@ export function OrangeEmptyState({
       )}
     >
       <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-secondary)]">
-        {icon ?? <Inbox className="h-5 w-5" />}
+        {icon ?? <Inbox className="h-5 w-5" aria-hidden="true" />}
       </div>
       <div className="text-[15px] font-semibold text-[var(--orange-text-primary)]">{title}</div>
       {description && (
@@ -276,6 +302,9 @@ export function OrangeBannerTip({
   onDismiss,
   className,
 }: OrangeBannerTipProps) {
+  const [dismissed, setDismissed] = useState(false);
+  if (dismissed && !onDismiss) return null;
+
   const Icon =
     tone === 'success'
       ? CheckCircle2
@@ -295,30 +324,35 @@ export function OrangeBannerTip({
 
   return (
     <div
-      role="status"
+      role={tone === 'destructive' ? 'alert' : 'status'}
       className={cn(
-        'flex items-center justify-between gap-3 rounded-[14px] px-3.5 py-2.5 text-[13px]',
+        'flex items-start justify-between gap-3 rounded-[14px] px-3.5 py-2.5 text-[13px] sm:items-center',
         BANNER_TONE[tone],
         className,
       )}
     >
-      <div className="flex min-w-0 items-center gap-2">
-        <Icon className={cn('h-4 w-4 shrink-0', iconColor)} />
-        <span className="truncate font-medium">{title}</span>
+      <div className="flex min-w-0 flex-1 items-start gap-2 sm:items-center">
+        <Icon className={cn('mt-0.5 h-4 w-4 shrink-0 sm:mt-0', iconColor)} aria-hidden="true" />
+        <span className="min-w-0 break-words font-medium leading-[1.45]">{title}</span>
       </div>
-      <div className="flex shrink-0 items-center gap-2">
-        {action}
-        {dismissible && (
-          <button
-            type="button"
-            aria-label="关闭提示"
-            onClick={onDismiss}
-            className="flex h-6 w-6 items-center justify-center rounded-full text-[var(--orange-text-secondary)] hover:bg-black/5 dark:hover:bg-white/10"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        )}
-      </div>
+      {(action || dismissible) && (
+        <div className="flex shrink-0 items-center gap-2">
+          {action}
+          {dismissible && (
+            <button
+              type="button"
+              aria-label="关闭提示"
+              onClick={() => {
+                if (onDismiss) onDismiss();
+                else setDismissed(true);
+              }}
+              className="orange-hit-expand flex h-6 w-6 items-center justify-center rounded-full text-[var(--orange-text-secondary)] hover:bg-[var(--orange-hover-subtle)]"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

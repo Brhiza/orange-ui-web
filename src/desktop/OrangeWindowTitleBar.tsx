@@ -43,6 +43,7 @@ export function OrangeWindowTitleBar({
             : 'web'
         : 'web'
       : platform;
+  const isDesktop = resolvedPlatform === 'macos' || resolvedPlatform === 'windows';
   const showWindowControls =
     resolvedPlatform === 'windows' && Boolean(onMinimize || onMaximize || onClose);
 
@@ -50,30 +51,40 @@ export function OrangeWindowTitleBar({
     <header className={cn('sticky top-0 z-30 w-full', className)}>
       <OrangeGlassSurface
         level="L1"
-        className="orange-drag-region flex h-[52px] items-center justify-between gap-3 border-b border-[var(--orange-divider)] px-3.5"
+        style={{
+          paddingTop: 'env(safe-area-inset-top, 0px)',
+          paddingLeft: 'max(0.875rem, env(safe-area-inset-left, 0px))',
+          paddingRight: 'max(0.875rem, env(safe-area-inset-right, 0px))',
+        }}
+        className={cn(
+          'grid min-h-[52px] grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-[var(--orange-divider)]',
+          isDesktop && 'orange-drag-region',
+        )}
       >
         <div
           className={cn(
-            'flex min-w-0 items-center gap-2.5',
+            'flex min-w-0 items-center justify-start gap-2.5',
             resolvedPlatform === 'macos' && 'pl-[76px]',
           )}
         >
-          {leading && <div className="orange-no-drag flex items-center">{leading}</div>}
+          {leading && (
+            <div className={cn('flex items-center', isDesktop && 'orange-no-drag')}>
+              {leading}
+            </div>
+          )}
           <span className="truncate text-[16px] font-semibold leading-[22px] text-[var(--orange-text-toolbar)]">
             {title}
           </span>
         </div>
 
-        {center && (
-          <div className="orange-no-drag flex min-w-0 items-center justify-center">
-            {center}
-          </div>
-        )}
+        <div className={cn('flex min-w-0 items-center justify-center', isDesktop && 'orange-no-drag')}>
+          {center}
+        </div>
 
-        <div className="orange-no-drag flex shrink-0 items-center gap-1.5">
+        <div className={cn('flex min-w-0 items-center justify-end gap-1.5', isDesktop && 'orange-no-drag')}>
           {trailing}
           {showWindowControls && (
-            <div className="ml-1 flex items-center gap-1 border-l border-[var(--orange-divider)] pl-2">
+            <div className="ml-1 flex shrink-0 items-center gap-1 border-l border-[var(--orange-divider)] pl-2">
               {onMinimize && (
                 <button
                   type="button"

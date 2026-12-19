@@ -98,7 +98,7 @@ export function darkOrangeColorScheme(): OrangeColorScheme {
   return {
     pageBackground: '#000000',
     cardSurface: '#202020',
-    cardPressed: 'rgba(255, 255, 255, 0.15)',
+    cardPressed: '#2E2E30',
     sheetSurface: '#1C1C1E',
     dialogSurface: '#282828',
     floatingSurface: '#333333',
@@ -106,7 +106,7 @@ export function darkOrangeColorScheme(): OrangeColorScheme {
     inputSurface: 'rgba(255, 255, 255, 0.15)',
     divider: 'rgba(255, 255, 255, 0.15)',
     primary: '#2785FF',
-    onPrimary: '#0A0A0A',
+    onPrimary: '#FFFFFF',
     actionLink: '#5C81FF',
     destructive: '#FF4A4A',
     badge: '#F41222',
@@ -114,7 +114,7 @@ export function darkOrangeColorScheme(): OrangeColorScheme {
     textToolbar: 'rgba(255, 255, 255, 0.85)',
     textSecondary: 'rgba(255, 255, 255, 0.65)',
     textTertiary: 'rgba(255, 255, 255, 0.50)',
-    textHint: 'rgba(255, 255, 255, 0.50)',
+    textHint: 'rgba(255, 255, 255, 0.35)',
     buttonGrayFill: 'rgba(255, 255, 255, 0.12)',
     buttonGrayText: 'rgba(255, 255, 255, 0.95)',
     switchTrackOff: 'rgba(115, 115, 115, 0.72)',
@@ -245,9 +245,27 @@ function shiftHueAndClamp(primaryRgb: Rgb, hueDelta: number, darkTheme: boolean)
   return hslToRgb(hue, saturation, lightness);
 }
 
+function srgbToLinear(c: number): number {
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+
+function relativeLuminance({ r, g, b }: Rgb): number {
+  return 0.2126 * srgbToLinear(r) + 0.7152 * srgbToLinear(g) + 0.0722 * srgbToLinear(b);
+}
+
+function contrastRatio(lumA: number, lumB: number): number {
+  const lighter = Math.max(lumA, lumB);
+  const darker = Math.min(lumA, lumB);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
 function accessibleOnColor(bg: Rgb): string {
-  const luminance = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
-  return luminance > 0.58 ? '#0A0A0A' : '#FFFFFF';
+  const bgLum = relativeLuminance(bg);
+  const whiteContrast = contrastRatio(1, bgLum);
+  const darkLum = relativeLuminance({ r: 10 / 255, g: 10 / 255, b: 10 / 255 });
+  const darkContrast = contrastRatio(bgLum, darkLum);
+  // Align with Android OrangeDynamicColor.kt: choose whichever ink has higher WCAG contrast ratio
+  return darkContrast > whiteContrast ? '#0A0A0A' : '#FFFFFF';
 }
 
 /**

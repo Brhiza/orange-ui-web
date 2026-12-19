@@ -1,0 +1,899 @@
+:root,
+[data-orange-theme="light"] {
+  color-scheme: light;
+
+  --orange-page-bg: #f2f2f5;
+  --orange-card-surface: #ffffff;
+  --orange-card-pressed: #e6e6e9;
+  --orange-card-hover: #e6e6e9;
+  --orange-card-border: rgba(0, 0, 0, 0.04);
+  --orange-hover-subtle: rgba(0, 0, 0, 0.05);
+  --orange-hover-overlay: rgba(0, 0, 0, 0.05);
+  --orange-hairline: rgba(0, 0, 0, 0.15);
+  --orange-outline: rgba(0, 0, 0, 0.16);
+  --orange-detent-tick: rgba(0, 0, 0, 0.35);
+  --orange-thumb-border: rgba(0, 0, 0, 0.12);
+  --orange-button-gray-hover: rgba(0, 0, 0, 0.09);
+  --orange-sheet-surface: #f6f4f5;
+  --orange-dialog-surface: #ffffff;
+  --orange-floating-surface: #ffffff;
+  --orange-bottom-nav-surface: #ffffff;
+  --orange-input-surface: rgba(0, 0, 0, 0.05);
+  --orange-divider: rgba(0, 0, 0, 0.15);
+  --orange-primary: #0f77ff;
+  --orange-on-primary: #ffffff;
+  --orange-action-link: #456fff;
+  --orange-destructive: #ff3636;
+  --orange-on-destructive: #ffffff;
+  --orange-badge: #f41222;
+  --orange-text-primary: rgba(0, 0, 0, 0.9);
+  --orange-text-toolbar: #000000;
+  --orange-text-secondary: rgba(0, 0, 0, 0.47);
+  --orange-text-tertiary: rgba(0, 0, 0, 0.3);
+  --orange-text-hint: rgba(0, 0, 0, 0.2);
+  --orange-text-disabled: rgba(0, 0, 0, 0.28);
+  --orange-surface-disabled: rgba(0, 0, 0, 0.04);
+  --orange-focus-ring: #0f77ff;
+  --orange-button-gray-fill: rgba(0, 0, 0, 0.05);
+  --orange-button-gray-text: rgba(0, 0, 0, 0.8);
+  --orange-switch-track-off: rgba(204, 204, 204, 0.36);
+  --orange-switch-track-on: rgba(15, 119, 255, 0.2);
+  --orange-switch-ring-off: #cccccc;
+  --orange-switch-ring-on: #0f77ff;
+  --orange-switch-thumb: #ffffff;
+  --orange-slider-track: rgba(0, 0, 0, 0.08);
+  --orange-slider-active: #0f77ff;
+  --orange-slider-thumb: #ffffff;
+  --orange-checkbox-frame: rgba(0, 0, 0, 0.12);
+  --orange-nav-selection-pill: rgba(237, 237, 237, 0.8);
+  --orange-nav-normal-text: rgba(0, 0, 0, 0.65);
+  --orange-scrim: rgba(0, 0, 0, 0.3);
+  --orange-banner-surface: #e6e6eb;
+  --orange-toast-surface: #ffffff;
+  --orange-success: #12b85a;
+  --orange-on-success: #ffffff;
+  --orange-warning: #ff9500;
+  --orange-on-warning: #1a1200;
+  --orange-info: #0f77ff;
+  --orange-on-info: #ffffff;
+
+  --orange-radius-card: 12px;
+  --orange-radius-popup: 17px;
+  --orange-radius-dialog: 30px;
+  --orange-radius-sheet: 28px;
+  --orange-radius-action-sheet: 22px;
+  --orange-radius-pill: 27px;
+
+  /* 统一控件高度栅格与间距（comfortable 桌面基准） */
+  --orange-card-pad-x: 14px;
+  --orange-card-pad-y: 13px;
+  --orange-list-min-h: 46px;
+  --orange-control-h-xs: 28px;
+  --orange-control-h-sm: 32px;
+  --orange-control-h-md: 40px;
+  --orange-control-h-lg: 46px;
+  --orange-control-px-sm: 10px;
+  --orange-control-px-md: 12px;
+  --orange-table-cell-x: 14px;
+  --orange-table-cell-y: 10px;
+  --orange-menu-item-y: 8px;
+  --orange-sidebar-item-h: 44px;
+  --orange-tree-item-h: 36px;
+
+  --orange-ease-default: cubic-bezier(0.26, 1.02, 0.35, 0.97);
+  --orange-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+
+  --orange-scrollbar-thumb: rgba(0, 0, 0, 0.24);
+  --orange-scrollbar-track: transparent;
+  --orange-target-min: 24px;
+  --orange-hinge-width: 0px;
+  --orange-hinge-height: 0px;
+}
+
+:root {
+  color-scheme: light dark;
+}
+
+/* 桌面端紧凑工作台密度 */
+[data-orange-density="compact"] {
+  --orange-card-pad-x: 11px;
+  --orange-card-pad-y: 9px;
+  --orange-list-min-h: 36px;
+  --orange-control-h-xs: 24px;
+  --orange-control-h-sm: 28px;
+  --orange-control-h-md: 34px;
+  --orange-control-h-lg: 40px;
+  --orange-control-px-sm: 8px;
+  --orange-control-px-md: 10px;
+  --orange-table-cell-x: 10px;
+  --orange-table-cell-y: 6px;
+  --orange-menu-item-y: 5px;
+  --orange-sidebar-item-h: 36px;
+  --orange-tree-item-h: 30px;
+}
+
+/* 粗指触控保护底线：即使开启 compact 密度也不削弱手机/Fold6 触控热区 */
+@media (pointer: coarse) {
+  :root,
+  [data-orange-density="compact"] {
+    --orange-target-min: 44px;
+    --orange-control-h-sm: 36px;
+    --orange-control-h-md: 44px;
+    --orange-control-h-lg: 48px;
+    --orange-list-min-h: 48px;
+    --orange-menu-item-y: 10px;
+    --orange-tree-item-h: 42px;
+  }
+}
+
+@media (horizontal-viewport-segments: 2) {
+  :root {
+    --orange-hinge-width: calc(
+      env(viewport-segment-left 1 0, 0px) - env(viewport-segment-right 0 0, 0px)
+    );
+  }
+}
+
+@media (vertical-viewport-segments: 2) {
+  :root {
+    --orange-hinge-height: calc(
+      env(viewport-segment-top 0 1, 0px) - env(viewport-segment-bottom 0 0, 0px)
+    );
+  }
+}
+
+[data-orange-theme="dark"] {
+  color-scheme: dark;
+  --orange-page-bg: #000000;
+  --orange-card-surface: #202020;
+  --orange-card-pressed: #2e2e30;
+  --orange-card-hover: #2a2a2d;
+  --orange-card-border: rgba(255, 255, 255, 0.06);
+  --orange-hover-subtle: rgba(255, 255, 255, 0.1);
+  --orange-hover-overlay: rgba(255, 255, 255, 0.1);
+  --orange-hairline: rgba(255, 255, 255, 0.15);
+  --orange-outline: rgba(255, 255, 255, 0.18);
+  --orange-detent-tick: rgba(255, 255, 255, 0.65);
+  --orange-thumb-border: rgba(255, 255, 255, 0.28);
+  --orange-button-gray-hover: rgba(255, 255, 255, 0.18);
+  --orange-sheet-surface: #1c1c1e;
+  --orange-dialog-surface: #282828;
+  --orange-floating-surface: #333333;
+  --orange-bottom-nav-surface: #282828;
+  --orange-input-surface: rgba(255, 255, 255, 0.15);
+  --orange-divider: rgba(255, 255, 255, 0.15);
+  --orange-primary: #2785ff;
+  --orange-on-primary: #ffffff;
+  --orange-action-link: #5c81ff;
+  --orange-destructive: #ff4a4a;
+  --orange-on-destructive: #ffffff;
+  --orange-badge: #f41222;
+  --orange-text-primary: rgba(255, 255, 255, 0.9);
+  --orange-text-toolbar: rgba(255, 255, 255, 0.85);
+  --orange-text-secondary: rgba(255, 255, 255, 0.65);
+  --orange-text-tertiary: rgba(255, 255, 255, 0.5);
+  --orange-text-hint: rgba(255, 255, 255, 0.35);
+  --orange-text-disabled: rgba(255, 255, 255, 0.3);
+  --orange-surface-disabled: rgba(255, 255, 255, 0.06);
+  --orange-focus-ring: #2785ff;
+  --orange-button-gray-fill: rgba(255, 255, 255, 0.12);
+  --orange-button-gray-text: rgba(255, 255, 255, 0.95);
+  --orange-switch-track-off: rgba(115, 115, 115, 0.72);
+  --orange-switch-track-on: rgba(39, 133, 255, 0.3);
+  --orange-switch-ring-off: #737373;
+  --orange-switch-ring-on: #2785ff;
+  --orange-switch-thumb: #000000;
+  --orange-slider-track: rgba(255, 255, 255, 0.15);
+  --orange-slider-active: #2785ff;
+  --orange-slider-thumb: #000000;
+  --orange-checkbox-frame: rgba(255, 255, 255, 0.5);
+  --orange-nav-selection-pill: rgba(224, 224, 224, 0.2);
+  --orange-nav-normal-text: rgba(255, 255, 255, 0.65);
+  --orange-scrim: rgba(0, 0, 0, 0.45);
+  --orange-banner-surface: #282828;
+  --orange-toast-surface: #171717;
+  --orange-success: #22c96b;
+  --orange-on-success: #06210f;
+  --orange-warning: #ffa41c;
+  --orange-on-warning: #1a1200;
+  --orange-info: #4797ff;
+  --orange-on-info: #041a33;
+  --orange-scrollbar-thumb: rgba(255, 255, 255, 0.24);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-orange-theme="light"]) {
+    color-scheme: dark;
+    --orange-page-bg: #000000;
+    --orange-card-surface: #202020;
+    --orange-card-pressed: #2e2e30;
+    --orange-card-hover: #2a2a2d;
+    --orange-card-border: rgba(255, 255, 255, 0.06);
+    --orange-hover-subtle: rgba(255, 255, 255, 0.1);
+    --orange-hover-overlay: rgba(255, 255, 255, 0.1);
+    --orange-hairline: rgba(255, 255, 255, 0.15);
+    --orange-outline: rgba(255, 255, 255, 0.18);
+    --orange-detent-tick: rgba(255, 255, 255, 0.65);
+    --orange-thumb-border: rgba(255, 255, 255, 0.28);
+    --orange-button-gray-hover: rgba(255, 255, 255, 0.18);
+    --orange-sheet-surface: #1c1c1e;
+    --orange-dialog-surface: #282828;
+    --orange-floating-surface: #333333;
+    --orange-bottom-nav-surface: #282828;
+    --orange-input-surface: rgba(255, 255, 255, 0.15);
+    --orange-divider: rgba(255, 255, 255, 0.15);
+    --orange-primary: #2785ff;
+    --orange-on-primary: #ffffff;
+    --orange-action-link: #5c81ff;
+    --orange-destructive: #ff4a4a;
+    --orange-on-destructive: #ffffff;
+    --orange-badge: #f41222;
+    --orange-text-primary: rgba(255, 255, 255, 0.9);
+    --orange-text-toolbar: rgba(255, 255, 255, 0.85);
+    --orange-text-secondary: rgba(255, 255, 255, 0.65);
+    --orange-text-tertiary: rgba(255, 255, 255, 0.5);
+    --orange-text-hint: rgba(255, 255, 255, 0.35);
+    --orange-text-disabled: rgba(255, 255, 255, 0.3);
+    --orange-surface-disabled: rgba(255, 255, 255, 0.06);
+    --orange-focus-ring: #2785ff;
+    --orange-button-gray-fill: rgba(255, 255, 255, 0.12);
+    --orange-button-gray-text: rgba(255, 255, 255, 0.95);
+    --orange-switch-track-off: rgba(115, 115, 115, 0.72);
+    --orange-switch-track-on: rgba(39, 133, 255, 0.3);
+    --orange-switch-ring-off: #737373;
+    --orange-switch-ring-on: #2785ff;
+    --orange-switch-thumb: #000000;
+    --orange-slider-track: rgba(255, 255, 255, 0.15);
+    --orange-slider-active: #2785ff;
+    --orange-slider-thumb: #000000;
+    --orange-checkbox-frame: rgba(255, 255, 255, 0.5);
+    --orange-nav-selection-pill: rgba(224, 224, 224, 0.2);
+    --orange-nav-normal-text: rgba(255, 255, 255, 0.65);
+    --orange-scrim: rgba(0, 0, 0, 0.45);
+    --orange-banner-surface: #282828;
+    --orange-toast-surface: #171717;
+    --orange-success: #22c96b;
+    --orange-on-success: #06210f;
+    --orange-warning: #ffa41c;
+    --orange-on-warning: #1a1200;
+    --orange-info: #4797ff;
+    --orange-on-info: #041a33;
+    --orange-scrollbar-thumb: rgba(255, 255, 255, 0.24);
+  }
+}
+
+@layer base {
+  :where(html) {
+    background-color: var(--orange-page-bg);
+    color: var(--orange-text-primary);
+    accent-color: var(--orange-primary);
+    scrollbar-color: var(--orange-scrollbar-thumb) var(--orange-scrollbar-track);
+    font-family:
+      -apple-system,
+      BlinkMacSystemFont,
+      "SF Pro Text",
+      "PingFang SC",
+      "Hiragino Sans GB",
+      "Microsoft YaHei",
+      "Segoe UI",
+      sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  @supports not (scrollbar-color: auto) {
+    :where([data-orange-theme], .orange-table-wrapper)::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    :where([data-orange-theme], .orange-table-wrapper)::-webkit-scrollbar-thumb {
+      background: var(--orange-scrollbar-thumb);
+      border-radius: 999px;
+    }
+    :where([data-orange-theme], .orange-table-wrapper)::-webkit-scrollbar-track {
+      background: transparent;
+    }
+  }
+
+  :where(body) {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--orange-page-bg);
+    color: var(--orange-text-primary);
+  }
+
+  /* 消除触控端双击缩放与 300ms 延迟 */
+  :where(button, a, [role="button"], [role="tab"], [role="switch"], [role="checkbox"], [role="radio"], summary) {
+    touch-action: manipulation;
+  }
+
+  /* Interactive focus ring (>= 3:1 contrast) */
+  :where(a, button, input, select, textarea, summary, [tabindex], [role="switch"], [role="slider"], [role="checkbox"], [role="radio"], [role="tab"]):focus-visible {
+    outline: 2px solid var(--orange-focus-ring, var(--orange-primary));
+    outline-offset: 2px;
+  }
+
+  :where(h1, h2, h3) {
+    text-wrap: balance;
+  }
+
+  :where(p) {
+    text-wrap: pretty;
+  }
+}
+
+@keyframes orange-marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes orange-popover-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes orange-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes orange-accordion-down {
+  from {
+    height: 0;
+    opacity: 0;
+  }
+  to {
+    height: var(--radix-accordion-content-height);
+    opacity: 1;
+  }
+}
+
+@keyframes orange-accordion-up {
+  from {
+    height: var(--radix-accordion-content-height);
+    opacity: 1;
+  }
+  to {
+    height: 0;
+    opacity: 0;
+  }
+}
+
+@layer components {
+  /* Fluid press animations (OriginOS 7 liquid scale) */
+  .orange-press-button,
+  .orange-press-card,
+  .orange-press-fab,
+  .orange-press-toolbar {
+    transition:
+      transform 160ms var(--orange-ease-default),
+      background-color 140ms ease,
+      border-color 140ms ease,
+      opacity 140ms ease;
+  }
+
+  .orange-press-button:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+
+  .orange-press-card:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: scale(0.985);
+  }
+
+  .orange-press-fab:active:not(:disabled) {
+    transform: scale(1.08);
+  }
+
+  .orange-press-toolbar:active:not(:disabled) {
+    transform: scale(0.94);
+  }
+
+  /* OriginOS 7 环形开关拇指按压微拉伸 */
+  .orange-switch-thumb {
+    transition:
+      transform 180ms var(--orange-ease-default),
+      width 140ms var(--orange-ease-default),
+      border-color 140ms ease;
+  }
+
+  button[role="switch"]:active:not(:disabled) .orange-switch-thumb {
+    transform: var(--orange-switch-tx, translateX(0px)) scaleX(1.14);
+  }
+
+  /* 粗指端无感扩大触控热区至 44x44px，不撑大视觉尺寸 */
+  .orange-hit-expand {
+    position: relative;
+  }
+
+  @media (pointer: coarse) {
+    .orange-hit-expand::after {
+      content: "";
+      position: absolute;
+      inset: min(0px, calc((100% - var(--orange-target-min, 44px)) / 2));
+      min-width: var(--orange-target-min, 44px);
+      min-height: var(--orange-target-min, 44px);
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+    }
+  }
+
+  /* 隐藏横向滚动容器的冗余滚动条 */
+  .orange-no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .orange-no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Radix 浮层入场动画 */
+  .orange-popover-anim[data-state="open"] {
+    animation: orange-popover-in 150ms var(--orange-ease-default);
+  }
+
+  /* Accordion 平滑展开/收起 */
+  .orange-accordion-content[data-state="open"] {
+    overflow: hidden;
+    animation: orange-accordion-down 200ms var(--orange-ease-default);
+  }
+
+  .orange-accordion-content[data-state="closed"] {
+    overflow: hidden;
+    animation: orange-accordion-up 160ms var(--orange-ease-exit);
+  }
+
+  /* Liquid Glass L0–L5 surfaces (-webkit- prefix MUST precede standard property) */
+  .orange-glass-l0,
+  .orange-glass-l1,
+  .orange-glass-l2,
+  .orange-glass-l3,
+  .orange-glass-l4,
+  .orange-glass-l5 {
+    position: relative;
+    -webkit-backdrop-filter: blur(var(--orange-glass-blur, 16px)) saturate(var(--orange-glass-sat, 1.3));
+    backdrop-filter: blur(var(--orange-glass-blur, 16px)) saturate(var(--orange-glass-sat, 1.3));
+    background-color: var(--orange-glass-bg);
+    box-shadow:
+      inset 0 1px 0 var(--orange-glass-rim, rgba(255, 255, 255, 0.55)),
+      inset 0 0 0 1px var(--orange-glass-border, rgba(255, 255, 255, 0.14)),
+      var(--orange-glass-shadow, 0 10px 30px rgba(0, 0, 0, 0.12));
+  }
+
+  .orange-glass-spotlight::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: var(--orange-spot-opacity, 0);
+    background: radial-gradient(
+      200px circle at var(--orange-spot-x, 50%) var(--orange-spot-y, 50%),
+      rgba(255, 255, 255, 0.24),
+      transparent 65%
+    );
+    transition: opacity 180ms ease;
+  }
+
+  /* Native <dialog> modal scroll containment, safe-area & @starting-style spring motion */
+  html:has(dialog.orange-dialog:modal, dialog.orange-sheet:modal, dialog.orange-action-sheet:modal) {
+    overflow: hidden;
+  }
+
+  dialog.orange-dialog {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    padding: 0;
+    border: 1px solid var(--orange-divider);
+    border-radius: var(--orange-radius-dialog);
+    background-color: var(--orange-dialog-surface);
+    color: var(--orange-text-primary);
+    max-width: min(
+      calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)),
+      var(--orange-dialog-max-w, 420px)
+    );
+    max-height: calc(88dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.34);
+    opacity: 0;
+    transform: scale(0.94) translateY(8px);
+    transition:
+      opacity 180ms var(--orange-ease-default),
+      transform 220ms var(--orange-ease-default),
+      overlay 220ms allow-discrete,
+      display 220ms allow-discrete;
+  }
+
+  dialog.orange-dialog[open] {
+    display: flex;
+    flex-direction: column;
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+
+  @starting-style {
+    dialog.orange-dialog[open] {
+      opacity: 0;
+      transform: scale(0.94) translateY(8px);
+    }
+  }
+
+  dialog.orange-dialog.orange-command-palette {
+    margin: clamp(2.5rem, 12dvh, 7.5rem) auto auto auto;
+    transform: scale(0.97) translateY(-10px);
+  }
+
+  dialog.orange-dialog.orange-command-palette[open] {
+    transform: scale(1) translateY(0);
+  }
+
+  @starting-style {
+    dialog.orange-dialog.orange-command-palette[open] {
+      opacity: 0;
+      transform: scale(0.97) translateY(-10px);
+    }
+  }
+
+  dialog.orange-dialog:modal {
+    overscroll-behavior: contain;
+  }
+
+  dialog.orange-dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: var(--orange-scrim);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    opacity: 0;
+    transition:
+      opacity 180ms ease,
+      overlay 180ms allow-discrete,
+      display 180ms allow-discrete;
+  }
+
+  dialog.orange-dialog[open]::backdrop {
+    opacity: 1;
+  }
+
+  @starting-style {
+    dialog.orange-dialog[open]::backdrop {
+      opacity: 0;
+    }
+  }
+
+  dialog.orange-sheet {
+    position: fixed;
+    inset: 0;
+    margin: 0;
+    padding: 0;
+    max-width: 100vw;
+    max-height: 100dvh;
+    border: 1px solid var(--orange-divider);
+    background-color: var(--orange-sheet-surface);
+    color: var(--orange-text-primary);
+    box-shadow: 0 -12px 48px rgba(0, 0, 0, 0.28);
+    opacity: 0;
+    transition:
+      opacity 180ms ease,
+      transform 240ms var(--orange-ease-default),
+      overlay 240ms allow-discrete,
+      display 240ms allow-discrete;
+  }
+
+  dialog.orange-sheet[data-side="bottom"] {
+    transform: translateY(100%);
+  }
+
+  dialog.orange-sheet[data-side="right"] {
+    transform: translateX(100%);
+  }
+
+  dialog.orange-sheet[open] {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+
+  @starting-style {
+    dialog.orange-sheet[data-side="bottom"][open] {
+      opacity: 0.6;
+      transform: translateY(100%);
+    }
+    dialog.orange-sheet[data-side="right"][open] {
+      opacity: 0.6;
+      transform: translateX(100%);
+    }
+  }
+
+  dialog.orange-sheet:modal {
+    overscroll-behavior: contain;
+  }
+
+  dialog.orange-sheet::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: var(--orange-scrim);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    opacity: 0;
+    transition:
+      opacity 180ms ease,
+      overlay 180ms allow-discrete,
+      display 180ms allow-discrete;
+  }
+
+  dialog.orange-sheet[open]::backdrop {
+    opacity: 1;
+  }
+
+  @starting-style {
+    dialog.orange-sheet[open]::backdrop {
+      opacity: 0;
+    }
+  }
+
+  dialog.orange-action-sheet {
+    position: fixed;
+    inset: 0;
+    margin: auto auto calc(12px + env(safe-area-inset-bottom, 0px)) auto;
+    padding: 0;
+    width: min(94vw, 420px);
+    max-width: min(94vw, 420px);
+    max-height: min(86dvh, calc(100dvh - 24px - env(safe-area-inset-bottom, 0px)));
+    border: none;
+    background: transparent;
+    color: var(--orange-text-primary);
+    opacity: 0;
+    transform: translateY(24px);
+    transition:
+      opacity 160ms ease,
+      transform 220ms var(--orange-ease-default),
+      overlay 220ms allow-discrete,
+      display 220ms allow-discrete;
+  }
+
+  dialog.orange-action-sheet[open] {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  @starting-style {
+    dialog.orange-action-sheet[open] {
+      opacity: 0;
+      transform: translateY(24px);
+    }
+  }
+
+  dialog.orange-action-sheet:modal {
+    overscroll-behavior: contain;
+  }
+
+  dialog.orange-action-sheet::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: var(--orange-scrim);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    opacity: 0;
+    transition:
+      opacity 180ms ease,
+      overlay 180ms allow-discrete,
+      display 180ms allow-discrete;
+  }
+
+  dialog.orange-action-sheet[open]::backdrop {
+    opacity: 1;
+  }
+
+  @starting-style {
+    dialog.orange-action-sheet[open]::backdrop {
+      opacity: 0;
+    }
+  }
+
+  /* Native Popover Top Layer for toasts (floats above <dialog>:modal) */
+  .orange-toast-layer {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    overflow: visible;
+    max-width: min(92vw, 420px);
+    z-index: 60;
+    pointer-events: none;
+  }
+
+  .orange-toast-layer[data-placement="top-center"] {
+    top: calc(12px + env(safe-area-inset-top, 0px));
+    left: 50%;
+    right: auto;
+    bottom: auto;
+    transform: translateX(-50%);
+    align-items: center;
+  }
+
+  .orange-toast-layer[data-placement="top-end"] {
+    top: calc(64px + env(safe-area-inset-top, 0px));
+    right: calc(16px + env(safe-area-inset-right, 0px));
+    left: auto;
+    bottom: auto;
+    transform: none;
+    align-items: flex-end;
+  }
+
+  .orange-toast-layer[data-placement="bottom-center"] {
+    top: auto;
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    align-items: center;
+  }
+
+  .orange-toast-layer:popover-open {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .orange-toast-item {
+    animation: orange-toast-in 200ms var(--orange-ease-default);
+  }
+
+  .orange-hue-slider {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  .orange-hue-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 9999px;
+    background: #ffffff;
+    border: 2px solid rgba(0, 0, 0, 0.25);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    cursor: pointer;
+  }
+
+  .orange-hue-slider::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+    border-radius: 9999px;
+    background: #ffffff;
+    border: 2px solid rgba(0, 0, 0, 0.25);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    cursor: pointer;
+  }
+
+  .orange-hue-slider:disabled::-webkit-slider-thumb,
+  .orange-hue-slider:disabled::-moz-range-thumb {
+    cursor: not-allowed;
+  }
+
+  .orange-marquee-track {
+    display: inline-flex;
+    width: max-content;
+    animation: orange-marquee 16s linear infinite;
+  }
+
+  .orange-marquee-track:hover,
+  .orange-marquee-track:focus-within {
+    animation-play-state: paused;
+  }
+
+  /* Wails & MyGo desktop borderless window drag regions */
+  .orange-drag-region {
+    -webkit-app-region: drag;
+    --wails-draggable: drag;
+    user-select: none;
+  }
+
+  .orange-no-drag {
+    -webkit-app-region: no-drag;
+    --wails-draggable: no-drag;
+  }
+
+  /* Foldable safe scroll & typography readability */
+  .orange-scroll-safe {
+    scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .orange-hinge-guide {
+    position: relative;
+  }
+
+  .orange-hinge-guide-vertical::after {
+    content: "";
+    width: 2px;
+    height: 68%;
+    border-radius: 999px;
+    border-left: 2px dashed var(--orange-divider);
+  }
+
+  .orange-hinge-guide-horizontal::after {
+    content: "";
+    height: 2px;
+    width: 68%;
+    border-radius: 999px;
+    border-top: 2px dashed var(--orange-divider);
+  }
+
+  .orange-table-wrapper {
+    width: 100%;
+    min-width: 0;
+    overflow: auto;
+    max-inline-size: 100%;
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .orange-glass-l0,
+    .orange-glass-l1,
+    .orange-glass-l2,
+    .orange-glass-l3,
+    .orange-glass-l4,
+    .orange-glass-l5 {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      background-color: var(--orange-floating-surface);
+    }
+  }
+
+  @media (forced-colors: active) {
+    dialog.orange-dialog,
+    dialog.orange-sheet,
+    .orange-glass-l0,
+    .orange-glass-l1,
+    .orange-glass-l2,
+    .orange-glass-l3,
+    .orange-glass-l4,
+    .orange-glass-l5 {
+      border: 1px solid CanvasText;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-orange-theme],
+    [data-orange-theme] *,
+    [data-orange-theme] *::before,
+    [data-orange-theme] *::after,
+    .orange-press-button,
+    .orange-press-card,
+    .orange-press-fab,
+    .orange-press-toolbar,
+    .orange-marquee-track,
+    .orange-glass-spotlight::before,
+    .orange-popover-anim,
+    .orange-toast-item,
+    .orange-accordion-content {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+dialog.orange-dialog:not([open]),
+dialog.orange-sheet:not([open]),
+dialog.orange-action-sheet:not([open]) {
+  display: none;
+}

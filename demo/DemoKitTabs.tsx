@@ -166,7 +166,7 @@ export function ListFlowPanel() {
           badgeCount={2}
           selected={selectedId === 'item-1'}
           showChevron
-          leading={<OrangeAvatar name="组件库" shape="squircle" size="sm" />}
+          leading={<OrangeAvatar name="组件" shape="squircle" size="sm" />}
           onClick={() => setSelectedId('item-1')}
         />
         <OrangeListItem
@@ -257,7 +257,7 @@ export function ChartsPanel() {
       <OrangeMetricRing
         rings={[
           { id: 'r1', label: '组件覆盖', value: 80, max: 85, color: '#0F77FF' },
-          { id: 'r2', label: '单测通过', value: 28, max: 28, color: '#10A86B' },
+          { id: 'r2', label: '全量单测', value: 100, max: 100, color: '#10A86B', unit: '%' },
           { id: 'r3', label: '深色适配', value: 100, max: 100, color: '#FF6A1A', unit: '%' },
         ]}
       />

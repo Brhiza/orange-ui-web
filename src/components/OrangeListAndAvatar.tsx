@@ -6,13 +6,13 @@ import type { OrangeSemanticTone } from './OrangeFeedback.js';
 
 const AVATAR_PALETTE = [
   '#0F77FF',
-  '#FF6A1A',
-  '#10A86B',
-  '#8B5CF6',
-  '#E53955',
-  '#E68A00',
-  '#0EA5E9',
-  '#14B8A6',
+  '#D9531E',
+  '#0D8A58',
+  '#7C3AED',
+  '#D62B47',
+  '#B45309',
+  '#0369A1',
+  '#0F766E',
 ] as const;
 
 const STATUS_DOT_COLOR: Record<OrangeSemanticTone, string> = {
@@ -27,13 +27,17 @@ export function getAvatarInitials(name: string): string {
   const trimmed = name.trim();
   if (!trimmed) return '?';
   if (/[\u4e00-\u9fff]/.test(trimmed)) {
-    return trimmed.length <= 2 ? trimmed : trimmed.slice(-2);
+    const compact = trimmed.replace(/\s+/g, '');
+    const chars = Array.from(compact);
+    return chars.length <= 2 ? chars.join('') : chars.slice(-2).join('');
   }
   const parts = trimmed.split(/\s+/).filter(Boolean);
   if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    const first = Array.from(parts[0])[0] ?? '';
+    const second = Array.from(parts[1])[0] ?? '';
+    return `${first}${second}`.toUpperCase();
   }
-  return trimmed.slice(0, 2).toUpperCase();
+  return Array.from(trimmed).slice(0, 2).join('').toUpperCase();
 }
 
 export function pickAvatarColor(name: string): string {
@@ -59,10 +63,12 @@ export function OrangeSectionHeader({
 }: OrangeSectionHeaderProps) {
   return (
     <div className={cn('flex items-center justify-between gap-2 px-1', className)}>
-      <div className="flex items-center gap-2">
-        <h3 className="text-[13px] font-semibold text-[var(--orange-text-secondary)]">{title}</h3>
+      <div className="flex min-w-0 items-center gap-2">
+        <h3 className="min-w-0 truncate text-[13px] font-semibold text-[var(--orange-text-secondary)]">
+          {title}
+        </h3>
         {count !== undefined && (
-          <span className="rounded-full bg-[var(--orange-button-gray-fill)] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[var(--orange-text-secondary)]">
+          <span className="shrink-0 rounded-full bg-[var(--orange-button-gray-fill)] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[var(--orange-text-secondary)]">
             {count}
           </span>
         )}
@@ -102,45 +108,96 @@ export function OrangeListItem({
   className,
 }: OrangeListItemProps) {
   const interactive = Boolean(onClick) && !disabled;
-  const Tag = interactive ? 'button' : 'div';
 
-  return (
-    <Tag
-      {...(interactive ? { type: 'button' as const, onClick } : {})}
-      className={cn(
-        'flex min-h-[var(--orange-list-min-h)] w-full items-center justify-between gap-3 rounded-[var(--orange-radius-card)] px-[var(--orange-card-pad-x)] py-[var(--orange-card-pad-y)] text-left transition-colors',
-        selected
-          ? 'bg-[var(--orange-primary)]/10'
-          : 'bg-[var(--orange-card-surface)]',
-        interactive && 'orange-press-card cursor-pointer hover:bg-[var(--orange-card-pressed)]/55',
-        disabled && 'opacity-45',
-        className,
+  const baseClass = cn(
+    'flex min-h-[var(--orange-list-min-h)] w-full items-center justify-between gap-3 rounded-[var(--orange-radius-card)] px-[var(--orange-card-pad-x)] py-[var(--orange-card-pad-y)] text-left transition-colors',
+    selected ? 'bg-[var(--orange-primary)]/10' : 'bg-[var(--orange-card-surface)]',
+    interactive && 'orange-press-card cursor-pointer hover:bg-[var(--orange-card-hover)]',
+    disabled && 'opacity-45',
+    className,
+  );
+
+  const labelBlock = (
+    <div className="min-w-0 flex-1">
+      {overline && (
+        <div className="truncate text-[11px] font-medium text-[var(--orange-text-tertiary)]">
+          {overline}
+        </div>
       )}
-    >
-      <div className="flex min-w-0 flex-1 items-center gap-3">
-        {leading && <div className="shrink-0">{leading}</div>}
-        <div className="min-w-0 flex-1">
-          {overline && (
-            <div className="truncate text-[11px] font-medium text-[var(--orange-text-tertiary)]">
-              {overline}
-            </div>
-          )}
-          <div
-            className={cn(
-              'truncate text-[15px] font-medium leading-[21px]',
-              selected ? 'text-[var(--orange-primary)]' : 'text-[var(--orange-text-primary)]',
-            )}
+      <div
+        className={cn(
+          'truncate text-[15px] font-medium leading-[21px]',
+          selected ? 'text-[var(--orange-primary)]' : 'text-[var(--orange-text-primary)]',
+        )}
+      >
+        {title}
+      </div>
+      {subtitle && (
+        <div className="mt-0.5 truncate text-[12px] leading-[17px] text-[var(--orange-text-secondary)]">
+          {subtitle}
+        </div>
+      )}
+    </div>
+  );
+
+  // Split clickable body from trailing/leading nodes when interactive to prevent nested <button>
+  if (onClick && (trailing || leading)) {
+    return (
+      <div aria-selected={selected || undefined} aria-disabled={disabled || undefined} className={baseClass}>
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          {leading && <div className="shrink-0">{leading}</div>}
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={onClick}
+            className="min-w-0 flex-1 rounded-lg text-left focus-visible:outline-offset-[-2px] disabled:cursor-not-allowed"
           >
-            {title}
-          </div>
-          {subtitle && (
-            <div className="mt-0.5 truncate text-[12px] leading-[17px] text-[var(--orange-text-secondary)]">
-              {subtitle}
-            </div>
+            {labelBlock}
+          </button>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {metaText && (
+            <span className="text-[12px] tabular-nums text-[var(--orange-text-tertiary)]">
+              {metaText}
+            </span>
           )}
+          {badgeCount !== undefined && badgeCount > 0 && <OrangeBadge count={badgeCount} />}
+          {trailing}
+          {showChevron && <ChevronRight className="h-4 w-4 text-[var(--orange-text-tertiary)]" aria-hidden="true" />}
         </div>
       </div>
+    );
+  }
 
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        disabled={disabled}
+        aria-current={selected ? 'true' : undefined}
+        onClick={onClick}
+        className={cn(baseClass, 'disabled:cursor-not-allowed')}
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-3">{labelBlock}</div>
+        <div className="flex shrink-0 items-center gap-2">
+          {metaText && (
+            <span className="text-[12px] tabular-nums text-[var(--orange-text-tertiary)]">
+              {metaText}
+            </span>
+          )}
+          {badgeCount !== undefined && badgeCount > 0 && <OrangeBadge count={badgeCount} />}
+          {showChevron && <ChevronRight className="h-4 w-4 text-[var(--orange-text-tertiary)]" aria-hidden="true" />}
+        </div>
+      </button>
+    );
+  }
+
+  return (
+    <div aria-current={selected ? 'true' : undefined} className={baseClass}>
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        {leading && <div className="shrink-0">{leading}</div>}
+        {labelBlock}
+      </div>
       <div className="flex shrink-0 items-center gap-2">
         {metaText && (
           <span className="text-[12px] tabular-nums text-[var(--orange-text-tertiary)]">
@@ -149,9 +206,9 @@ export function OrangeListItem({
         )}
         {badgeCount !== undefined && badgeCount > 0 && <OrangeBadge count={badgeCount} />}
         {trailing}
-        {showChevron && <ChevronRight className="h-4 w-4 text-[var(--orange-text-tertiary)]" />}
+        {showChevron && <ChevronRight className="h-4 w-4 text-[var(--orange-text-tertiary)]" aria-hidden="true" />}
       </div>
-    </Tag>
+    </div>
   );
 }
 
@@ -185,11 +242,12 @@ export function OrangeAvatar({
   const radiusClass = shape === 'circle' ? 'rounded-full' : 'rounded-[12px]';
   const showImage = Boolean(src) && failedSrc !== src;
   const textScale = compactText ? 0.29 : 0.36;
+  const dotSize = Math.max(8, Math.min(16, Math.round(px * 0.28)));
 
   return (
     <div
       style={{ width: px, height: px }}
-      className={cn('relative inline-flex shrink-0 select-none', className)}
+      className={cn('relative inline-flex shrink-0 select-none', radiusClass, className)}
     >
       {showImage ? (
         <img
@@ -215,8 +273,10 @@ export function OrangeAvatar({
       )}
       {statusTone && (
         <span
+          aria-hidden="true"
+          style={{ width: dotSize, height: dotSize }}
           className={cn(
-            'absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[var(--orange-card-surface)]',
+            'absolute -bottom-0.5 -right-0.5 rounded-full border-2 border-[var(--orange-card-surface)]',
             STATUS_DOT_COLOR[statusTone],
           )}
         />

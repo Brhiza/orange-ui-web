@@ -1,152 +1,329 @@
-import React, { useId, useRef, useState } from 'react';
+import React, { useCallback, useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { cn } from './cn.js';
 import { OrangePortalProvider } from './OrangePortalContext.js';
 import { useModalDialogSync } from './useModalDialogSync.js';
 
+export type OrangeDialogSize = 'sm' | 'md' | 'lg' | 'xl';
+
+export const DIALOG_SIZE_MAX_W: Record<OrangeDialogSize, string> = {
+  sm: '420px',
+  md: '560px',
+  lg: '780px',
+  xl: '960px',
+};
+
 export interface OrangeDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  title: string;
+  title: React.ReactNode;
+  description?: React.ReactNode;
   children: React.ReactNode;
   footer?: React.ReactNode;
+  size?: OrangeDialogSize;
   lightDismiss?: boolean;
+  showCloseButton?: boolean;
+  unmountOnClose?: boolean;
   className?: string;
+  style?: React.CSSProperties;
 }
 
 /**
- * 原生 `<dialog>` 弹窗（30px 圆角、最大 420px、Esc 与遮罩轻触关闭、防背后滚动穿透）。
+ * 原生 `<dialog>` 弹窗（支持 sm/md/lg/xl、安全区适配、固定头尾滚动内容区、弹簧进出场动效）。
  */
-export function OrangeDialog({
-  open,
-  onOpenChange,
-  title,
-  children,
-  footer,
-  lightDismiss = true,
-  className,
-}: OrangeDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
-  const [portalEl, setPortalEl] = useState<HTMLDialogElement | null>(null);
-  const titleId = useId();
+export const OrangeDialog = React.forwardRef<HTMLDialogElement, OrangeDialogProps>(
+  (
+    {
+      open,
+      onOpenChange,
+      title,
+      description,
+      children,
+      footer,
+      size = 'sm',
+      lightDismiss = true,
+      showCloseButton = true,
+      unmountOnClose = false,
+      className,
+      style,
+    },
+    forwardedRef,
+  ) => {
+    const dialogRef = useRef<HTMLDialogElement | null>(null);
+    const [portalEl, setPortalEl] = useState<HTMLDialogElement | null>(null);
+    const titleId = useId();
+    const descId = useId();
 
-  const { handleClose, handleCancel } = useModalDialogSync({
-    dialogRef,
-    open,
-    onOpenChange,
-    lightDismiss,
-  });
-
-  return (
-    <dialog
-      ref={(el) => {
+    const setDialogRef = useCallback(
+      (el: HTMLDialogElement | null) => {
         dialogRef.current = el;
         setPortalEl(el);
-      }}
-      aria-labelledby={titleId}
-      onClose={handleClose}
-      onCancel={handleCancel}
-      {...({ closedby: lightDismiss ? 'any' : 'closerequest' } as Record<string, string>)}
-      className={cn('orange-dialog w-[min(92vw,420px)] p-6', className)}
-    >
-      <OrangePortalProvider value={portalEl}>
-        <div className="flex items-start justify-between gap-3">
-          <h2
-            id={titleId}
-            className="text-[18px] font-semibold leading-[24px] text-[var(--orange-text-primary)]"
-          >
-            {title}
-          </h2>
-          <button
-            type="button"
-            aria-label="关闭"
-            onClick={() => onOpenChange(false)}
-            className="orange-press-toolbar flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-secondary)] hover:text-[var(--orange-text-primary)]"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        <div className="mt-3 text-[15px] leading-[22px] text-[var(--orange-text-secondary)]">
-          {children}
-        </div>
-        {footer && <div className="mt-5 flex items-center justify-end gap-2.5">{footer}</div>}
-      </OrangePortalProvider>
-    </dialog>
-  );
-}
+        if (typeof forwardedRef === 'function') forwardedRef(el);
+        else if (forwardedRef) forwardedRef.current = el;
+      },
+      [forwardedRef],
+    );
+
+    const { handleClose, handleCancel } = useModalDialogSync({
+      dialogRef,
+      open,
+      onOpenChange,
+      lightDismiss,
+    });
+
+    const shouldRenderBody = !unmountOnClose || open;
+
+    return (
+      <dialog
+        ref={setDialogRef}
+        aria-labelledby={titleId}
+        aria-describedby={description ? descId : undefined}
+        onClose={handleClose}
+        onCancel={handleCancel}
+        style={{ '--orange-dialog-max-w': DIALOG_SIZE_MAX_W[size], ...style } as React.CSSProperties}
+        {...({ closedby: lightDismiss ? 'any' : 'closerequest' } as Record<string, string>)}
+        className={cn(
+          'orange-dialog w-[min(94vw,var(--orange-dialog-max-w,420px))] overflow-visible rounded-[24px] p-0 sm:w-[min(92vw,var(--orange-dialog-max-w,420px))] sm:rounded-[var(--orange-radius-dialog)]',
+          className,
+        )}
+      >
+        <OrangePortalProvider value={portalEl}>
+          {shouldRenderBody && (
+            <>
+              <div className="flex shrink-0 items-start justify-between gap-3 px-4 pt-4 pb-3 sm:px-6 sm:pt-5">
+                <div className="min-w-0 flex-1">
+                  <h2
+                    id={titleId}
+                    className="text-[18px] font-semibold leading-[24px] text-[var(--orange-text-primary)]"
+                  >
+                    {title}
+                  </h2>
+                  {description && (
+                    <p
+                      id={descId}
+                      className="mt-1 text-[13px] leading-[19px] text-[var(--orange-text-secondary)]"
+                    >
+                      {description}
+                    </p>
+                  )}
+                </div>
+                {showCloseButton && (
+                  <button
+                    type="button"
+                    aria-label="关闭"
+                    onClick={() => onOpenChange(false)}
+                    className="orange-hit-expand orange-press-toolbar flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-secondary)] hover:text-[var(--orange-text-primary)]"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 text-[15px] leading-[22px] text-[var(--orange-text-secondary)] sm:px-6 sm:pb-5">
+                {children}
+              </div>
+              {footer && (
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--orange-divider)] px-4 py-3.5 sm:gap-2.5 sm:px-6 sm:py-4">
+                  {footer}
+                </div>
+              )}
+            </>
+          )}
+        </OrangePortalProvider>
+      </dialog>
+    );
+  },
+);
+OrangeDialog.displayName = 'OrangeDialog';
 
 export interface OrangeSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  title: string;
+  title: React.ReactNode;
+  description?: React.ReactNode;
   children: React.ReactNode;
+  footer?: React.ReactNode;
   side?: 'bottom' | 'right';
   lightDismiss?: boolean;
+  showCloseButton?: boolean;
+  unmountOnClose?: boolean;
   className?: string;
+  style?: React.CSSProperties;
 }
 
 /**
- * 底部操作面板 / 右侧抽屉面板（基于原生 `<dialog>`）。
+ * 底部操作面板（支持顶部拖条真实下拉关闭与弹性回弹）/ 右侧抽屉面板（支持 `--orange-sheet-w` 与安全区适配）。
  */
-export function OrangeSheet({
-  open,
-  onOpenChange,
-  title,
-  children,
-  side = 'bottom',
-  lightDismiss = true,
-  className,
-}: OrangeSheetProps) {
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
-  const [portalEl, setPortalEl] = useState<HTMLDialogElement | null>(null);
-  const titleId = useId();
+export const OrangeSheet = React.forwardRef<HTMLDialogElement, OrangeSheetProps>(
+  (
+    {
+      open,
+      onOpenChange,
+      title,
+      description,
+      children,
+      footer,
+      side = 'bottom',
+      lightDismiss = true,
+      showCloseButton = true,
+      unmountOnClose = false,
+      className,
+      style,
+    },
+    forwardedRef,
+  ) => {
+    const dialogRef = useRef<HTMLDialogElement | null>(null);
+    const [portalEl, setPortalEl] = useState<HTMLDialogElement | null>(null);
+    const titleId = useId();
+    const descId = useId();
+    const dragStateRef = useRef<{ startY: number; startTime: number; active: boolean; dy: number }>({
+      startY: 0,
+      startTime: 0,
+      active: false,
+      dy: 0,
+    });
 
-  const { handleClose, handleCancel } = useModalDialogSync({
-    dialogRef,
-    open,
-    onOpenChange,
-    lightDismiss,
-  });
-
-  const placementClass =
-    side === 'right'
-      ? 'ml-auto mr-0 my-0 h-[100dvh] max-h-[100dvh] w-[min(90vw,360px)] rounded-l-[28px]'
-      : 'mt-auto mb-0 mx-auto w-[min(100vw,560px)] max-h-[85dvh] rounded-t-[28px]';
-
-  return (
-    <dialog
-      ref={(el) => {
+    const setDialogRef = useCallback(
+      (el: HTMLDialogElement | null) => {
         dialogRef.current = el;
         setPortalEl(el);
-      }}
-      aria-labelledby={titleId}
-      onClose={handleClose}
-      onCancel={handleCancel}
-      {...({ closedby: lightDismiss ? 'any' : 'closerequest' } as Record<string, string>)}
-      className={cn('orange-sheet open:flex flex-col p-5', placementClass, className)}
-    >
-      <OrangePortalProvider value={portalEl}>
-        {side === 'bottom' && (
-          <div className="mx-auto mb-3 h-1 w-9 shrink-0 rounded-full bg-[var(--orange-text-tertiary)]/40" />
-        )}
-        <div className="flex items-center justify-between gap-3 border-b border-[var(--orange-divider)] pb-3">
-          <h2
-            id={titleId}
-            className="text-[17px] font-semibold text-[var(--orange-text-primary)]"
-          >
-            {title}
-          </h2>
-          <button
-            type="button"
-            aria-label="关闭面板"
-            onClick={() => onOpenChange(false)}
-            className="orange-press-toolbar flex h-8 w-8 items-center justify-center rounded-full bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-secondary)]"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        <div className="mt-3 flex-1 overflow-y-auto">{children}</div>
-      </OrangePortalProvider>
-    </dialog>
-  );
-}
+        if (typeof forwardedRef === 'function') forwardedRef(el);
+        else if (forwardedRef) forwardedRef.current = el;
+      },
+      [forwardedRef],
+    );
+
+    const { handleClose, handleCancel } = useModalDialogSync({
+      dialogRef,
+      open,
+      onOpenChange,
+      lightDismiss,
+    });
+
+    const handleDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
+      if (side !== 'bottom' || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      if (e.target instanceof HTMLElement && e.target.closest('button')) return;
+      dragStateRef.current = { startY: e.clientY, startTime: performance.now(), active: true, dy: 0 };
+      try {
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      } catch {
+        // Ignore synthetic events
+      }
+      if (dialogRef.current) {
+        dialogRef.current.style.transition = 'none';
+      }
+    };
+
+    const handleDragMove = (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!dragStateRef.current.active || !dialogRef.current) return;
+      const dy = Math.max(0, e.clientY - dragStateRef.current.startY);
+      dragStateRef.current.dy = dy;
+      dialogRef.current.style.transform = dy > 0 ? `translateY(${dy}px)` : '';
+    };
+
+    const handleDragEnd = () => {
+      if (!dragStateRef.current.active) return;
+      const { dy, startTime } = dragStateRef.current;
+      dragStateRef.current.active = false;
+      const elapsed = Math.max(1, performance.now() - startTime);
+      const velocity = dy / elapsed;
+      const dialog = dialogRef.current;
+      if (dialog) {
+        dialog.style.transition = '';
+        dialog.style.transform = '';
+      }
+      if (dy > 80 || (dy > 32 && velocity > 0.45)) {
+        onOpenChange(false);
+      }
+    };
+
+    const placementClass =
+      side === 'right'
+        ? 'ml-auto mr-0 my-0 h-[100dvh] max-h-[100dvh] w-[min(90vw,var(--orange-sheet-w,360px))] rounded-l-[28px]'
+        : 'mt-auto mb-0 mx-auto w-[min(100vw,560px)] max-h-[88dvh] rounded-t-[28px]';
+    const safeAreaStyle: React.CSSProperties =
+      side === 'right'
+        ? {
+            paddingTop: 'max(1.25rem, env(safe-area-inset-top, 0px))',
+            paddingRight: 'max(1.25rem, env(safe-area-inset-right, 0px))',
+            paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom, 0px))',
+            paddingLeft: '1.25rem',
+          }
+        : {
+            paddingTop: '0.75rem',
+            paddingRight: 'max(1.25rem, env(safe-area-inset-right, 0px))',
+            paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom, 0px))',
+            paddingLeft: 'max(1.25rem, env(safe-area-inset-left, 0px))',
+          };
+    const shouldRenderBody = !unmountOnClose || open;
+
+    return (
+      <dialog
+        ref={setDialogRef}
+        data-side={side}
+        aria-labelledby={titleId}
+        aria-describedby={description ? descId : undefined}
+        onClose={handleClose}
+        onCancel={handleCancel}
+        style={{ ...safeAreaStyle, ...style }}
+        {...({ closedby: lightDismiss ? 'any' : 'closerequest' } as Record<string, string>)}
+        className={cn('orange-sheet open:flex flex-col overflow-visible', placementClass, className)}
+      >
+        <OrangePortalProvider value={portalEl}>
+          {shouldRenderBody && (
+            <>
+              <div
+                onPointerDown={handleDragStart}
+                onPointerMove={handleDragMove}
+                onPointerUp={handleDragEnd}
+                onPointerCancel={handleDragEnd}
+                className={cn('shrink-0', side === 'bottom' && 'cursor-grab touch-none active:cursor-grabbing')}
+              >
+                {side === 'bottom' && (
+                  <div
+                    aria-hidden="true"
+                    className="mx-auto mb-3 h-1 w-9 shrink-0 rounded-full bg-[var(--orange-text-tertiary)]/40"
+                  />
+                )}
+                <div className="flex items-start justify-between gap-3 border-b border-[var(--orange-divider)] pb-3">
+                  <div className="min-w-0 flex-1">
+                    <h2
+                      id={titleId}
+                      className="text-[18px] font-semibold leading-[24px] text-[var(--orange-text-primary)]"
+                    >
+                      {title}
+                    </h2>
+                    {description && (
+                      <p
+                        id={descId}
+                        className="mt-0.5 text-[12px] text-[var(--orange-text-secondary)]"
+                      >
+                        {description}
+                      </p>
+                    )}
+                  </div>
+                  {showCloseButton && (
+                    <button
+                      type="button"
+                      aria-label="关闭面板"
+                      onClick={() => onOpenChange(false)}
+                      className="orange-hit-expand orange-press-toolbar flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-secondary)]"
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="mt-3 min-h-0 flex-1 overflow-y-auto">{children}</div>
+              {footer && (
+                <div className="mt-3 flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--orange-divider)] pt-3">
+                  {footer}
+                </div>
+              )}
+            </>
+          )}
+        </OrangePortalProvider>
+      </dialog>
+    );
+  },
+);
+OrangeSheet.displayName = 'OrangeSheet';

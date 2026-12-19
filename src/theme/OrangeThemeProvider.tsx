@@ -6,6 +6,7 @@ import {
   orangeColorSchemeFromSeed,
   type OrangeColorScheme,
 } from './colorScheme.js';
+import { cn } from '../components/cn.js';
 import { OrangeFoldSimulationProvider, type OrangeFoldSimulation } from './useOrangeWindow.js';
 
 export type OrangeThemeMode = 'system' | 'light' | 'dark';
@@ -41,6 +42,8 @@ export interface OrangeThemeProviderProps {
   seedColor?: string | null;
   onSeedColorChange?: (seed: string | null) => void;
   defaultTintSurfaces?: boolean;
+  tintSurfaces?: boolean;
+  onTintSurfacesChange?: (tint: boolean) => void;
   colorOverrides?: Partial<OrangeColorScheme>;
   defaultDensity?: OrangeDensity;
   density?: OrangeDensity;
@@ -56,13 +59,6 @@ export interface OrangeThemeProviderProps {
   className?: string;
 }
 
-function getSystemPrefersDark(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return false;
-  }
-  return window.matchMedia('(prefers-color-scheme: dark)').matches;
-}
-
 export function OrangeThemeProvider({
   children,
   defaultMode = 'system',
@@ -72,6 +68,8 @@ export function OrangeThemeProvider({
   seedColor: controlledSeed,
   onSeedColorChange,
   defaultTintSurfaces = false,
+  tintSurfaces: controlledTintSurfaces,
+  onTintSurfacesChange,
   colorOverrides,
   defaultDensity = 'comfortable',
   density: controlledDensity,
@@ -88,11 +86,11 @@ export function OrangeThemeProvider({
 }: OrangeThemeProviderProps) {
   const [uncontrolledMode, setUncontrolledMode] = useState<OrangeThemeMode>(defaultMode);
   const [uncontrolledSeed, setUncontrolledSeed] = useState<string | null>(defaultSeedColor);
-  const [tintSurfaces, setTintSurfaces] = useState<boolean>(defaultTintSurfaces);
+  const [uncontrolledTintSurfaces, setUncontrolledTintSurfaces] = useState<boolean>(defaultTintSurfaces);
   const [uncontrolledDensity, setUncontrolledDensity] = useState<OrangeDensity>(defaultDensity);
   const [uncontrolledNavStyle, setUncontrolledNavStyle] = useState<OrangeNavStyle>(defaultNavStyle);
   const [uncontrolledRailSide, setUncontrolledRailSide] = useState<OrangeRailSide>(defaultRailSide);
-  const [systemDark, setSystemDark] = useState<boolean>(getSystemPrefersDark);
+  const [systemDark, setSystemDark] = useState<boolean>(false);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
@@ -105,6 +103,7 @@ export function OrangeThemeProvider({
 
   const mode = controlledMode ?? uncontrolledMode;
   const seedColor = controlledSeed !== undefined ? controlledSeed : uncontrolledSeed;
+  const tintSurfaces = controlledTintSurfaces ?? uncontrolledTintSurfaces;
   const density = controlledDensity ?? uncontrolledDensity;
   const navStyle = controlledNavStyle ?? uncontrolledNavStyle;
   const railSide = controlledRailSide ?? uncontrolledRailSide;
@@ -113,6 +112,8 @@ export function OrangeThemeProvider({
   onModeChangeRef.current = onModeChange;
   const onSeedColorChangeRef = useRef(onSeedColorChange);
   onSeedColorChangeRef.current = onSeedColorChange;
+  const onTintSurfacesChangeRef = useRef(onTintSurfacesChange);
+  onTintSurfacesChangeRef.current = onTintSurfacesChange;
   const onDensityChangeRef = useRef(onDensityChange);
   onDensityChangeRef.current = onDensityChange;
   const onNavStyleChangeRef = useRef(onNavStyleChange);
@@ -134,6 +135,14 @@ export function OrangeThemeProvider({
       onSeedColorChangeRef.current?.(next);
     },
     [controlledSeed],
+  );
+
+  const setTintSurfaces = useCallback(
+    (next: boolean) => {
+      if (controlledTintSurfaces === undefined) setUncontrolledTintSurfaces(next);
+      onTintSurfacesChangeRef.current?.(next);
+    },
+    [controlledTintSurfaces],
   );
 
   const setDensity = useCallback(
@@ -162,14 +171,20 @@ export function OrangeThemeProvider({
 
   const resolvedDark = mode === 'dark' ? true : mode === 'light' ? false : systemDark;
 
+  const colorOverridesKey = useMemo(
+    () => (colorOverrides ? JSON.stringify(colorOverrides) : ''),
+    [colorOverrides],
+  );
+
   const colors = useMemo(() => {
     const base = seedColor
       ? orangeColorSchemeFromSeed(seedColor, resolvedDark, tintSurfaces)
       : resolvedDark
         ? darkOrangeColorScheme()
         : lightOrangeColorScheme();
-    return colorOverrides ? { ...base, ...colorOverrides } : base;
-  }, [seedColor, resolvedDark, tintSurfaces, colorOverrides]);
+    if (!colorOverridesKey) return base;
+    return { ...base, ...(JSON.parse(colorOverridesKey) as Partial<OrangeColorScheme>) };
+  }, [seedColor, resolvedDark, tintSurfaces, colorOverridesKey]);
 
   const cssVars = useMemo(() => colorSchemeToCssVars(colors), [colors]);
 
@@ -225,6 +240,7 @@ export function OrangeThemeProvider({
       seedColor,
       setSeedColor,
       tintSurfaces,
+      setTintSurfaces,
       density,
       setDensity,
       navStyle,
@@ -240,7 +256,7 @@ export function OrangeThemeProvider({
       data-orange-theme={resolvedDark ? 'dark' : 'light'}
       data-orange-density={density}
       style={cssVars as React.CSSProperties}
-      className={className}
+      className={cn('min-h-0', className)}
     >
       {children}
     </div>
@@ -257,6 +273,10 @@ export function OrangeThemeProvider({
       )}
     </OrangeThemeContext.Provider>
   );
+}
+
+export function useOptionalOrangeTheme(): OrangeThemeContextValue | null {
+  return useContext(OrangeThemeContext);
 }
 
 export function useOrangeTheme(): OrangeThemeContextValue {

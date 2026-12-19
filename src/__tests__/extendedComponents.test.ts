@@ -20,6 +20,13 @@ import {
   computeHeatmapLevel,
   normalizeComparisonSegments,
 } from '../components/OrangeCharts';
+import { compareSortValues, paginateItems } from '../components/OrangeDataDisplay';
+import { DIALOG_SIZE_MAX_W } from '../components/OrangeDialog';
+import {
+  decodeSelectValue,
+  encodeSelectValue,
+  filterSelectOptions,
+} from '../components/OrangeMenus';
 
 describe('FormsPro pure helpers', () => {
   it('clamps step values accurately without float drift', () => {
@@ -126,5 +133,73 @@ describe('Avatar & Chart pure helpers', () => {
     expect(computeHeatmapLevel(5, 10)).toBe(2);
     expect(computeHeatmapLevel(7, 10)).toBe(3);
     expect(computeHeatmapLevel(10, 10)).toBe(4);
+  });
+});
+
+describe('Select, DataTable & Dialog upgrades', () => {
+  it('maps empty string select option cleanly through sentinel encoding', () => {
+    const encoded = encodeSelectValue('');
+    expect(encoded).not.toBe('');
+    expect(decodeSelectValue(encoded)).toBe('');
+    expect(encodeSelectValue('active')).toBe('active');
+    expect(decodeSelectValue('active')).toBe('active');
+  });
+
+  it('filters select options by label and value case-insensitively', () => {
+    const opts = [
+      { value: '', label: '全部部门' },
+      { value: 'dept-1', label: 'HRBP组' },
+      { value: 'dept-2', label: 'KOC运营组' },
+    ];
+    expect(filterSelectOptions(opts, '')).toHaveLength(3);
+    expect(filterSelectOptions(opts, 'hrbp')).toEqual([{ value: 'dept-1', label: 'HRBP组' }]);
+    expect(filterSelectOptions(opts, 'dept-2')).toEqual([{ value: 'dept-2', label: 'KOC运营组' }]);
+    expect(filterSelectOptions(opts, '不存在')).toEqual([]);
+  });
+
+  it('paginates data table items and clamps out-of-range pages', () => {
+    const rows = Array.from({ length: 45 }, (_, i) => i + 1);
+    const p1 = paginateItems(rows, 1, 20);
+    expect(p1.page).toBe(1);
+    expect(p1.totalPages).toBe(3);
+    expect(p1.items).toHaveLength(20);
+    expect(p1.items[0]).toBe(1);
+
+    const p3 = paginateItems(rows, 99, 20);
+    expect(p3.page).toBe(3);
+    expect(p3.items).toEqual([41, 42, 43, 44, 45]);
+
+    const empty = paginateItems([], 2, 20);
+    expect(empty.page).toBe(1);
+    expect(empty.totalPages).toBe(1);
+    expect(empty.items).toEqual([]);
+  });
+
+  it('defines progressive dialog max-width tokens', () => {
+    expect(DIALOG_SIZE_MAX_W).toEqual({
+      sm: '420px',
+      md: '560px',
+      lg: '780px',
+      xl: '960px',
+    });
+  });
+
+  it('sorts empty/dash/NaN values last in both asc and desc and orders natural codes cleanly', () => {
+    const raw = ['', '2026-05-01', '-', '2024-12-01', null, '2025-08-15'];
+    const asc = [...raw].sort((a, b) => compareSortValues(a, b, 'asc'));
+    expect(asc.slice(0, 3)).toEqual(['2024-12-01', '2025-08-15', '2026-05-01']);
+    expect(asc.slice(3)).toEqual(['', '-', null]);
+
+    const desc = [...raw].sort((a, b) => compareSortValues(a, b, 'desc'));
+    expect(desc.slice(0, 3)).toEqual(['2026-05-01', '2025-08-15', '2024-12-01']);
+    expect(desc.slice(3)).toEqual(['', '-', null]);
+
+    const jobs = ['WF100', 'WF009', 'WF010'];
+    expect([...jobs].sort((a, b) => compareSortValues(a, b, 'asc'))).toEqual(['WF009', 'WF010', 'WF100']);
+
+    const nums = [NaN, 120, 40, 800];
+    const numDesc = [...nums].sort((a, b) => compareSortValues(a, b, 'desc'));
+    expect(numDesc.slice(0, 3)).toEqual([800, 120, 40]);
+    expect(Number.isNaN(numDesc[3])).toBe(true);
   });
 });

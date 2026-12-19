@@ -1,7 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown, Info, Megaphone, Pause, Play, X } from 'lucide-react';
 import { cn } from './cn.js';
 import { OrangeGlassSurface } from '../glass/OrangeGlassSurface.js';
+import { useScrollEdgeFade } from './useScrollEdgeFade.js';
 
 export interface OrangeScrollableTabOption {
   value: string;
@@ -14,6 +15,7 @@ export interface OrangeScrollableTabsProps {
   value: string;
   onValueChange: (value: string) => void;
   options: OrangeScrollableTabOption[];
+  'aria-label'?: string;
   className?: string;
 }
 
@@ -21,21 +23,77 @@ export function OrangeScrollableTabs({
   value,
   onValueChange,
   options,
+  'aria-label': ariaLabel = '标签页',
   className,
 }: OrangeScrollableTabsProps) {
+  const listRef = useRef<HTMLDivElement | null>(null);
   const btnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const didMountRef = useRef(false);
+  const [indicator, setIndicator] = useState<{ left: number; width: number } | null>(null);
+  const fade = useScrollEdgeFade(listRef, [options.length, value]);
+
+  useLayoutEffect(() => {
+    const update = () => {
+      const activeEl = btnRefs.current[value];
+      if (!activeEl) {
+        setIndicator((prev) => (prev === null ? prev : null));
+        return;
+      }
+      const left = activeEl.offsetLeft;
+      const width = activeEl.offsetWidth;
+      setIndicator((prev) => (prev && prev.left === left && prev.width === width ? prev : { left, width }));
+    };
+    update();
+    if (typeof ResizeObserver === 'undefined' || !listRef.current) return;
+    let rafId: number | null = null;
+    const scheduleUpdate = () => {
+      if (typeof requestAnimationFrame !== 'function') {
+        update();
+        return;
+      }
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        update();
+      });
+    };
+    const ro = new ResizeObserver(scheduleUpdate);
+    ro.observe(listRef.current);
+    return () => {
+      ro.disconnect();
+      if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId);
+      }
+    };
+  }, [value, options.length]);
 
   useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
     const activeEl = btnRefs.current[value];
     if (activeEl && typeof activeEl.scrollIntoView === 'function') {
-      activeEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      const reduceMotion =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      activeEl.scrollIntoView({
+        behavior: reduceMotion ? 'auto' : 'smooth',
+        inline: 'center',
+        block: 'nearest',
+      });
     }
   }, [value]);
+
+  const hasSelectedEnabled = options.some((o) => o.value === value && !o.disabled);
+  const firstEnabledValue = options.find((o) => !o.disabled)?.value;
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const enabled = options.filter((o) => !o.disabled);
     if (enabled.length === 0) return;
-    const curIdx = enabled.findIndex((o) => o.value === value);
+    const rawIdx = enabled.findIndex((o) => o.value === value);
+    const curIdx = rawIdx >= 0 ? rawIdx : 0;
     let targetOpt: OrangeScrollableTabOption | undefined;
     if (e.key === 'ArrowRight') {
       targetOpt = enabled[(curIdx + 1) % enabled.length];
@@ -55,15 +113,29 @@ export function OrangeScrollableTabs({
 
   return (
     <div
+      ref={listRef}
+      style={fade.style}
       role="tablist"
+      aria-label={ariaLabel}
       onKeyDown={handleKeyDown}
       className={cn(
-        'flex items-center gap-1.5 overflow-x-auto rounded-full bg-[var(--orange-input-surface)] p-1',
+        'orange-no-scrollbar relative flex h-[var(--orange-control-h-md)] items-center gap-1 overflow-x-auto rounded-full bg-[var(--orange-input-surface)] p-1',
         className,
       )}
     >
+      {indicator && indicator.width > 0 && (
+        <span
+          aria-hidden="true"
+          style={{
+            width: `${indicator.width}px`,
+            transform: `translateX(${indicator.left}px)`,
+          }}
+          className="pointer-events-none absolute inset-y-1 left-0 rounded-full bg-[var(--orange-card-surface)] shadow-sm transition-[transform,width] duration-200 ease-[var(--orange-ease-default)]"
+        />
+      )}
       {options.map((opt) => {
         const selected = opt.value === value;
+        const tabbable = hasSelectedEnabled ? selected : opt.value === firstEnabledValue;
         return (
           <button
             key={opt.value}
@@ -73,20 +145,21 @@ export function OrangeScrollableTabs({
             type="button"
             role="tab"
             aria-selected={selected}
-            tabIndex={selected ? 0 : -1}
+            tabIndex={tabbable ? 0 : -1}
             disabled={opt.disabled}
             onClick={() => onValueChange(opt.value)}
             className={cn(
-              'orange-press-button inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium whitespace-nowrap transition-all select-none',
+              'orange-press-button relative z-10 inline-flex h-full shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium whitespace-nowrap select-none',
               'disabled:pointer-events-none disabled:opacity-40',
               selected
-                ? 'bg-[var(--orange-card-surface)] text-[var(--orange-text-primary)] shadow-sm'
+                ? 'text-[var(--orange-text-primary)]'
                 : 'text-[var(--orange-text-secondary)] hover:text-[var(--orange-text-primary)]',
+              !indicator && selected && 'bg-[var(--orange-card-surface)] shadow-sm',
             )}
           >
             <span>{opt.label}</span>
             {opt.badge !== undefined && (
-              <span className="rounded-full bg-[var(--orange-primary)]/14 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--orange-primary)]">
+              <span className="rounded-full bg-[var(--orange-primary)]/14 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-[var(--orange-primary)]">
                 {opt.badge}
               </span>
             )}
@@ -122,6 +195,8 @@ export function OrangeExpandableCard({
 }: OrangeExpandableCardProps) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen);
   const isOpen = controlledOpen ?? uncontrolledOpen;
+  const triggerId = useId();
+  const panelId = useId();
 
   const toggle = () => {
     const next = !isOpen;
@@ -132,15 +207,17 @@ export function OrangeExpandableCard({
   return (
     <div
       className={cn(
-        'overflow-hidden rounded-[var(--orange-radius-card)] border border-black/[0.04] bg-[var(--orange-card-surface)] dark:border-white/[0.06]',
+        'overflow-hidden rounded-[var(--orange-radius-card)] border border-[var(--orange-card-border)] bg-[var(--orange-card-surface)]',
         className,
       )}
     >
       <button
+        id={triggerId}
         type="button"
         aria-expanded={isOpen}
+        aria-controls={panelId}
         onClick={toggle}
-        className="flex w-full items-center justify-between gap-3 px-[var(--orange-card-pad-x)] py-[var(--orange-card-pad-y)] text-left transition-colors hover:bg-[var(--orange-button-gray-fill)]"
+        className="flex w-full items-center justify-between gap-3 px-[var(--orange-card-pad-x)] py-[var(--orange-card-pad-y)] text-left transition-colors hover:bg-[var(--orange-button-gray-fill)] focus-visible:outline-offset-[-2px]"
       >
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           {icon && <span className="shrink-0 text-[var(--orange-primary)]">{icon}</span>}
@@ -158,6 +235,7 @@ export function OrangeExpandableCard({
         <div className="flex shrink-0 items-center gap-2">
           {badge}
           <ChevronDown
+            aria-hidden="true"
             className={cn(
               'h-4 w-4 text-[var(--orange-text-secondary)] transition-transform duration-200',
               isOpen && 'rotate-180',
@@ -167,6 +245,9 @@ export function OrangeExpandableCard({
       </button>
 
       <div
+        id={panelId}
+        role="region"
+        aria-labelledby={triggerId}
         className={cn(
           'grid transition-[grid-template-rows] duration-200',
           isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
@@ -198,10 +279,44 @@ export function OrangeReadMoreText({
   className,
 }: OrangeReadMoreTextProps) {
   const [expanded, setExpanded] = useState(false);
+  const [overflowing, setOverflowing] = useState(false);
+  const textRef = useRef<HTMLParagraphElement | null>(null);
+
+  useLayoutEffect(() => {
+    const el = textRef.current;
+    if (!el || expanded) return;
+    const check = () => {
+      const next = el.scrollHeight > el.clientHeight + 1;
+      setOverflowing((prev) => (prev === next ? prev : next));
+    };
+    check();
+    if (typeof ResizeObserver === 'undefined') return;
+    let rafId: number | null = null;
+    const scheduleCheck = () => {
+      if (typeof requestAnimationFrame !== 'function') {
+        check();
+        return;
+      }
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        check();
+      });
+    };
+    const ro = new ResizeObserver(scheduleCheck);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId);
+      }
+    };
+  }, [text, maxLines, expanded]);
 
   return (
     <div className={cn('flex flex-col items-start gap-1', className)}>
       <p
+        ref={textRef}
         style={
           expanded
             ? undefined
@@ -212,17 +327,19 @@ export function OrangeReadMoreText({
                 overflow: 'hidden',
               }
         }
-        className="text-[14px] leading-[22px] text-[var(--orange-text-primary)]"
+        className="text-[14px] leading-[22px] break-words text-[var(--orange-text-primary)]"
       >
         {text}
       </p>
-      <button
-        type="button"
-        onClick={() => setExpanded((v) => !v)}
-        className="text-[12px] font-medium text-[var(--orange-action-link)] hover:underline"
-      >
-        {expanded ? collapseLabel : expandLabel}
-      </button>
+      {(overflowing || expanded) && (
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="text-[12px] font-medium text-[var(--orange-action-link)] hover:underline"
+        >
+          {expanded ? collapseLabel : expandLabel}
+        </button>
+      )}
     </div>
   );
 }
@@ -246,12 +363,67 @@ export function OrangeNoticeBar({
   action,
   className,
 }: OrangeNoticeBarProps) {
+  const [dismissed, setDismissed] = useState(false);
+  const [isOverflowing, setIsOverflowing] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const measureRef = useRef<HTMLSpanElement | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setReducedMotion(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!marquee) {
+      setIsOverflowing(false);
+      return;
+    }
+    const check = () => {
+      const vp = viewportRef.current;
+      const probe = measureRef.current;
+      if (!vp || !probe) return;
+      const next = probe.scrollWidth > vp.clientWidth + 2;
+      setIsOverflowing((prev) => (prev === next ? prev : next));
+    };
+    check();
+    if (typeof ResizeObserver === 'undefined' || !viewportRef.current) return;
+    let rafId: number | null = null;
+    const scheduleCheck = () => {
+      if (typeof requestAnimationFrame !== 'function') {
+        check();
+        return;
+      }
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        check();
+      });
+    };
+    const ro = new ResizeObserver(scheduleCheck);
+    ro.observe(viewportRef.current);
+    return () => {
+      ro.disconnect();
+      if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId);
+      }
+    };
+  }, [marquee, text]);
+
+  if (dismissed && !onDismiss) return null;
+
   const isWarn = tone === 'warning';
   const Icon = isWarn ? Megaphone : Info;
+  const shouldAnimateMarquee = marquee && isOverflowing && !reducedMotion;
 
   return (
     <div
       role="status"
+      title={text}
       className={cn(
         'flex w-full min-w-0 max-w-full items-center gap-2.5 overflow-hidden rounded-[14px] px-3.5 py-2 text-[13px]',
         isWarn
@@ -261,13 +433,37 @@ export function OrangeNoticeBar({
       )}
     >
       <Icon
+        aria-hidden="true"
         className={cn(
           'h-4 w-4 shrink-0',
           isWarn ? 'text-[var(--orange-warning)]' : 'text-[var(--orange-primary)]',
         )}
       />
-      <div className="w-0 min-w-0 flex-1 overflow-hidden">
-        {marquee ? (
+      <div
+        ref={viewportRef}
+        style={
+          shouldAnimateMarquee
+            ? {
+                WebkitMaskImage:
+                  'linear-gradient(to right, transparent, #000 12px, #000 calc(100% - 12px), transparent)',
+                maskImage:
+                  'linear-gradient(to right, transparent, #000 12px, #000 calc(100% - 12px), transparent)',
+              }
+            : undefined
+        }
+        className="relative w-0 min-w-0 flex-1 overflow-hidden"
+      >
+        {/* Hidden single-line probe for accurate overflow measurement */}
+        {marquee && (
+          <span
+            ref={measureRef}
+            aria-hidden="true"
+            className="pointer-events-none invisible absolute left-0 top-0 whitespace-nowrap font-medium"
+          >
+            {text}
+          </span>
+        )}
+        {shouldAnimateMarquee ? (
           <div className="orange-marquee-track font-medium">
             <span className="pr-10">{text}</span>
             <span aria-hidden="true" className="pr-10">
@@ -275,7 +471,9 @@ export function OrangeNoticeBar({
             </span>
           </div>
         ) : (
-          <span className="block truncate font-medium">{text}</span>
+          <span className="block break-words font-medium leading-[1.45] [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden">
+            {text}
+          </span>
         )}
       </div>
       {action && <div className="shrink-0">{action}</div>}
@@ -283,10 +481,13 @@ export function OrangeNoticeBar({
         <button
           type="button"
           aria-label="关闭公告"
-          onClick={onDismiss}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--orange-text-secondary)] hover:bg-black/5 dark:hover:bg-white/10"
+          onClick={() => {
+            if (onDismiss) onDismiss();
+            else setDismissed(true);
+          }}
+          className="orange-hit-expand flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--orange-text-secondary)] hover:bg-[var(--orange-hover-subtle)]"
         >
-          <X className="h-3.5 w-3.5" />
+          <X className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
       )}
     </div>
@@ -294,7 +495,7 @@ export function OrangeNoticeBar({
 }
 
 function formatClockTime(sec: number): string {
-  const safe = Math.max(0, Math.floor(sec));
+  const safe = Number.isFinite(sec) ? Math.max(0, Math.floor(sec)) : 0;
   const m = String(Math.floor(safe / 60)).padStart(2, '0');
   const s = String(safe % 60).padStart(2, '0');
   return `${m}:${s}`;
@@ -304,6 +505,7 @@ export interface OrangeAudioPlayerBarProps {
   title?: string;
   src?: string;
   durationSeconds?: number;
+  onError?: () => void;
   className?: string;
 }
 
@@ -313,41 +515,56 @@ export function OrangeAudioPlayerBar({
   title = '音频预览',
   src,
   durationSeconds = 90,
+  onError,
   className,
 }: OrangeAudioPlayerBarProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const seekingRef = useRef(false);
   const [playing, setPlaying] = useState(false);
   const [current, setCurrent] = useState(0);
-  const [duration, setDuration] = useState(durationSeconds);
+  const [duration, setDuration] = useState(Number.isFinite(durationSeconds) && durationSeconds > 0 ? durationSeconds : 90);
   const [rateIdx, setRateIdx] = useState(0);
+  const [loadError, setLoadError] = useState(false);
   const rate = PLAYBACK_RATES[rateIdx];
+  const rateRef = useRef(rate);
+  rateRef.current = rate;
 
+  // Only reset playback when source or fallback duration changes — NEVER when playback rate changes
   useEffect(() => {
     setPlaying(false);
     setCurrent(0);
-    setDuration(durationSeconds);
+    setLoadError(false);
+    setDuration(Number.isFinite(durationSeconds) && durationSeconds > 0 ? durationSeconds : 90);
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
-      audioRef.current.playbackRate = rate;
+      audioRef.current.playbackRate = rateRef.current;
     }
-  }, [src, durationSeconds, rate]);
+  }, [src, durationSeconds]);
 
+  // Pause underlying audio cleanly on unmount
   useEffect(() => {
-    if (src) return;
-    if (!playing) return;
+    return () => {
+      audioRef.current?.pause();
+    };
+  }, []);
+
+  // Simulated timer mode when no `src` is provided
+  useEffect(() => {
+    if (src || !playing) return;
     const timer = window.setInterval(() => {
-      setCurrent((prev) => {
-        const next = prev + 0.25 * rate;
-        if (next >= duration) {
-          setPlaying(false);
-          return 0;
-        }
-        return next;
-      });
+      setCurrent((prev) => prev + 0.25 * rate);
     }, 250);
     return () => window.clearInterval(timer);
-  }, [src, playing, rate, duration]);
+  }, [src, playing, rate]);
+
+  // Stop simulated playback cleanly outside state updater (StrictMode-safe)
+  useEffect(() => {
+    if (!src && playing && current >= duration) {
+      setPlaying(false);
+      setCurrent(0);
+    }
+  }, [src, playing, current, duration]);
 
   useEffect(() => {
     if (audioRef.current) {
@@ -361,6 +578,7 @@ export function OrangeAudioPlayerBar({
       if (!audio.paused) {
         audio.pause();
       } else {
+        setLoadError(false);
         audio.playbackRate = rate;
         const promise = audio.play();
         if (promise && typeof promise.catch === 'function') {
@@ -375,19 +593,21 @@ export function OrangeAudioPlayerBar({
   };
 
   const seekToTime = (targetTime: number) => {
-    const next = Math.min(duration, Math.max(0, targetTime));
+    const next = Math.min(duration, Math.max(0, Number.isFinite(targetTime) ? targetTime : 0));
     setCurrent(next);
     if (src && audioRef.current) {
       audioRef.current.currentTime = next;
     }
   };
 
-  const pct = duration > 0 ? Math.min(100, (current / duration) * 100) : 0;
+  const safeDuration = Number.isFinite(duration) && duration > 0 ? duration : 0;
+  const clampedCurrent = Math.min(safeDuration || current, Math.max(0, Number.isFinite(current) ? current : 0));
+  const pct = safeDuration > 0 ? Math.min(100, (clampedCurrent / safeDuration) * 100) : 0;
 
   return (
     <div
       className={cn(
-        'flex items-center gap-3 rounded-[16px] border border-black/[0.04] bg-[var(--orange-card-surface)] px-3.5 py-2.5 dark:border-white/[0.06]',
+        'flex items-center gap-3 rounded-[16px] border border-[var(--orange-card-border)] bg-[var(--orange-card-surface)] px-3.5 py-2.5',
         className,
       )}
     >
@@ -397,13 +617,22 @@ export function OrangeAudioPlayerBar({
           src={src}
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
+          onError={() => {
+            setPlaying(false);
+            setLoadError(true);
+            onError?.();
+          }}
           onLoadedMetadata={(e) => {
-            if (Number.isFinite(e.currentTarget.duration)) {
+            if (Number.isFinite(e.currentTarget.duration) && e.currentTarget.duration > 0) {
               setDuration(e.currentTarget.duration);
             }
-            e.currentTarget.playbackRate = rate;
+            e.currentTarget.playbackRate = rateRef.current;
           }}
-          onTimeUpdate={(e) => setCurrent(e.currentTarget.currentTime)}
+          onTimeUpdate={(e) => {
+            if (!seekingRef.current) {
+              setCurrent(e.currentTarget.currentTime);
+            }
+          }}
           onEnded={() => {
             setPlaying(false);
             setCurrent(0);
@@ -416,32 +645,48 @@ export function OrangeAudioPlayerBar({
         onClick={togglePlay}
         className="orange-press-button flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--orange-primary)] text-[var(--orange-on-primary)]"
       >
-        {playing ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4" />}
+        {playing ? <Pause className="h-4 w-4" aria-hidden="true" /> : <Play className="ml-0.5 h-4 w-4" aria-hidden="true" />}
       </button>
 
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex items-center justify-between gap-2 text-[12px]">
-          <span className="truncate font-medium text-[var(--orange-text-primary)]">{title}</span>
+          <span className="truncate font-medium text-[var(--orange-text-primary)]">
+            {loadError ? `${title}（加载失败）` : title}
+          </span>
           <span className="shrink-0 tabular-nums text-[var(--orange-text-tertiary)]">
-            {formatClockTime(current)} / {formatClockTime(duration)}
+            {formatClockTime(clampedCurrent)} / {formatClockTime(safeDuration)}
           </span>
         </div>
-        <div className="relative flex h-3 items-center">
+        <div className="group relative flex min-h-[max(32px,var(--orange-target-min))] items-center rounded-full focus-within:ring-2 focus-within:ring-[var(--orange-primary)] focus-within:ring-offset-1">
           <div className="relative h-2 w-full overflow-hidden rounded-full bg-[var(--orange-slider-track)]">
             <div
               style={{ width: `${pct}%` }}
               className="h-full rounded-full bg-[var(--orange-primary)] transition-[width] duration-150"
             />
           </div>
+          <span
+            aria-hidden="true"
+            style={{ left: `${pct}%` }}
+            className="pointer-events-none absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[var(--orange-primary)] bg-[var(--orange-slider-thumb)] opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+          />
           <input
             type="range"
             aria-label="播放进度"
             min={0}
-            max={Math.max(1, duration)}
+            max={Math.max(1, safeDuration)}
             step={0.25}
-            value={Math.min(current, Math.max(1, duration))}
+            value={Math.min(clampedCurrent, Math.max(1, safeDuration))}
+            onPointerDown={() => {
+              seekingRef.current = true;
+            }}
+            onPointerUp={() => {
+              seekingRef.current = false;
+            }}
+            onPointerCancel={() => {
+              seekingRef.current = false;
+            }}
             onChange={(e) => seekToTime(Number(e.target.value))}
-            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+            className="absolute inset-0 h-full w-full cursor-pointer opacity-0 focus-visible:outline-none"
           />
         </div>
       </div>
@@ -472,6 +717,7 @@ export interface OrangeFloatingToolbarProps {
   selectedCount?: number;
   actions: OrangeFloatingToolbarAction[];
   onClose?: () => void;
+  'aria-label'?: string;
   className?: string;
 }
 
@@ -480,12 +726,17 @@ export function OrangeFloatingToolbar({
   selectedCount,
   actions,
   onClose,
+  'aria-label': ariaLabel = '批量操作工具栏',
   className,
 }: OrangeFloatingToolbarProps) {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const fade = useScrollEdgeFade(scrollRef, [actions.length, open]);
   if (!open) return null;
 
   return (
     <OrangeGlassSurface
+      role="toolbar"
+      aria-label={ariaLabel}
       level="L4"
       className={cn(
         'inline-flex h-[54px] max-w-full items-center gap-1.5 rounded-full px-3',
@@ -493,11 +744,15 @@ export function OrangeFloatingToolbar({
       )}
     >
       {selectedCount !== undefined && (
-        <span className="mr-1 rounded-full bg-[var(--orange-primary)]/14 px-2.5 py-1 text-[12px] font-semibold tabular-nums text-[var(--orange-primary)]">
+        <span className="mr-1 shrink-0 whitespace-nowrap rounded-full bg-[var(--orange-primary)]/14 px-2.5 py-1 text-[12px] font-semibold tabular-nums text-[var(--orange-primary)]">
           已选 {selectedCount}
         </span>
       )}
-      <div className="flex items-center gap-1 overflow-x-auto">
+      <div
+        ref={scrollRef}
+        style={fade.style}
+        className="orange-no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto"
+      >
         {actions.map((action) => (
           <button
             key={action.id}
@@ -505,7 +760,7 @@ export function OrangeFloatingToolbar({
             disabled={action.disabled}
             onClick={action.onClick}
             className={cn(
-              'orange-press-button inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition-colors',
+              'orange-press-button inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-medium',
               'disabled:pointer-events-none disabled:opacity-40',
               action.destructive
                 ? 'text-[var(--orange-destructive)] hover:bg-[var(--orange-destructive)]/12'
@@ -524,7 +779,7 @@ export function OrangeFloatingToolbar({
           onClick={onClose}
           className="orange-press-toolbar ml-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-secondary)]"
         >
-          <X className="h-3.5 w-3.5" />
+          <X className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
       )}
     </OrangeGlassSurface>

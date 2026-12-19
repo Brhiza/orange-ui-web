@@ -12,6 +12,7 @@ export {
 
 export {
   OrangeThemeProvider,
+  useOptionalOrangeTheme,
   useOrangeTheme,
   type OrangeDensity,
   type OrangeNavStyle,
@@ -77,7 +78,13 @@ export {
 } from './desktop/OrangeContextMenu.js';
 
 export {
+  useScrollEdgeFade,
+  type ScrollEdgeFadeState,
+} from './components/useScrollEdgeFade.js';
+
+export {
   OrangeAdaptiveScaffold,
+  accumulateNavScroll,
   type OrangeAdaptiveScaffoldProps,
 } from './navigation/OrangeAdaptiveScaffold.js';
 
@@ -116,6 +123,7 @@ export {
   OrangeMetricCard,
   type OrangeBadgeProps,
   type OrangeCardProps,
+  type OrangeDividerProps,
   type OrangeMetricCardProps,
 } from './components/OrangeCard.js';
 
@@ -151,9 +159,11 @@ export {
 } from './components/OrangeInput.js';
 
 export {
+  DIALOG_SIZE_MAX_W,
   OrangeDialog,
   OrangeSheet,
   type OrangeDialogProps,
+  type OrangeDialogSize,
   type OrangeSheetProps,
 } from './components/OrangeDialog.js';
 
@@ -175,11 +185,23 @@ export {
 } from './components/OrangePreference.js';
 
 export {
+  OrangePortalProvider,
+  useOrangePortalContainer,
+} from './components/OrangePortalContext.js';
+
+export {
+  useModalDialogSync,
+  type UseModalDialogSyncOptions,
+} from './components/useModalDialogSync.js';
+
+export {
   OrangeToastProvider,
   useOrangeToast,
   type OrangeToastAction,
+  type OrangeToastContextValue,
   type OrangeToastItem,
   type OrangeToastOptions,
+  type OrangeToastPlacement,
   type OrangeToastTone,
 } from './components/OrangeToast.js';
 
@@ -207,6 +229,8 @@ export {
   OrangeKeyValueRow,
   OrangePagination,
   buildPaginationItems,
+  compareSortValues,
+  paginateItems,
   type OrangeCodeBlockProps,
   type OrangeColumnDef,
   type OrangeDataTableProps,
@@ -215,6 +239,7 @@ export {
   type OrangeKeyValueRowProps,
   type OrangePaginationProps,
   type OrangePaginationToken,
+  type PaginateResult,
 } from './components/OrangeDataDisplay.js';
 
 export {
@@ -224,6 +249,9 @@ export {
   OrangeTextArea,
   OrangeTooltip,
   OrangeTooltipProvider,
+  decodeSelectValue,
+  encodeSelectValue,
+  filterSelectOptions,
   type OrangeDropdownAction,
   type OrangeDropdownMenuProps,
   type OrangePopoverProps,

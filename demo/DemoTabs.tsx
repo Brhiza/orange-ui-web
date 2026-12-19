@@ -15,6 +15,7 @@ import {
   OrangeAccordion,
   OrangeAdaptiveColumns,
   OrangeAtomTile,
+  OrangeBadge,
   OrangeBannerTip,
   OrangeBreadcrumb,
   OrangeButton,
@@ -23,7 +24,9 @@ import {
   OrangeCheckbox,
   OrangeColorPicker,
   OrangeDialog,
+  OrangeDivider,
   OrangeDropdownMenu,
+  OrangeEmptyState,
   OrangeGlassSurface,
   OrangeIconButton,
   OrangeMetricCard,
@@ -42,6 +45,7 @@ import {
   OrangeSegmentedTabs,
   OrangeSelect,
   OrangeSheet,
+  OrangeSkeleton,
   OrangeSkeletonCard,
   OrangeSlider,
   OrangeSparkline,
@@ -49,6 +53,8 @@ import {
   OrangeTextArea,
   OrangeTextField,
   OrangeTooltip,
+  OrangeTwoPaneLayout,
+  formatShortcut,
   useOrangeRuntime,
   useOrangeTheme,
   useOrangeToast,
@@ -196,6 +202,7 @@ export function OverviewTab() {
 
 export function ControlsTab() {
   const { showToast } = useOrangeToast();
+  const runtime = useOrangeRuntime();
   const [subTab, setSubTab] = useState('basic');
   const [sw, setSw] = useState(true);
   const [sliderVal, setSliderVal] = useState(64);
@@ -312,10 +319,16 @@ export function ControlsTab() {
         </OrangeCard>
 
         {loadingPreview ? (
-          <OrangeSkeletonCard lines={3} />
+          <div className="flex flex-col gap-3">
+            <OrangeSkeletonCard lines={3} />
+            <div className="flex items-center gap-2">
+              <OrangeSkeleton className="h-8 w-8 rounded-full" />
+              <OrangeSkeleton className="h-4 flex-1" />
+            </div>
+          </div>
         ) : (
           <OrangeCard className="flex flex-col gap-3">
-            <OrangeSearchBar value={search} onChange={setSearch} shortcutHint="⌘K" />
+            <OrangeSearchBar value={search} onChange={setSearch} shortcutHint={formatShortcut('Mod+K', runtime.os)} />
             <OrangeTextField
               label="服务地址"
               value={text}
@@ -329,8 +342,41 @@ export function ControlsTab() {
               maxLength={120}
               placeholder="支持多行自动增高与字数统计"
             />
+            <OrangeDivider />
+            <div className="flex flex-wrap items-center gap-3 text-[12px] text-[var(--orange-text-secondary)]">
+              <span className="inline-flex items-center gap-1.5">
+                未读
+                <OrangeBadge count={8} />
+              </span>
+              <OrangeDivider orientation="vertical" className="h-4" />
+              <span className="inline-flex items-center gap-1.5">
+                超限
+                <OrangeBadge count={128} max={99} />
+              </span>
+              <OrangeDivider orientation="vertical" className="h-4" />
+              <span className="inline-flex items-center gap-1.5">
+                红点
+                <OrangeBadge dot />
+              </span>
+            </div>
           </OrangeCard>
         )}
+
+        <OrangeTwoPaneLayout
+          showHingeGuide
+          primary={
+            <OrangeCard className="text-[13px] text-[var(--orange-text-secondary)]">
+              双栏左侧主控区（`OrangeTwoPaneLayout`）
+            </OrangeCard>
+          }
+          detail={
+            <OrangeEmptyState
+              title="暂无详情记录"
+              description="选择左侧条目或点击下方按钮刷新。"
+              action={<OrangeButton size="xs" variant="tonal" onClick={() => showToast('已刷新详情')}>刷新</OrangeButton>}
+            />
+          }
+        />
 
         <OrangeAccordion
           defaultValue="a1"
@@ -347,10 +393,14 @@ export function ControlsTab() {
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         title="确认发布"
+        description="支持弹窗内嵌套下拉选择与 Top Layer 提示。"
         footer={
           <>
             <OrangeButton variant="secondary" onClick={() => setDialogOpen(false)}>
               取消
+            </OrangeButton>
+            <OrangeButton variant="tonal" onClick={() => showToast('弹窗内触发 Toast 成功', 'success')}>
+              弹出提示
             </OrangeButton>
             <OrangeButton
               onClick={() => {
@@ -363,7 +413,19 @@ export function ControlsTab() {
           </>
         }
       >
-        原生模态层支持 Esc 键与遮罩轻触关闭。
+        <div className="flex flex-col gap-3">
+          <p>原生模态层支持 Esc 键与遮罩轻触关闭。</p>
+          <OrangeSelect
+            value={region}
+            onValueChange={setRegion}
+            aria-label="弹窗内部区域"
+            options={[
+              { value: 'cn-sh', label: '上海节点' },
+              { value: 'cn-hk', label: '香港节点' },
+              { value: 'edge-node', label: '边缘节点' },
+            ]}
+          />
+        </div>
       </OrangeDialog>
 
       <OrangeSheet open={sheetOpen} onOpenChange={setSheetOpen} title="快捷操作">

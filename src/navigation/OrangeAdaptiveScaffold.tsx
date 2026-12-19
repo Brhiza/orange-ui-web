@@ -3,7 +3,7 @@ import { Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { cn } from '../components/cn.js';
 import { OrangeGlassSurface } from '../glass/OrangeGlassSurface.js';
 import {
-  useOrangeTheme,
+  useOptionalOrangeTheme,
   type OrangeNavStyle,
   type OrangeRailSide,
 } from '../theme/OrangeThemeProvider.js';
@@ -40,6 +40,26 @@ function NavBadge({ count }: { count?: number }) {
   );
 }
 
+export function accumulateNavScroll(
+  acc: number,
+  delta: number,
+  collapseThreshold = 56,
+  expandThreshold = 28,
+): { nextAcc: number; action: 'collapse' | 'expand' | null } {
+  if (!Number.isFinite(delta) || delta === 0) {
+    return { nextAcc: acc, action: null };
+  }
+  const sameDirection = acc === 0 || (acc > 0 && delta > 0) || (acc < 0 && delta < 0);
+  const nextAcc = sameDirection ? acc + delta : delta;
+  if (nextAcc >= collapseThreshold) {
+    return { nextAcc: 0, action: 'collapse' };
+  }
+  if (nextAcc <= -expandThreshold) {
+    return { nextAcc: 0, action: 'expand' };
+  }
+  return { nextAcc, action: null };
+}
+
 /**
  * 三形态自适应导航脚手架：
  * - `< 600px`: 底部 54px Duo 悬浮玻璃胶囊 / OS7 贴底通栏
@@ -65,15 +85,16 @@ export function OrangeAdaptiveScaffold({
   className,
   contentClassName,
 }: OrangeAdaptiveScaffoldProps) {
-  const { navStyle: ctxNavStyle, railSide: ctxRailSide } = useOrangeTheme();
-  const navStyle = navStyleProp ?? ctxNavStyle;
-  const railSide = railSideProp ?? ctxRailSide;
+  const theme = useOptionalOrangeTheme();
+  const navStyle = navStyleProp ?? theme?.navStyle ?? 'duo';
+  const railSide = railSideProp ?? theme?.railSide ?? 'end';
   const win = useOrangeWindow(simulatedWidth);
   const posClass = contained ? 'absolute' : 'fixed';
 
   const [collapsed, setCollapsed] = useState(false);
   const [uncontrolledSidebarCollapsed, setUncontrolledSidebarCollapsed] = useState(false);
   const lastScrollTopRef = useRef(0);
+  const scrollAccRef = useRef(0);
 
   const sidebarCollapsed = controlledSidebarCollapsed ?? uncontrolledSidebarCollapsed;
   const toggleSidebarCollapsed = () => {
@@ -85,18 +106,38 @@ export function OrangeAdaptiveScaffold({
   useEffect(() => {
     setCollapsed(false);
     lastScrollTopRef.current = 0;
+    scrollAccRef.current = 0;
   }, [selectedId, win.formFactor, navStyle]);
+
+  const updateCollapseFromScroll = (top: number) => {
+    if (top <= 16) {
+      setCollapsed(false);
+      scrollAccRef.current = 0;
+      lastScrollTopRef.current = top;
+      return;
+    }
+    const delta = top - lastScrollTopRef.current;
+    lastScrollTopRef.current = top;
+    const { nextAcc, action } = accumulateNavScroll(scrollAccRef.current, delta);
+    scrollAccRef.current = nextAcc;
+    if (action === 'collapse' && top > 48) {
+      setCollapsed(true);
+    } else if (action === 'expand') {
+      setCollapsed(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!autoCollapseOnScroll || navStyle !== 'duo' || win.usePermanentSidebar || contained) return;
+    if (typeof window === 'undefined') return;
+    const onWindowScroll = () => updateCollapseFromScroll(window.scrollY);
+    window.addEventListener('scroll', onWindowScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onWindowScroll);
+  }, [autoCollapseOnScroll, navStyle, win.usePermanentSidebar, contained]);
 
   const handleMainScroll = (e: React.UIEvent<HTMLElement>) => {
     if (!autoCollapseOnScroll || navStyle !== 'duo' || win.usePermanentSidebar) return;
-    const top = e.currentTarget.scrollTop;
-    const delta = top - lastScrollTopRef.current;
-    if (top <= 16 || delta < -16) {
-      setCollapsed(false);
-    } else if (top > 48 && delta > 36) {
-      setCollapsed(true);
-    }
-    lastScrollTopRef.current = top;
+    updateCollapseFromScroll(e.currentTarget.scrollTop);
   };
 
   const activeItem = items.find((item) => item.id === selectedId) ?? items[0];
@@ -106,9 +147,16 @@ export function OrangeAdaptiveScaffold({
     return (
       <div className={cn('flex min-h-0 min-w-0 flex-1 bg-[var(--orange-page-bg)]', className)}>
         <aside
+          style={{
+            paddingLeft: sidebarCollapsed
+              ? 'max(0.5rem, env(safe-area-inset-left, 0px))'
+              : 'max(0.875rem, env(safe-area-inset-left, 0px))',
+            paddingBottom: 'max(1rem, env(safe-area-inset-bottom, 0px))',
+          }}
           className={cn(
             'flex shrink-0 flex-col border-r border-[var(--orange-divider)] bg-[var(--orange-card-surface)] py-4 transition-[width] duration-200',
-            sidebarCollapsed ? 'w-[68px] items-center px-2' : 'w-[224px] px-3.5',
+            !contained && 'sticky top-0 max-h-[100dvh]',
+            sidebarCollapsed ? 'w-[68px] items-center pr-2' : 'w-[224px] pr-3.5',
           )}
         >
           {sidebarHeader && !sidebarCollapsed && (
@@ -126,7 +174,7 @@ export function OrangeAdaptiveScaffold({
                   aria-current={selected ? 'page' : undefined}
                   onClick={() => onSelect(item.id)}
                   className={cn(
-                    'orange-press-button relative flex h-12 w-full items-center rounded-[14px] text-left text-[15px] transition-colors',
+                    'orange-press-button relative flex h-[var(--orange-sidebar-item-h)] w-full items-center rounded-[14px] text-left text-[15px] transition-colors',
                     sidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-3.5',
                     selected
                       ? 'bg-[var(--orange-primary)]/12 font-semibold text-[var(--orange-primary)]'
@@ -134,7 +182,13 @@ export function OrangeAdaptiveScaffold({
                   )}
                 >
                   <span className="shrink-0">{item.icon(selected)}</span>
-                  {!sidebarCollapsed && (
+                  {sidebarCollapsed ? (
+                    item.badgeCount && item.badgeCount > 0 ? (
+                      <span className="absolute right-1.5 top-1.5">
+                        <NavBadge count={item.badgeCount} />
+                      </span>
+                    ) : null
+                  ) : (
                     <>
                       <span className="min-w-0 flex-1 truncate">{item.label}</span>
                       <NavBadge count={item.badgeCount} />
@@ -144,8 +198,11 @@ export function OrangeAdaptiveScaffold({
               );
             })}
           </nav>
-          {(sidebarFooter || collapsibleSidebar) && (
+          {(sidebarFooter || hotCornerAction || collapsibleSidebar) && (
             <div className="mt-3 flex w-full flex-col gap-2 border-t border-[var(--orange-divider)] pt-3">
+              {hotCornerAction && (
+                <div className="flex justify-center">{hotCornerAction}</div>
+              )}
               {sidebarFooter && !sidebarCollapsed && sidebarFooter}
               {collapsibleSidebar && (
                 <button
@@ -185,7 +242,14 @@ export function OrangeAdaptiveScaffold({
         <div className={cn('flex min-h-0 min-w-0 flex-1 bg-[var(--orange-page-bg)]', className)}>
           <nav
             aria-label="主导航"
-            className="flex w-[84px] shrink-0 flex-col items-center gap-2 border-r border-[var(--orange-divider)] bg-[var(--orange-card-surface)] py-4"
+            style={{
+              paddingLeft: 'env(safe-area-inset-left, 0px)',
+              paddingBottom: 'max(1rem, env(safe-area-inset-bottom, 0px))',
+            }}
+            className={cn(
+              'flex w-[84px] shrink-0 flex-col items-center gap-2 border-r border-[var(--orange-divider)] bg-[var(--orange-card-surface)] py-4',
+              !contained && 'sticky top-0 max-h-[100dvh]',
+            )}
           >
             {items.map((item) => {
               const selected = item.id === selectedId;
@@ -213,7 +277,7 @@ export function OrangeAdaptiveScaffold({
               );
             })}
           </nav>
-          <main className={cn('min-w-0 flex-1 overflow-y-auto', contentClassName)}>
+          <main className={cn('min-w-0 flex-1 overflow-x-hidden overflow-y-auto', contentClassName)}>
             {children}
           </main>
         </div>
@@ -226,7 +290,7 @@ export function OrangeAdaptiveScaffold({
         <main
           onScroll={handleMainScroll}
           className={cn(
-            'orange-scroll-safe min-w-0 flex-1 overflow-y-auto',
+            'orange-scroll-safe min-w-0 flex-1 overflow-x-hidden overflow-y-auto',
             isStart ? 'pl-[88px]' : 'pr-[88px]',
             contentClassName,
           )}
@@ -234,12 +298,13 @@ export function OrangeAdaptiveScaffold({
           {children}
         </main>
         <div
-          style={{ bottom: 'max(1.25rem, env(safe-area-inset-bottom, 0px))' }}
-          className={cn(
-            posClass,
-            'z-20 flex flex-col items-center gap-2.5',
-            isStart ? 'left-4' : 'right-4',
-          )}
+          style={{
+            bottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))',
+            ...(isStart
+              ? { left: 'calc(1rem + env(safe-area-inset-left, 0px))' }
+              : { right: 'calc(1rem + env(safe-area-inset-right, 0px))' }),
+          }}
+          className={cn(posClass, 'z-20 flex flex-col items-center gap-2.5')}
         >
           {collapsed ? (
             <button
@@ -260,7 +325,7 @@ export function OrangeAdaptiveScaffold({
             <OrangeGlassSurface
               level="L1"
               interactiveLight
-              className="flex flex-col items-center gap-1.5 rounded-[28px] p-1.5"
+              className="orange-no-scrollbar flex max-h-[calc(100dvh-116px-env(safe-area-inset-bottom,0px))] flex-col items-center gap-1.5 overflow-y-auto rounded-[28px] p-1.5"
             >
               <nav aria-label="主导航" className="flex flex-col items-center gap-1">
                 {items.map((item) => {
@@ -273,7 +338,7 @@ export function OrangeAdaptiveScaffold({
                       aria-current={selected ? 'page' : undefined}
                       onClick={() => onSelect(item.id)}
                       className={cn(
-                        'orange-press-button relative flex h-12 w-12 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-medium transition-colors',
+                        'orange-press-button relative flex h-12 w-12 shrink-0 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-medium transition-colors',
                         selected
                           ? 'bg-[var(--orange-nav-selection-pill)] text-[var(--orange-primary)]'
                           : 'text-[var(--orange-nav-normal-text)] hover:bg-[var(--orange-button-gray-fill)]',
@@ -281,6 +346,11 @@ export function OrangeAdaptiveScaffold({
                     >
                       {item.icon(selected)}
                       <span className="leading-none">{item.label}</span>
+                      {item.badgeCount && item.badgeCount > 0 ? (
+                        <span className="absolute right-0.5 top-0.5">
+                          <NavBadge count={item.badgeCount} />
+                        </span>
+                      ) : null}
                     </button>
                   );
                 })}
@@ -297,13 +367,17 @@ export function OrangeAdaptiveScaffold({
   if (navStyle === 'classic') {
     return (
       <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--orange-page-bg)]', className)}>
-        <main className={cn('min-h-0 flex-1 overflow-y-auto', contentClassName)}>
+        <main className={cn('min-h-0 flex-1 overflow-x-hidden overflow-y-auto', contentClassName)}>
           {children}
         </main>
         <nav
           aria-label="主导航"
-          style={{ paddingBottom: 'max(0px, env(safe-area-inset-bottom, 0px))' }}
-          className="flex min-h-[56px] shrink-0 items-center justify-around border-t border-[var(--orange-divider)] bg-[var(--orange-bottom-nav-surface)]/92 px-2 backdrop-blur-md"
+          style={{
+            paddingBottom: 'max(0px, env(safe-area-inset-bottom, 0px))',
+            paddingLeft: 'max(0.5rem, env(safe-area-inset-left, 0px))',
+            paddingRight: 'max(0.5rem, env(safe-area-inset-right, 0px))',
+          }}
+          className="flex min-h-[56px] shrink-0 items-center justify-around border-t border-[var(--orange-divider)] bg-[var(--orange-bottom-nav-surface)]/92 backdrop-blur-md"
         >
           {items.map((item) => {
             const selected = item.id === selectedId;
@@ -314,7 +388,7 @@ export function OrangeAdaptiveScaffold({
                 aria-current={selected ? 'page' : undefined}
                 onClick={() => onSelect(item.id)}
                 className={cn(
-                  'orange-press-button flex h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-medium',
+                  'orange-press-button relative flex h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-medium',
                   selected
                     ? 'text-[var(--orange-primary)]'
                     : 'text-[var(--orange-nav-normal-text)]',
@@ -322,9 +396,15 @@ export function OrangeAdaptiveScaffold({
               >
                 {item.icon(selected)}
                 <span className="max-w-full truncate">{item.label}</span>
+                {item.badgeCount && item.badgeCount > 0 ? (
+                  <span className="absolute right-2 top-0.5">
+                    <NavBadge count={item.badgeCount} />
+                  </span>
+                ) : null}
               </button>
             );
           })}
+          {hotCornerAction && <div className="ml-1 shrink-0">{hotCornerAction}</div>}
         </nav>
       </div>
     );
@@ -334,15 +414,29 @@ export function OrangeAdaptiveScaffold({
     <div className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--orange-page-bg)]', className)}>
       <main
         onScroll={handleMainScroll}
-        className={cn('orange-scroll-safe min-h-0 flex-1 overflow-y-auto pb-[84px]', contentClassName)}
+        style={{ paddingBottom: 'calc(88px + env(safe-area-inset-bottom, 0px))' }}
+        className={cn('orange-scroll-safe min-h-0 flex-1 overflow-x-hidden overflow-y-auto', contentClassName)}
       >
         {children}
       </main>
+      {/* 底部渐隐遮罩（对齐 Android BottomSystemBarScrim），防正文透出胶囊下方 */}
       <div
-        style={{ bottom: 'max(0.875rem, env(safe-area-inset-bottom, 0px))' }}
+        aria-hidden="true"
+        style={{ height: 'calc(76px + env(safe-area-inset-bottom, 0px))' }}
         className={cn(
           posClass,
-          'inset-x-3.5 z-20 flex items-center gap-2.5',
+          'pointer-events-none inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[var(--orange-page-bg)] via-[var(--orange-page-bg)]/75 to-transparent',
+        )}
+      />
+      <div
+        style={{
+          bottom: 'calc(0.875rem + env(safe-area-inset-bottom, 0px))',
+          left: 'calc(0.75rem + env(safe-area-inset-left, 0px))',
+          right: 'calc(0.75rem + env(safe-area-inset-right, 0px))',
+        }}
+        className={cn(
+          posClass,
+          'z-20 flex items-center gap-2 transition-[justify-content] duration-200',
           collapsed ? 'justify-end' : 'justify-center',
         )}
       >
@@ -365,12 +459,11 @@ export function OrangeAdaptiveScaffold({
           <OrangeGlassSurface
             level="L1"
             interactiveLight
-            className="flex h-[54px] max-w-[360px] flex-1 items-center justify-around rounded-[27px] px-1.5"
+            className="flex h-[54px] max-w-[420px] flex-1 items-center justify-around rounded-[27px] px-1"
           >
             <nav aria-label="主导航" className="flex w-full items-center justify-around">
               {items.map((item) => {
                 const selected = item.id === selectedId;
-                const denseTabs = items.length >= 5;
                 return (
                   <button
                     key={item.id}
@@ -378,14 +471,21 @@ export function OrangeAdaptiveScaffold({
                     aria-current={selected ? 'page' : undefined}
                     onClick={() => onSelect(item.id)}
                     className={cn(
-                      'orange-press-button flex h-[42px] min-w-0 flex-1 items-center justify-center rounded-full font-medium transition-colors',
-                      denseTabs ? 'flex-col gap-0.5 px-1 text-[10px]' : 'gap-1.5 px-2 text-[12px]',
+                      'orange-press-button relative flex h-[44px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-1 text-[10px] font-medium transition-colors',
                       selected
                         ? 'bg-[var(--orange-nav-selection-pill)] text-[var(--orange-primary)]'
                         : 'text-[var(--orange-nav-normal-text)]',
                     )}
                   >
-                    {item.icon(selected)}
+                    <span className="relative inline-flex items-center justify-center">
+                      {item.icon(selected)}
+                      {item.badgeCount && item.badgeCount > 0 ? (
+                        <span
+                          aria-hidden="true"
+                          className="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-[var(--orange-badge)] ring-1 ring-[var(--orange-card-surface)]"
+                        />
+                      ) : null}
+                    </span>
                     <span className="max-w-full truncate leading-none">{item.label}</span>
                   </button>
                 );

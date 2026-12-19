@@ -101,6 +101,7 @@ export interface OrangeThreePaneLayoutProps {
   onInspectorOpenChange?: (open: boolean) => void;
   maxPrimaryWidth?: number;
   maxInspectorWidth?: number;
+  showHingeGuide?: boolean;
   showDetailOnCompact?: boolean;
   simulatedWidth?: number;
   className?: string;
@@ -120,11 +121,23 @@ export function OrangeThreePaneLayout({
   onInspectorOpenChange,
   maxPrimaryWidth = 300,
   maxInspectorWidth = 320,
+  showHingeGuide,
   showDetailOnCompact = false,
   simulatedWidth,
   className,
 }: OrangeThreePaneLayoutProps) {
   const win = useOrangeWindow(simulatedWidth);
+  const prevThreePaneRef = React.useRef(win.useThreePaneLayout);
+
+  React.useEffect(() => {
+    const wasThreePane = prevThreePaneRef.current;
+    prevThreePaneRef.current = win.useThreePaneLayout;
+    if (wasThreePane && !win.useThreePaneLayout && inspectorOpen) {
+      onInspectorOpenChange?.(false);
+    }
+  }, [win.useThreePaneLayout, inspectorOpen, onInspectorOpenChange]);
+
+  const sheetOpen = inspectorOpen && !win.useThreePaneLayout && !prevThreePaneRef.current;
 
   if (win.useThreePaneLayout && inspectorOpen) {
     return (
@@ -146,15 +159,18 @@ export function OrangeThreePaneLayout({
       <OrangeTwoPaneLayout
         primary={primary}
         detail={detail}
+        maxMasterWidth={maxPrimaryWidth}
+        showHingeGuide={showHingeGuide}
         showDetailOnCompact={showDetailOnCompact}
         simulatedWidth={simulatedWidth}
         className={className}
       />
       <OrangeSheet
-        open={inspectorOpen}
+        open={sheetOpen}
         onOpenChange={(open) => onInspectorOpenChange?.(open)}
         title={inspectorTitle}
         side="right"
+        style={{ '--orange-sheet-w': `${maxInspectorWidth}px` } as React.CSSProperties}
       >
         {inspector}
       </OrangeSheet>

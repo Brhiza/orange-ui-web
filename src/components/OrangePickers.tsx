@@ -54,9 +54,9 @@ export function buildCalendarMonthGrid(year: number, monthIndex: number): Orange
 }
 
 export function hsvToHex(h: number, s: number, v: number): string {
-  const hue = ((h % 360) + 360) % 360;
-  const sat = Math.min(100, Math.max(0, s)) / 100;
-  const val = Math.min(100, Math.max(0, v)) / 100;
+  const hue = Number.isFinite(h) ? ((h % 360) + 360) % 360 : 0;
+  const sat = Number.isFinite(s) ? Math.min(100, Math.max(0, s)) / 100 : 0;
+  const val = Number.isFinite(v) ? Math.min(100, Math.max(0, v)) / 100 : 0;
   const c = val * sat;
   const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
   const m = val - c;
@@ -79,7 +79,14 @@ export function hsvToHex(h: number, s: number, v: number): string {
 }
 
 export function hexToHsv(hex: string): { h: number; s: number; v: number } | null {
-  const clean = hex.trim().replace(/^#/, '');
+  const raw = hex.trim().replace(/^#/, '');
+  const clean =
+    /^[0-9a-fA-F]{3}$/.test(raw)
+      ? raw
+          .split('')
+          .map((ch) => ch + ch)
+          .join('')
+      : raw;
   if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
   const r = Number.parseInt(clean.slice(0, 2), 16) / 255;
   const g = Number.parseInt(clean.slice(2, 4), 16) / 255;
@@ -113,6 +120,7 @@ export interface OrangeCalendarProps {
   markedDates?: string[];
   minDate?: string;
   maxDate?: string;
+  showTodayButton?: boolean;
   className?: string;
 }
 
@@ -125,17 +133,27 @@ export function OrangeCalendar({
   markedDates = [],
   minDate,
   maxDate,
+  showTodayButton = true,
   className,
 }: OrangeCalendarProps) {
-  const initialDate =
-    (value ? parseIsoDate(value) : null) ??
-    (rangeValue?.start ? parseIsoDate(rangeValue.start) : null) ??
-    new Date();
+  const activeTargetIso = mode === 'single' ? value : rangeValue?.start;
+  const initialDate = (activeTargetIso ? parseIsoDate(activeTargetIso) : null) ?? new Date();
 
   const [cursor, setCursor] = useState(() => ({
     year: initialDate.getFullYear(),
     month: initialDate.getMonth(),
   }));
+
+  useEffect(() => {
+    if (!activeTargetIso) return;
+    const parsed = parseIsoDate(activeTargetIso);
+    if (!parsed) return;
+    setCursor((prev) =>
+      prev.year === parsed.getFullYear() && prev.month === parsed.getMonth()
+        ? prev
+        : { year: parsed.getFullYear(), month: parsed.getMonth() },
+    );
+  }, [activeTargetIso]);
 
   const todayIso = useMemo(() => formatIsoDate(new Date()), []);
   const markedSet = useMemo(() => new Set(markedDates), [markedDates]);
@@ -144,53 +162,76 @@ export function OrangeCalendar({
     [cursor.year, cursor.month],
   );
 
+  // Normalize inverted rangeValue for display
+  const rawStart = rangeValue?.start ?? null;
+  const rawEnd = rangeValue?.end ?? null;
+  const normStart = rawStart && rawEnd && rawStart > rawEnd ? rawEnd : rawStart;
+  const normEnd = rawStart && rawEnd && rawStart > rawEnd ? rawStart : rawEnd;
+
   const shiftMonth = (delta: number) => {
     const next = new Date(cursor.year, cursor.month + delta, 1);
     setCursor({ year: next.getFullYear(), month: next.getMonth() });
   };
+
+  const todayDisabled =
+    (minDate !== undefined && todayIso < minDate) || (maxDate !== undefined && todayIso > maxDate);
 
   const handleDayClick = (iso: string) => {
     if (mode === 'single') {
       onChange?.(iso);
       return;
     }
-    const start = rangeValue?.start ?? null;
-    const end = rangeValue?.end ?? null;
-    if (!start || (start && end)) {
+    if (!normStart || (normStart && normEnd)) {
       onRangeChange?.({ start: iso, end: null });
-    } else if (iso < start) {
-      onRangeChange?.({ start: iso, end: start });
+    } else if (iso < normStart) {
+      onRangeChange?.({ start: iso, end: normStart });
     } else {
-      onRangeChange?.({ start, end: iso });
+      onRangeChange?.({ start: normStart, end: iso });
     }
   };
 
   return (
     <div
       className={cn(
-        'flex flex-col gap-2.5 rounded-[var(--orange-radius-card)] border border-black/[0.04] bg-[var(--orange-card-surface)] p-3.5 dark:border-white/[0.06]',
+        'flex flex-col gap-2.5 rounded-[var(--orange-radius-card)] border border-[var(--orange-card-border)] bg-[var(--orange-card-surface)] p-3.5',
         className,
       )}
     >
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <button
           type="button"
           aria-label="上个月"
           onClick={() => shiftMonth(-1)}
           className="orange-press-toolbar flex h-8 w-8 items-center justify-center rounded-full bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-secondary)] hover:text-[var(--orange-text-primary)]"
         >
-          <ChevronLeft className="h-4 w-4" />
+          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
         </button>
-        <span className="text-[14px] font-semibold tabular-nums text-[var(--orange-text-primary)]">
-          {cursor.year} 年 {cursor.month + 1} 月
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="text-[14px] font-semibold tabular-nums text-[var(--orange-text-primary)]">
+            {cursor.year} 年 {cursor.month + 1} 月
+          </span>
+          {showTodayButton && (
+            <button
+              type="button"
+              disabled={todayDisabled}
+              onClick={() => {
+                const now = new Date();
+                setCursor({ year: now.getFullYear(), month: now.getMonth() });
+                if (mode === 'single') onChange?.(todayIso);
+              }}
+              className="rounded-full bg-[var(--orange-button-gray-fill)] px-2 py-0.5 text-[11px] font-medium text-[var(--orange-primary)] hover:bg-[var(--orange-primary)]/12 disabled:pointer-events-none disabled:opacity-40"
+            >
+              今天
+            </button>
+          )}
+        </div>
         <button
           type="button"
           aria-label="下个月"
           onClick={() => shiftMonth(1)}
           className="orange-press-toolbar flex h-8 w-8 items-center justify-center rounded-full bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-secondary)] hover:text-[var(--orange-text-primary)]"
         >
-          <ChevronRight className="h-4 w-4" />
+          <ChevronRight className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
@@ -208,16 +249,14 @@ export function OrangeCalendar({
             (minDate !== undefined && cell.iso < minDate) ||
             (maxDate !== undefined && cell.iso > maxDate);
           const isSingleSelected = mode === 'single' && value === cell.iso;
-          const rangeStart = rangeValue?.start ?? null;
-          const rangeEnd = rangeValue?.end ?? null;
           const isRangeEdge =
-            mode === 'range' && (cell.iso === rangeStart || cell.iso === rangeEnd);
+            mode === 'range' && (cell.iso === normStart || cell.iso === normEnd);
           const inRange =
             mode === 'range' &&
-            rangeStart !== null &&
-            rangeEnd !== null &&
-            cell.iso > rangeStart &&
-            cell.iso < rangeEnd;
+            normStart !== null &&
+            normEnd !== null &&
+            cell.iso > normStart &&
+            cell.iso < normEnd;
           const isSelected = isSingleSelected || isRangeEdge;
           const isToday = cell.iso === todayIso;
           const hasMark = markedSet.has(cell.iso);
@@ -245,6 +284,7 @@ export function OrangeCalendar({
               <span>{cell.day}</span>
               {hasMark && (
                 <span
+                  aria-hidden="true"
                   className={cn(
                     'mt-0.5 h-1 w-1 rounded-full',
                     isSelected ? 'bg-[var(--orange-on-primary)]' : 'bg-[var(--orange-primary)]',
@@ -266,8 +306,12 @@ export interface OrangeDatePickerProps {
   rangeValue?: OrangeDateRange;
   onRangeChange?: (range: OrangeDateRange) => void;
   markedDates?: string[];
+  minDate?: string;
+  maxDate?: string;
+  disabled?: boolean;
   placeholder?: string;
   clearable?: boolean;
+  size?: 'sm' | 'md';
   className?: string;
 }
 
@@ -278,8 +322,12 @@ export function OrangeDatePicker({
   rangeValue,
   onRangeChange,
   markedDates,
+  minDate,
+  maxDate,
+  disabled = false,
   placeholder = '选择日期',
   clearable = true,
+  size = 'md',
   className,
 }: OrangeDatePickerProps) {
   const [open, setOpen] = useState(false);
@@ -298,21 +346,28 @@ export function OrangeDatePicker({
   return (
     <div className={cn('inline-flex items-center gap-1', className)}>
       <OrangePopover
-        open={open}
-        onOpenChange={setOpen}
+        open={disabled ? false : open}
+        onOpenChange={(next) => {
+          if (!disabled) setOpen(next);
+        }}
         align="start"
-        className="w-[310px] p-2"
+        className="w-[310px] max-w-[calc(100vw-24px)] p-2"
         trigger={
           <button
             ref={triggerRef}
             type="button"
+            disabled={disabled}
             className={cn(
-              'orange-press-button inline-flex h-[40px] items-center justify-between gap-2.5 rounded-[12px] bg-[var(--orange-input-surface)] px-3 text-[13px] font-medium',
+              'orange-press-button inline-flex min-w-0 flex-1 items-center justify-between gap-2.5 rounded-[12px] bg-[var(--orange-input-surface)] font-medium',
+              size === 'sm'
+                ? 'h-[var(--orange-control-h-sm)] px-[var(--orange-control-px-sm)] text-[12px]'
+                : 'h-[var(--orange-control-h-md)] px-[var(--orange-control-px-md)] text-[13px]',
+              'disabled:cursor-not-allowed disabled:opacity-45',
               hasValue ? 'text-[var(--orange-text-primary)]' : 'text-[var(--orange-text-hint)]',
             )}
           >
-            <span className="flex items-center gap-2 truncate tabular-nums">
-              <CalendarIcon className="h-4 w-4 shrink-0 text-[var(--orange-primary)]" />
+            <span className="flex min-w-0 items-center gap-2 truncate tabular-nums">
+              <CalendarIcon className="h-4 w-4 shrink-0 text-[var(--orange-primary)]" aria-hidden="true" />
               <span className="truncate">{labelText}</span>
             </span>
           </button>
@@ -321,6 +376,8 @@ export function OrangeDatePicker({
         <OrangeCalendar
           mode={mode}
           value={value}
+          minDate={minDate}
+          maxDate={maxDate}
           onChange={(iso) => {
             onChange?.(iso);
             setOpen(false);
@@ -336,7 +393,7 @@ export function OrangeDatePicker({
           className="border-none p-1.5"
         />
       </OrangePopover>
-      {clearable && hasValue && (
+      {clearable && hasValue && !disabled && (
         <button
           type="button"
           aria-label="清空日期"
@@ -345,9 +402,9 @@ export function OrangeDatePicker({
             else onRangeChange?.({ start: null, end: null });
             requestAnimationFrame(() => triggerRef.current?.focus());
           }}
-          className="orange-press-toolbar flex h-8 w-8 items-center justify-center rounded-full bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-tertiary)] hover:text-[var(--orange-text-primary)]"
+          className="orange-hit-expand orange-press-toolbar flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-tertiary)] hover:text-[var(--orange-text-primary)]"
         >
-          <X className="h-3.5 w-3.5" />
+          <X className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
       )}
     </div>
@@ -358,6 +415,7 @@ export interface OrangeColorPickerProps {
   value: string;
   onChange: (hex: string) => void;
   presets?: string[];
+  disabled?: boolean;
   className?: string;
 }
 
@@ -367,55 +425,75 @@ export function OrangeColorPicker({
   value,
   onChange,
   presets = DEFAULT_COLOR_PRESETS,
+  disabled = false,
   className,
 }: OrangeColorPickerProps) {
   const initial = hexToHsv(value) ?? { h: 22, s: 90, v: 100 };
   const [hsv, setHsv] = useState(initial);
   const [hexInput, setHexInput] = useState(() => hsvToHex(initial.h, initial.s, initial.v));
   const areaRef = useRef<HTMLDivElement | null>(null);
+  const draggingRef = useRef(false);
+  // Track last emitted HEX so parent echo of #FFFFFF / #000000 / dark colors never wipes hsv.h to 0
+  const lastEmittedHexRef = useRef<string>(hsvToHex(initial.h, initial.s, initial.v));
 
   useEffect(() => {
     const parsed = hexToHsv(value);
     if (!parsed) return;
+    const normalized = hsvToHex(parsed.h, parsed.s, parsed.v);
+    if (normalized === lastEmittedHexRef.current) return;
+    lastEmittedHexRef.current = normalized;
     setHsv(parsed);
-    setHexInput(value.toUpperCase());
+    setHexInput(normalized);
   }, [value]);
 
   const commitHsv = (next: { h: number; s: number; v: number }) => {
     setHsv(next);
     const hex = hsvToHex(next.h, next.s, next.v);
+    lastEmittedHexRef.current = hex;
     setHexInput(hex);
     onChange(hex);
   };
 
   const updateFromPointer = (clientX: number, clientY: number) => {
     const el = areaRef.current;
-    if (!el) return;
+    if (!el || disabled) return;
     const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
     const s = Math.round(Math.min(1, Math.max(0, (clientX - rect.left) / rect.width)) * 100);
     const v = Math.round(Math.min(1, Math.max(0, 1 - (clientY - rect.top) / rect.height)) * 100);
-    commitHsv({ ...hsv, s, v });
+    setHsv((prev) => {
+      const next = { h: prev.h, s, v };
+      const hex = hsvToHex(next.h, next.s, next.v);
+      lastEmittedHexRef.current = hex;
+      setHexInput(hex);
+      onChange(hex);
+      return next;
+    });
   };
 
   const hueHex = hsvToHex(hsv.h, 100, 100);
+  const currentHex = hsvToHex(hsv.h, hsv.s, hsv.v);
 
   return (
     <div
       className={cn(
-        'flex flex-col gap-3 rounded-[var(--orange-radius-card)] border border-black/[0.04] bg-[var(--orange-card-surface)] p-3.5 dark:border-white/[0.06]',
+        'flex flex-col gap-3 rounded-[var(--orange-radius-card)] border border-[var(--orange-card-border)] bg-[var(--orange-card-surface)] p-3.5',
+        disabled && 'opacity-45 pointer-events-none',
         className,
       )}
     >
       <div
         ref={areaRef}
         role="slider"
-        tabIndex={0}
+        tabIndex={disabled ? -1 : 0}
+        aria-disabled={disabled || undefined}
         aria-label="饱和度与明度面板（方向键微调）"
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={hsv.s}
         aria-valuetext={`饱和度 ${hsv.s}%，明度 ${hsv.v}%`}
         onKeyDown={(e) => {
+          if (disabled) return;
           const delta = e.shiftKey ? 10 : 2;
           if (e.key === 'ArrowLeft') {
             e.preventDefault();
@@ -432,15 +510,33 @@ export function OrangeColorPicker({
           }
         }}
         onPointerDown={(e) => {
-          e.currentTarget.setPointerCapture(e.pointerId);
+          if (disabled || (e.pointerType === 'mouse' && e.button !== 0)) return;
+          draggingRef.current = true;
+          try {
+            e.currentTarget.setPointerCapture?.(e.pointerId);
+          } catch {
+            // Ignore synthetic pointer events without active capture
+          }
           updateFromPointer(e.clientX, e.clientY);
         }}
         onPointerMove={(e) => {
-          if (e.buttons !== 1 && e.pressure === 0) return;
+          if (!draggingRef.current) return;
           updateFromPointer(e.clientX, e.clientY);
         }}
+        onPointerUp={() => {
+          draggingRef.current = false;
+        }}
+        onPointerCancel={() => {
+          draggingRef.current = false;
+        }}
+        onLostPointerCapture={() => {
+          draggingRef.current = false;
+        }}
         style={{ backgroundColor: hueHex }}
-        className="relative h-36 w-full cursor-crosshair touch-none rounded-[12px]"
+        className={cn(
+          'relative h-36 w-full touch-none rounded-[12px]',
+          disabled ? 'cursor-not-allowed' : 'cursor-crosshair',
+        )}
       >
         <div className="absolute inset-0 overflow-hidden rounded-[12px]">
           <div
@@ -456,61 +552,77 @@ export function OrangeColorPicker({
           style={{
             left: `${hsv.s}%`,
             top: `${100 - hsv.v}%`,
-            backgroundColor: hsvToHex(hsv.h, hsv.s, hsv.v),
+            backgroundColor: currentHex,
           }}
           className="pointer-events-none absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-[0_1px_4px_rgba(0,0,0,0.45)]"
         />
       </div>
 
-      <input
-        type="range"
-        aria-label="色相"
-        min={0}
-        max={359}
-        value={hsv.h}
-        onChange={(e) => commitHsv({ ...hsv, h: Number(e.target.value) })}
-        style={{
-          background:
-            'linear-gradient(to right, #f00 0%, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00 100%)',
-        }}
-        className="h-3 w-full cursor-pointer appearance-none rounded-full"
-      />
+      <div className="flex items-center py-1.5">
+        <input
+          type="range"
+          aria-label="色相"
+          disabled={disabled}
+          min={0}
+          max={359}
+          value={hsv.h}
+          onChange={(e) => commitHsv({ ...hsv, h: Number(e.target.value) })}
+          style={{
+            background:
+              'linear-gradient(to right, #f00 0%, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00 100%)',
+          }}
+          className="orange-hue-slider h-3 w-full cursor-pointer rounded-full disabled:cursor-not-allowed"
+        />
+      </div>
 
       <div className="flex items-center gap-2.5">
         <span
           className="h-8 w-8 shrink-0 rounded-[9px] border border-[var(--orange-divider)]"
-          style={{ backgroundColor: hsvToHex(hsv.h, hsv.s, hsv.v) }}
+          style={{ backgroundColor: currentHex }}
         />
         <input
           type="text"
           aria-label="HEX 色值"
+          disabled={disabled}
           value={hexInput}
           onChange={(e) => {
             const raw = e.target.value;
             setHexInput(raw);
-            const parsed = hexToHsv(raw);
+            const trimmed = raw.trim();
+            const parsed = hexToHsv(trimmed);
             if (parsed) {
+              const normalized = hsvToHex(parsed.h, parsed.s, parsed.v);
+              lastEmittedHexRef.current = normalized;
               setHsv(parsed);
-              onChange(raw.startsWith('#') ? raw.toUpperCase() : `#${raw.toUpperCase()}`);
+              onChange(normalized);
             }
           }}
-          className="h-8 w-[96px] rounded-[9px] bg-[var(--orange-input-surface)] px-2.5 font-mono text-[12px] text-[var(--orange-text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--orange-primary)]"
+          onBlur={() => {
+            if (!hexToHsv(hexInput.trim())) {
+              setHexInput(currentHex);
+            } else {
+              setHexInput(currentHex);
+            }
+          }}
+          className="h-8 w-[96px] rounded-[9px] bg-[var(--orange-input-surface)] px-2.5 font-mono text-[12px] text-[var(--orange-text-primary)] focus-visible:outline-none focus:ring-1 focus:ring-[var(--orange-primary)]"
         />
         <div className="flex flex-1 flex-wrap items-center justify-end gap-1.5">
           {presets.map((hex) => {
-            const active = hex.toUpperCase() === hsvToHex(hsv.h, hsv.s, hsv.v);
+            const parsedPreset = hexToHsv(hex);
+            const active =
+              parsedPreset !== null && hsvToHex(parsedPreset.h, parsedPreset.s, parsedPreset.v) === currentHex;
             return (
               <button
                 key={hex}
                 type="button"
+                disabled={disabled}
                 aria-label={`预设色 ${hex}`}
                 onClick={() => {
-                  const parsed = hexToHsv(hex);
-                  if (parsed) commitHsv(parsed);
+                  if (parsedPreset) commitHsv(parsedPreset);
                 }}
                 style={{ backgroundColor: hex }}
                 className={cn(
-                  'h-6 w-6 rounded-full border-2 transition-transform',
+                  'orange-hit-expand h-6 w-6 rounded-full border-2 transition-transform',
                   active ? 'scale-110 border-[var(--orange-text-primary)]' : 'border-transparent',
                 )}
               />

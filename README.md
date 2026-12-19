@@ -65,7 +65,7 @@ allow-remote=root
 
 ```sh
 # 锁定版本安装（推荐）
-npm install https://github.com/Brhiza/orange-ui-web/releases/download/v0.1.0/orange-ui-web-0.1.0.tgz
+npm install https://github.com/Brhiza/orange-ui-web/releases/download/v0.2.0/orange-ui-web-0.2.0.tgz
 
 # 或安装最新 Release
 npm install https://github.com/Brhiza/orange-ui-web/releases/latest/download/orange-ui-web.tgz

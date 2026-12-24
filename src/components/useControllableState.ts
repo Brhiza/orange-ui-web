@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 
 export interface UseControllableStateOptions<T> {
   value?: T;
@@ -44,4 +44,32 @@ export function useControllableState<T>({
   );
 
   return [current, setValue];
+}
+
+/**
+ * Listens for native `<form>` `reset` events on the enclosing form of `elementRef`
+ * so uncontrolled custom controls restore their initial state.
+ */
+export function useFormReset(
+  elementRef: RefObject<Element | null>,
+  onReset: () => void,
+): void {
+  const onResetRef = useRef(onReset);
+  onResetRef.current = onReset;
+
+  useEffect(() => {
+    const el = elementRef.current;
+    if (!el) return;
+    const associatedForm = 'form' in el ? (el as HTMLInputElement).form : null;
+    const form = el instanceof HTMLFormElement ? el : associatedForm ?? el.closest('form');
+    if (!form) return;
+
+    const handleReset = () => {
+      onResetRef.current();
+    };
+    form.addEventListener('reset', handleReset);
+    return () => {
+      form.removeEventListener('reset', handleReset);
+    };
+  }, [elementRef]);
 }

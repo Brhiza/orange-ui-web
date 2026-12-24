@@ -262,25 +262,37 @@ export function classifyOrangeWindow(
 }
 
 const OrangeFoldSimulationContext = createContext<OrangeFoldSimulation | null>(null);
+const OrangeFoldSimulationViewportContext =
+  createContext<RefObject<HTMLElement | null> | null>(null);
 
 export interface OrangeFoldSimulationProviderProps {
   simulation: OrangeFoldSimulation | null;
+  viewportRef?: RefObject<HTMLElement | null>;
   children: React.ReactNode;
 }
 
 export function OrangeFoldSimulationProvider({
   simulation,
+  viewportRef,
   children,
 }: OrangeFoldSimulationProviderProps) {
   return React.createElement(
     OrangeFoldSimulationContext.Provider,
     { value: simulation },
-    children,
+    React.createElement(
+      OrangeFoldSimulationViewportContext.Provider,
+      { value: viewportRef ?? null },
+      children,
+    ),
   );
 }
 
 export function useOrangeFoldSimulation(): OrangeFoldSimulation | null {
   return useContext(OrangeFoldSimulationContext);
+}
+
+export function useOrangeFoldSimulationViewport(): RefObject<HTMLElement | null> | null {
+  return useContext(OrangeFoldSimulationViewportContext);
 }
 
 function readLiveFoldSnapshot(
@@ -360,6 +372,7 @@ function buildSimulatedSnapshot(
       { left: paneW + hingeSize, top: 0, width: paneW, height },
     ];
     return classifyOrangeWindow(width, height, {
+      pointerType: width >= 900 ? 'fine' : 'coarse',
       posture,
       hinge: {
         isSeparating: true,
@@ -380,6 +393,7 @@ function buildSimulatedSnapshot(
       { left: 0, top: paneH + hingeSize, width, height: paneH },
     ];
     return classifyOrangeWindow(width, height, {
+      pointerType: width >= 900 ? 'fine' : 'coarse',
       posture,
       hinge: {
         isSeparating: true,
@@ -394,6 +408,7 @@ function buildSimulatedSnapshot(
   }
 
   return classifyOrangeWindow(width, height, {
+    pointerType: width >= 900 ? 'fine' : 'coarse',
     posture: 'flat',
     segments: [{ left: 0, top: 0, width, height }],
     isSimulated: true,

@@ -1,5 +1,6 @@
-import { useMemo, useState, useEffect, type CSSProperties, type RefObject } from 'react';
+import { useMemo, useState, useEffect, useLayoutEffect, type CSSProperties, type RefObject } from 'react';
 import {
+  useOrangeFoldSimulationViewport,
   useOrangeWindow,
   type OrangeWindowInfo,
 } from '../theme/useOrangeWindow.js';
@@ -204,23 +205,131 @@ export interface UseFoldSafeOverlayOptions {
   enabled?: boolean;
 }
 
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
+interface ViewportRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+function readViewportRect(el: HTMLElement | null | undefined): ViewportRect | null {
+  if (!el || typeof el.getBoundingClientRect !== 'function') return null;
+  const r = el.getBoundingClientRect();
+  if (r.width <= 0 || r.height <= 0) return null;
+  return { left: r.left, top: r.top, width: r.width, height: r.height };
+}
+
+function areRectsEqual(a: ViewportRect | null, b: ViewportRect | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    Math.round(a.left) === Math.round(b.left) &&
+    Math.round(a.top) === Math.round(b.top) &&
+    Math.round(a.width) === Math.round(b.width) &&
+    Math.round(a.height) === Math.round(b.height)
+  );
+}
+
+function toSimulatedAnchor(
+  anchor: OrangeAnchorPoint | null,
+  win: OrangeWindowInfo,
+  frameRect: ViewportRect | null,
+): OrangeAnchorPoint | null {
+  if (!anchor) return null;
+  if (!win.isSimulated || !frameRect) return anchor;
+  const scaleX = frameRect.width / Math.max(1, win.width);
+  const scaleY = frameRect.height / Math.max(1, win.height);
+  return {
+    x: (anchor.x - frameRect.left) / Math.max(0.01, scaleX),
+    y: (anchor.y - frameRect.top) / Math.max(0.01, scaleY),
+  };
+}
+
+function projectOverlayToViewport(
+  layout: OrangeFoldOverlayLayout,
+  win: OrangeWindowInfo,
+  frameRect: ViewportRect | null,
+): OrangeFoldOverlayLayout {
+  if (!layout.constrained || !win.isSimulated || !frameRect || typeof window === 'undefined') {
+    return layout;
+  }
+  const realW = Math.max(1, window.innerWidth);
+  const realH = Math.max(1, window.innerHeight);
+  const scaleX = frameRect.width / Math.max(1, win.width);
+  const scaleY = frameRect.height / Math.max(1, win.height);
+  const segLeft = layout.insetLeft;
+  const segTop = layout.insetTop;
+  const segRight = win.width - layout.insetRight;
+  const segBottom = win.height - layout.insetBottom;
+  const clampedLeft = Math.max(0, Math.min(realW, frameRect.left + segLeft * scaleX));
+  const clampedTop = Math.max(0, Math.min(realH, frameRect.top + segTop * scaleY));
+  const clampedRight = Math.max(clampedLeft, Math.min(realW, frameRect.left + segRight * scaleX));
+  const clampedBottom = Math.max(clampedTop, Math.min(realH, frameRect.top + segBottom * scaleY));
+  const insetLeft = Math.round(clampedLeft);
+  const insetTop = Math.round(clampedTop);
+  const insetRight = Math.max(0, Math.round(realW - clampedRight));
+  const insetBottom = Math.max(0, Math.round(realH - clampedBottom));
+  const availWidth = Math.max(120, Math.round(clampedRight - clampedLeft));
+  const availHeight = Math.max(120, Math.round(clampedBottom - clampedTop));
+  return {
+    constrained: true,
+    targetSegment: layout.targetSegment,
+    insetTop,
+    insetRight,
+    insetBottom,
+    insetLeft,
+    availWidth,
+    availHeight,
+    style: buildOverlayCssVars(insetTop, insetRight, insetBottom, insetLeft, availWidth, availHeight),
+  };
+}
+
 export function useFoldSafeOverlay(options?: UseFoldSafeOverlayOptions): OrangeFoldOverlayLayout {
   const win = useOrangeWindow();
+  const simViewportRef = useOrangeFoldSimulationViewport();
   const theme = useOptionalOrangeTheme();
   const strategy = options?.strategy ?? 'auto';
   const enabled = options?.enabled ?? true;
   const anchorX = options?.anchorPoint?.x;
   const anchorY = options?.anchorPoint?.y;
   const railSide = theme?.railSide ?? 'end';
+  const [frameRect, setFrameRect] = useState<ViewportRect | null>(null);
+
+  const shouldProject =
+    enabled && win.isSimulated && strategy !== 'span' && simViewportRef !== null;
+
+  useIsomorphicLayoutEffect(() => {
+    if (!shouldProject || !simViewportRef) {
+      setFrameRect((prev) => (prev === null ? prev : null));
+      return;
+    }
+    const update = () => {
+      const next = readViewportRect(simViewportRef.current);
+      setFrameRect((prev) => (areRectsEqual(prev, next) ? prev : next));
+    };
+    update();
+    if (typeof window === 'undefined') return;
+    window.addEventListener('resize', update, { passive: true });
+    window.addEventListener('scroll', update, { passive: true, capture: true });
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('scroll', update, true);
+    };
+  }, [shouldProject, simViewportRef, win.width, win.height, win.posture]);
 
   return useMemo(() => {
     if (!enabled) {
       return { ...FULL_LAYOUT, availWidth: win.width, availHeight: win.height };
     }
-    const anchor =
+    const rawAnchor =
       anchorX !== undefined && anchorY !== undefined ? { x: anchorX, y: anchorY } : null;
-    return resolveFoldOverlayLayout(win, { strategy, railSide, anchorPoint: anchor });
-  }, [enabled, win, strategy, railSide, anchorX, anchorY]);
+    const activeFrame = shouldProject ? frameRect : null;
+    const anchor = toSimulatedAnchor(rawAnchor, win, activeFrame);
+    const layout = resolveFoldOverlayLayout(win, { strategy, railSide, anchorPoint: anchor });
+    return shouldProject ? projectOverlayToViewport(layout, win, activeFrame) : layout;
+  }, [enabled, win, strategy, railSide, anchorX, anchorY, shouldProject, frameRect]);
 }
 
 export type OrangeCollisionPadding =
@@ -236,39 +345,75 @@ export function useFoldCollisionPadding(
   open: boolean,
   strategy: OrangeHingeStrategy = 'auto',
   basePadding = 12,
+  explicitAnchorPoint?: OrangeAnchorPoint | null,
 ): OrangeCollisionPadding {
   const win = useOrangeWindow();
+  const simViewportRef = useOrangeFoldSimulationViewport();
   const theme = useOptionalOrangeTheme();
-  const [anchor, setAnchor] = useState<OrangeAnchorPoint | null>(null);
+  const explicitX = explicitAnchorPoint?.x;
+  const explicitY = explicitAnchorPoint?.y;
+  const [measuredAnchor, setMeasuredAnchor] = useState<OrangeAnchorPoint | null>(null);
+  const [frameRect, setFrameRect] = useState<ViewportRect | null>(null);
 
-  useEffect(() => {
-    if (!open || !win.hinge.isSeparating || strategy === 'span') {
+  const shouldMeasure = open && win.hinge.isSeparating && strategy !== 'span';
+
+  useIsomorphicLayoutEffect(() => {
+    if (!shouldMeasure) {
       return;
     }
-    const el = triggerRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    setAnchor({
-      x: rect.left + rect.width / 2,
-      y: rect.top + rect.height / 2,
-    });
-  }, [open, win.hinge.isSeparating, win.posture, win.width, win.height, strategy, triggerRef]);
+    const nextFrame =
+      win.isSimulated && simViewportRef ? readViewportRect(simViewportRef.current) : null;
+    setFrameRect((prev) => (areRectsEqual(prev, nextFrame) ? prev : nextFrame));
+
+    if (explicitX !== undefined && explicitY !== undefined) {
+      return;
+    }
+    const elRect = readViewportRect(triggerRef.current);
+    if (elRect) {
+      setMeasuredAnchor({
+        x: elRect.left + elRect.width / 2,
+        y: elRect.top + elRect.height / 2,
+      });
+    } else if (nextFrame) {
+      setMeasuredAnchor({
+        x: nextFrame.left + nextFrame.width / 2,
+        y: nextFrame.top + nextFrame.height / 2,
+      });
+    }
+  }, [
+    shouldMeasure,
+    win.isSimulated,
+    win.posture,
+    win.width,
+    win.height,
+    simViewportRef,
+    explicitX,
+    explicitY,
+    triggerRef,
+  ]);
 
   return useMemo(() => {
     if (!win.hinge.isSeparating || strategy === 'span') {
       return basePadding;
     }
+    const rawAnchor =
+      explicitX !== undefined && explicitY !== undefined
+        ? { x: explicitX, y: explicitY }
+        : measuredAnchor;
+    const activeFrame = win.isSimulated && simViewportRef ? frameRect : null;
+    const simAnchor = toSimulatedAnchor(rawAnchor, win, activeFrame);
     const effectiveStrategy =
-      strategy === 'auto' && win.posture === 'tabletop' && anchor
-        ? anchor.y < win.height / 2
+      strategy === 'auto' && win.posture === 'tabletop' && simAnchor
+        ? simAnchor.y < win.height / 2
           ? 'start-segment'
           : 'end-segment'
         : strategy;
-    const layout = resolveFoldOverlayLayout(win, {
+    const baseLayout = resolveFoldOverlayLayout(win, {
       strategy: effectiveStrategy,
       railSide: theme?.railSide ?? 'end',
-      anchorPoint: anchor,
+      anchorPoint: simAnchor,
     });
+    const layout = projectOverlayToViewport(baseLayout, win, activeFrame);
     if (!layout.constrained) return basePadding;
     return {
       top: Math.max(basePadding, layout.insetTop + basePadding),
@@ -276,5 +421,15 @@ export function useFoldCollisionPadding(
       bottom: Math.max(basePadding, layout.insetBottom + basePadding),
       left: Math.max(basePadding, layout.insetLeft + basePadding),
     };
-  }, [win, strategy, theme?.railSide, anchor, basePadding]);
+  }, [
+    win,
+    strategy,
+    theme?.railSide,
+    explicitX,
+    explicitY,
+    measuredAnchor,
+    simViewportRef,
+    frameRect,
+    basePadding,
+  ]);
 }

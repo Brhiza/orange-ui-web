@@ -138,6 +138,7 @@ export interface OrangeLocale {
     decrement: string;
     increment: string;
     resetValue: string;
+    sendCode: string;
     resendAfter: (seconds: number) => string;
     clearSearch: string;
     togglePassword: string;
@@ -346,7 +347,7 @@ export const DEFAULT_ORANGE_LOCALE: OrangeLocale = {
     selectedPrefix: '已选：',
   },
   colorPicker: {
-    areaLabel: '饱和度与亮度选择区',
+    areaLabel: '饱和度与明度面板（方向键微调）',
     hueLabel: '色相',
     hexLabel: 'HEX 色值',
     presetsLabel: '预设色',
@@ -355,7 +356,7 @@ export const DEFAULT_ORANGE_LOCALE: OrangeLocale = {
   forms: {
     ratingLabel: '评分',
     ratingValue: (value, max) => `${value} / ${max} 分`,
-    otpDigitLabel: (index, total) => `第 ${index} 位，共 ${total} 位`,
+    otpDigitLabel: (index) => `第 ${index} 位验证码`,
     otpGroup: '验证码输入',
     removeTag: (tag) => `移除 ${tag}`,
     tagPlaceholder: '输入后回车添加…',
@@ -363,6 +364,7 @@ export const DEFAULT_ORANGE_LOCALE: OrangeLocale = {
     decrement: '减少',
     increment: '增加',
     resetValue: '双击重置',
+    sendCode: '获取验证码',
     resendAfter: (seconds) => `${seconds}s 后重试`,
     clearSearch: '清空搜索',
     togglePassword: '切换密码可见性',

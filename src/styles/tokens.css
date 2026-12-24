@@ -552,6 +552,39 @@
     --orange-glass-border: rgba(255, 255, 255, 0.14);
   }
 
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-orange-theme="light"]) .orange-glass-l0 {
+      --orange-glass-bg: rgba(24, 24, 28, 0.34);
+      --orange-glass-rim: rgba(255, 255, 255, 0.14);
+      --orange-glass-border: rgba(255, 255, 255, 0.14);
+    }
+    :root:not([data-orange-theme="light"]) .orange-glass-l1 {
+      --orange-glass-bg: rgba(24, 24, 28, 0.62);
+      --orange-glass-rim: rgba(255, 255, 255, 0.2);
+      --orange-glass-border: rgba(255, 255, 255, 0.14);
+    }
+    :root:not([data-orange-theme="light"]) .orange-glass-l2 {
+      --orange-glass-bg: rgba(20, 20, 24, 0.68);
+      --orange-glass-rim: rgba(255, 255, 255, 0.18);
+      --orange-glass-border: rgba(255, 255, 255, 0.14);
+    }
+    :root:not([data-orange-theme="light"]) .orange-glass-l3 {
+      --orange-glass-bg: rgba(18, 18, 22, 0.72);
+      --orange-glass-rim: rgba(255, 255, 255, 0.16);
+      --orange-glass-border: rgba(255, 255, 255, 0.14);
+    }
+    :root:not([data-orange-theme="light"]) .orange-glass-l4 {
+      --orange-glass-bg: rgba(28, 28, 32, 0.8);
+      --orange-glass-rim: rgba(255, 255, 255, 0.22);
+      --orange-glass-border: rgba(255, 255, 255, 0.14);
+    }
+    :root:not([data-orange-theme="light"]) .orange-glass-l5 {
+      --orange-glass-bg: rgba(22, 22, 26, 0.7);
+      --orange-glass-rim: rgba(255, 255, 255, 0.18);
+      --orange-glass-border: rgba(255, 255, 255, 0.14);
+    }
+  }
+
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .orange-glass-l0,
     .orange-glass-l1,
@@ -708,6 +741,10 @@
     transform: translateX(100%);
   }
 
+  dialog.orange-sheet[data-side="left"] {
+    transform: translateX(-100%);
+  }
+
   dialog.orange-sheet[open] {
     opacity: 1;
     transform: translate(0, 0);
@@ -721,6 +758,10 @@
     dialog.orange-sheet[data-side="right"][open] {
       opacity: 0.6;
       transform: translateX(100%);
+    }
+    dialog.orange-sheet[data-side="left"][open] {
+      opacity: 0.6;
+      transform: translateX(-100%);
     }
   }
 
@@ -776,6 +817,8 @@
   }
 
   dialog.orange-action-sheet[open] {
+    display: flex;
+    flex-direction: column;
     opacity: 1;
     transform: translateY(0);
   }
@@ -824,7 +867,7 @@
     background: transparent;
     overflow: visible;
     width: max-content;
-    max-width: min(calc(100vw - 24px), 420px);
+    max-width: min(calc(var(--orange-overlay-avail-w, 100vw) - 24px), 420px);
     z-index: 60;
     pointer-events: none;
   }
@@ -994,6 +1037,17 @@
       --orange-card-border: rgba(255, 255, 255, 0.24);
       --orange-text-secondary: rgba(255, 255, 255, 0.85);
       --orange-text-tertiary: rgba(255, 255, 255, 0.72);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-orange-theme="light"]) {
+        --orange-divider: rgba(255, 255, 255, 0.38);
+        --orange-hairline: rgba(255, 255, 255, 0.38);
+        --orange-outline: rgba(255, 255, 255, 0.46);
+        --orange-card-border: rgba(255, 255, 255, 0.24);
+        --orange-text-secondary: rgba(255, 255, 255, 0.85);
+        --orange-text-tertiary: rgba(255, 255, 255, 0.72);
+      }
     }
 
     .orange-glass-l0,

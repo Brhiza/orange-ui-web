@@ -22,6 +22,7 @@ import {
   OrangeTreeView,
   OrangeTypingIndicator,
   formatShortcut,
+  paginateItems,
   useOrangeRuntime,
   useOrangeToast,
   useOrangeWindow,
@@ -43,7 +44,15 @@ const NODES: NodeRow[] = [
   { id: 'n2', name: 'node-west-02', region: '华西', status: 'online', latency: 41 },
   { id: 'n3', name: 'node-north-03', region: '华北', status: 'warn', latency: 118 },
   { id: 'n4', name: 'node-south-04', region: '华南', status: 'down', latency: 0 },
+  { id: 'n5', name: 'node-east-05', region: '华东', status: 'online', latency: 19 },
+  { id: 'n6', name: 'node-west-06', region: '华西', status: 'warn', latency: 96 },
+  { id: 'n7', name: 'node-north-07', region: '华北', status: 'online', latency: 33 },
+  { id: 'n8', name: 'node-south-08', region: '华南', status: 'online', latency: 28 },
+  { id: 'n9', name: 'node-edge-09', region: '边缘', status: 'online', latency: 14 },
+  { id: 'n10', name: 'node-edge-10', region: '边缘', status: 'down', latency: 0 },
 ];
+
+const OPS_PAGE_SIZE = 4;
 
 export function OpsTab() {
   const { showToast } = useOrangeToast();
@@ -51,7 +60,12 @@ export function OpsTab() {
   const [page, setPage] = useState(1);
 
   const activeFilter = filter[0] ?? 'all';
-  const rows = NODES.filter((n) => activeFilter === 'all' || n.status === activeFilter);
+  const filteredRows = NODES.filter((n) => activeFilter === 'all' || n.status === activeFilter);
+  const paged = paginateItems(filteredRows, page, OPS_PAGE_SIZE);
+  const rows = paged.items;
+  const onlineCount = NODES.filter((n) => n.status === 'online').length;
+  const warnCount = NODES.filter((n) => n.status === 'warn').length;
+  const downCount = NODES.filter((n) => n.status === 'down').length;
 
   const columns: OrangeColumnDef<NodeRow>[] = [
     { key: 'name', header: '节点', sortable: true },
@@ -86,15 +100,22 @@ export function OpsTab() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <OrangeFilterBar
           selectedIds={filter}
-          onChange={setFilter}
+          onChange={(next) => {
+            setFilter(next);
+            setPage(1);
+          }}
           options={[
             { id: 'all', label: '全部', count: NODES.length },
-            { id: 'online', label: '在线', count: 2 },
-            { id: 'warn', label: '波动', count: 1 },
-            { id: 'down', label: '离线', count: 1 },
+            { id: 'online', label: '在线', count: onlineCount },
+            { id: 'warn', label: '波动', count: warnCount },
+            { id: 'down', label: '离线', count: downCount },
           ]}
         />
-        <OrangePagination page={page} totalPages={8} onPageChange={setPage} />
+        <OrangePagination
+          page={paged.page}
+          totalPages={paged.totalPages}
+          onPageChange={setPage}
+        />
       </div>
 
       <OrangeDataTable

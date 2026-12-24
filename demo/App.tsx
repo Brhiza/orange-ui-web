@@ -18,6 +18,7 @@ import {
   OrangeFoldSimulationProvider,
   OrangeHotCornerButton,
   OrangeIconButton,
+  OrangeLocaleProvider,
   OrangeSelect,
   OrangeThemeProvider,
   OrangeToastProvider,
@@ -30,9 +31,79 @@ import {
   type OrangeCommandItem,
   type OrangeFoldSimulation,
   type OrangeNavItem,
+  type PartialOrangeLocale,
 } from '../src';
 import { ControlsTab, OverviewTab, SettingsTab } from './DemoTabs';
 import { AiTab, OpsTab, WorkbenchTab } from './DemoProTabs';
+
+const EN_DEMO_LOCALE: PartialOrangeLocale = {
+  common: {
+    confirm: 'Confirm',
+    cancel: 'Cancel',
+    close: 'Close',
+    clear: 'Clear',
+    reset: 'Reset',
+    copy: 'Copy',
+    copied: 'Copied',
+    copyFailed: 'Copy failed',
+    search: 'Search',
+    noData: 'No data',
+    noMatches: 'No matches',
+    readMore: 'Read more',
+    collapseText: 'Show less',
+    dismiss: 'Dismiss',
+    previous: 'Previous',
+    next: 'Next',
+    selectedCount: (count) => `${count} selected`,
+  },
+  nav: {
+    primaryNavigation: 'Primary navigation',
+    collapseSidebar: 'Collapse sidebar',
+    expandSidebar: 'Expand sidebar',
+    collapseBar: 'Collapse bar',
+    expandBar: 'Expand bar',
+    unreadBadge: (count) => `${count} unread`,
+  },
+  commandPalette: {
+    title: 'Command Palette',
+    searchPlaceholder: 'Search commands, pages, or actions…',
+    empty: 'No matching commands',
+    closeHint: 'Esc to close',
+  },
+  dataTable: {
+    empty: 'No rows',
+    sortLabel: 'Sort',
+    sortDefault: 'Default order',
+    sortAsc: (column) => `${column} (Asc)`,
+    sortDesc: (column) => `${column} (Desc)`,
+    actions: 'Actions',
+  },
+  pagination: {
+    navLabel: 'Pagination',
+    prev: 'Prev',
+    next: 'Next',
+    summary: (total, page, totalPages) => `${total} items · Page ${page}/${totalPages}`,
+    pageAria: (page) => `Page ${page}`,
+  },
+  ai: {
+    inputPlaceholder: 'Type a message…',
+    send: 'Send',
+    stop: 'Stop',
+    typing: 'Thinking…',
+  },
+  audio: {
+    play: 'Play',
+    pause: 'Pause',
+    live: 'LIVE',
+    loadFailed: 'Audio failed to load',
+  },
+  dialog: {
+    close: 'Close dialog',
+    closeSheet: 'Close sheet',
+    loading: 'Loading…',
+    dragHandle: 'Drag to close',
+  },
+};
 
 type ViewportPreset =
   | 'auto'
@@ -53,7 +124,13 @@ const FOLD_PRESETS: Record<ViewportPreset, { label: string; sim: OrangeFoldSimul
   ultrawide: { label: '超宽 1600', sim: { width: 1600, height: 860, posture: 'flat' } },
 };
 
-function DemoWorkspace() {
+function DemoWorkspace({
+  lang,
+  onToggleLang,
+}: {
+  lang: 'zh' | 'en';
+  onToggleLang: () => void;
+}) {
   const { resolvedDark, setMode, navStyle, setNavStyle, setSeedColor } = useOrangeTheme();
   const { showToast } = useOrangeToast();
   const runtime = useOrangeRuntime();
@@ -107,7 +184,7 @@ function DemoWorkspace() {
     [resolvedDark, navStyle, setMode, setNavStyle, setSeedColor],
   );
 
-  const frameStyle = activeSim?.width ? { width: `min(100%, ${activeSim.width}px)` } : { width: '100%' };
+  const frameStyle = activeSim?.width ? { width: `${activeSim.width}px` } : { width: '100%' };
 
   return (
     <OrangeFoldSimulationProvider simulation={activeSim}>
@@ -151,6 +228,9 @@ function DemoWorkspace() {
                   }))}
                 />
               </div>
+              <OrangeButton size="sm" variant="secondary" onClick={onToggleLang} aria-label="切换语言">
+                {lang === 'zh' ? 'EN' : '中文'}
+              </OrangeButton>
               <OrangeButton size="sm" variant="secondary" onClick={() => setPaletteOpen(true)} aria-label="命令面板">
                 <Search className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">{formatShortcut('Mod+K', runtime.os)}</span>
@@ -220,13 +300,16 @@ function DemoWorkspace() {
 }
 
 export default function App() {
+  const [lang, setLang] = useState<'zh' | 'en'>('zh');
   return (
     <OrangeThemeProvider defaultMode="system" defaultSeedColor="#FF6A1A">
-      <OrangeTooltipProvider>
-        <OrangeToastProvider>
-          <DemoWorkspace />
-        </OrangeToastProvider>
-      </OrangeTooltipProvider>
+      <OrangeLocaleProvider locale={lang === 'en' ? EN_DEMO_LOCALE : undefined}>
+        <OrangeTooltipProvider>
+          <OrangeToastProvider>
+            <DemoWorkspace lang={lang} onToggleLang={() => setLang((v) => (v === 'zh' ? 'en' : 'zh'))} />
+          </OrangeToastProvider>
+        </OrangeTooltipProvider>
+      </OrangeLocaleProvider>
     </OrangeThemeProvider>
   );
 }

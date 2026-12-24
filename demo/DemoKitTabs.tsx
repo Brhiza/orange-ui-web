@@ -19,6 +19,7 @@ import {
   OrangeGauge,
   OrangeHeatmapGrid,
   OrangeHudPill,
+  OrangeLabeledSlider,
   OrangeListItem,
   OrangeLoadingOverlay,
   OrangeLoadingPill,
@@ -29,6 +30,7 @@ import {
   OrangeRatingBar,
   OrangeReadMoreText,
   OrangeResultState,
+  OrangeScrollStrip,
   OrangeSectionHeader,
   OrangeSplitButton,
   OrangeStepIndicator,
@@ -36,6 +38,7 @@ import {
   OrangeTag,
   OrangeTagInput,
   OrangeTimeline,
+  orangeToast,
   useOrangeToast,
   type OrangeDateRange,
 } from '../src';
@@ -282,28 +285,64 @@ export function OverlaysMediaPanel() {
   const [toolbarOpen, setToolbarOpen] = useState(true);
   const [selectedAction, setSelectedAction] = useState('copy');
   const [chipSelected, setChipSelected] = useState(true);
+  const [activePreset, setActivePreset] = useState('原片');
+  const [exposure, setExposure] = useState(0.25);
+
+  const PRESETS = ['原片', '冷青', '暖橙', '胶片', '高反差', '柔焦', '黑白', '清透', '青橙', '暮光'];
 
   return (
     <div className="flex flex-col gap-4">
-      <OrangeCard className="flex flex-wrap items-center gap-2.5">
-        <OrangeChip
-          label="可切换胶囊"
-          selected={chipSelected}
-          swatchColor="#FF6A1A"
-          modifiedDot={chipSelected}
-          onClick={() => setChipSelected((v) => !v)}
-        />
-        <OrangeSplitButton
-          text="导出"
-          onPrimaryClick={() => showToast('已触发主导出动作', 'success')}
-          onSecondaryClick={() => setActionSheetOpen(true)}
-        />
-        <OrangeHudPill onClick={() => showToast('视口状态已刷新')}>
-          60 FPS · L2 玻璃
-        </OrangeHudPill>
-        <OrangeLoadingPill
-          text="同步中"
-          onCancel={() => showToast('已取消同步', 'warning')}
+      <OrangeCard className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <OrangeChip
+            label="实心胶囊"
+            variant="solid"
+            selected={chipSelected}
+            swatchColor="#FF6A1A"
+            modifiedDot={chipSelected}
+            onClick={() => setChipSelected((v) => !v)}
+          />
+          <OrangeSplitButton
+            text="导出"
+            shape="pill"
+            onPrimaryClick={() => showToast('已触发主导出动作', 'success')}
+            onSecondaryClick={() => setActionSheetOpen(true)}
+          />
+          <OrangeHudPill onClick={() => orangeToast.show('命令式 Toast 调用成功', 'info')}>
+            命令式 Toast
+          </OrangeHudPill>
+          <OrangeLoadingPill
+            text="同步中"
+            onCancel={() => showToast('已取消同步', 'warning')}
+          />
+        </div>
+        <OrangeScrollStrip className="gap-2 py-0.5">
+          {PRESETS.map((preset) => (
+            <OrangeChip
+              key={preset}
+              label={preset}
+              size="xs"
+              variant="solid"
+              selected={activePreset === preset}
+              onClick={() => setActivePreset(preset)}
+            />
+          ))}
+        </OrangeScrollStrip>
+        <OrangeLabeledSlider
+          label="曝光补偿"
+          value={exposure}
+          min={-2}
+          max={2}
+          step={0.05}
+          defaultValue={0}
+          detentFraction={0.5}
+          formatValue={(v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)} EV`}
+          parseValue={(raw) => {
+            const num = Number(raw.replace(/EV/gi, '').trim());
+            return Number.isFinite(num) ? num : null;
+          }}
+          onValueChange={setExposure}
+          onValueCommit={(v) => showToast(`已提交曝光 ${v.toFixed(2)} EV`, 'success')}
         />
       </OrangeCard>
 

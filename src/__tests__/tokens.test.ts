@@ -44,6 +44,14 @@ describe('orange CSS architecture & compiled dist artifacts', () => {
     expect(tokensCss).toContain('--orange-control-h-md');
     expect(tokensCss).toContain('touch-action: manipulation');
     expect(tokensCss).toContain('.orange-hit-expand');
+    expect(tokensCss).toContain('width: max(100%, var(--orange-target-min, 44px))');
+    expect(tokensCss).toContain('--orange-focus-ring: var(--orange-primary)');
+    expect(tokensCss).toContain('--orange-on-success: #06210f');
+    expect(tokensCss).toContain('--orange-sidebar-item-h: 44px');
+    expect(tokensCss).toContain('prefers-contrast: more');
+    expect(tokensCss).toContain('.orange-glass-off');
+    expect(tokensCss).toContain('@supports not ((backdrop-filter: blur(1px))');
+    expect(tokensCss).toContain('scrollbar-gutter: stable');
     expect(tokensCss).toContain('.orange-no-scrollbar');
     expect(tokensCss).toContain('@starting-style');
     expect(tokensCss).toContain('orange-command-palette');
@@ -72,5 +80,9 @@ describe('orange CSS architecture & compiled dist artifacts', () => {
     const distTokens = readFileSync(new URL('../../dist/tokens.css', import.meta.url), 'utf8');
     expect(distTokens).not.toContain('tailwindcss');
     expect(distTokens).not.toContain('::file-selector-button');
+
+    // Modular preserveModules output for consumer tree-shaking
+    expect(existsSync(new URL('../../dist/components/OrangeButton.js', import.meta.url))).toBe(true);
+    expect(existsSync(new URL('../../dist/theme/OrangeLocaleContext.js', import.meta.url))).toBe(true);
   });
 });

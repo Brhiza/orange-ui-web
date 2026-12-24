@@ -122,7 +122,7 @@ export function OverviewTab() {
         />
         <OrangeMetricCard
           label="组件覆盖"
-          value="80+"
+          value="100+"
           delta="全端就绪"
           trend="neutral"
           icon={<Cpu className="h-4 w-4" />}
@@ -267,23 +267,29 @@ export function ControlsTab() {
             </OrangePopover>
           </div>
           <div className="flex items-center gap-2">
-            <OrangeTooltip content="更多操作">
-              <span>
-                <OrangeDropdownMenu
-                  trigger={
-                    <OrangeIconButton size="sm" aria-label="更多操作">
-                      <MoreHorizontal className="h-4 w-4" />
-                    </OrangeIconButton>
-                  }
-                  items={[
-                    { id: 'copy', label: '复制配置', shortcut: 'Mod+C', icon: <Copy className="h-3.5 w-3.5" />, onSelect: () => showToast('已复制') },
-                    { id: 'sync', label: '刷新', shortcut: 'Mod+R', icon: <RefreshCw className="h-3.5 w-3.5" />, onSelect: () => showToast('已刷新', 'success') },
-                    { id: 'sep', type: 'separator' },
-                    { id: 'del', label: '重置', destructive: true, icon: <Trash2 className="h-3.5 w-3.5" />, onSelect: () => showToast('已重置', 'warning') },
-                  ]}
-                />
-              </span>
+            <OrangeTooltip content="复制快捷配置">
+              <OrangeIconButton
+                size="sm"
+                variant="secondary"
+                aria-label="复制快捷配置"
+                onClick={() => showToast('已复制配置')}
+              >
+                <Copy className="h-4 w-4" />
+              </OrangeIconButton>
             </OrangeTooltip>
+            <OrangeDropdownMenu
+              trigger={
+                <OrangeIconButton size="sm" aria-label="更多操作" title="更多操作">
+                  <MoreHorizontal className="h-4 w-4" />
+                </OrangeIconButton>
+              }
+              items={[
+                { id: 'copy', label: '复制配置', shortcut: 'Mod+C', icon: <Copy className="h-3.5 w-3.5" />, onSelect: () => showToast('已复制') },
+                { id: 'sync', label: '刷新', shortcut: 'Mod+R', icon: <RefreshCw className="h-3.5 w-3.5" />, onSelect: () => showToast('已刷新', 'success') },
+                { id: 'sep', type: 'separator' },
+                { id: 'del', label: '重置', destructive: true, icon: <Trash2 className="h-3.5 w-3.5" />, onSelect: () => showToast('已重置', 'warning') },
+              ]}
+            />
           </div>
         </OrangeCard>
 
@@ -292,14 +298,15 @@ export function ControlsTab() {
             <OrangeSegmentedTabs
               value={seg}
               onValueChange={setSeg}
+              fullWidth={false}
               options={[
                 { value: 'duo', label: 'Duo 胶囊' },
                 { value: 'classic', label: 'OS7 贴边' },
                 { value: 'desktop', label: '桌面侧栏' },
               ]}
-              className="min-w-[240px] flex-1"
             />
             <OrangeSelect
+              size="xs"
               value={region}
               onValueChange={setRegion}
               aria-label="部署区域"
@@ -331,6 +338,8 @@ export function ControlsTab() {
             <OrangeSearchBar value={search} onChange={setSearch} shortcutHint={formatShortcut('Mod+K', runtime.os)} />
             <OrangeTextField
               label="服务地址"
+              size="xs"
+              bordered
               value={text}
               onChange={setText}
               placeholder="http://127.0.0.1:8080"
@@ -444,7 +453,7 @@ export function ControlsTab() {
 
 export function SettingsTab() {
   const {
-    mode,
+    resolvedDark,
     setMode,
     seedColor,
     setSeedColor,
@@ -465,7 +474,7 @@ export function SettingsTab() {
     <OrangeCenteredContent maxWidth={640}>
       <div className="flex flex-col gap-5">
         <OrangePreferenceGroup title="主题与色彩" footer="支持预设或下方自定义种子色实时联动。">
-          <OrangePreferenceSwitch title="纯黑 OLED 深色" checked={mode === 'dark'} onCheckedChange={(v) => setMode(v ? 'dark' : 'light')} />
+          <OrangePreferenceSwitch title="纯黑 OLED 深色" checked={resolvedDark} onCheckedChange={(v) => setMode(v ? 'dark' : 'light')} />
           <OrangePreferenceSwitch title="氛围表面着色" checked={tintSurfaces} onCheckedChange={setTintSurfaces} />
           <OrangePreferenceCheckbox title="自动保存配色" summary="本地记住最近一次选择的种子色" checked={autoSave} onCheckedChange={setAutoSave} />
           <OrangePreferenceItem

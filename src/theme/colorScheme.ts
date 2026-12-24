@@ -301,8 +301,17 @@ function contrastRatio(lumA: number, lumB: number): number {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
+function quantizeRgb({ r, g, b }: Rgb): Rgb {
+  return {
+    r: Math.round(clamp(r, 0, 1) * 255) / 255,
+    g: Math.round(clamp(g, 0, 1) * 255) / 255,
+    b: Math.round(clamp(b, 0, 1) * 255) / 255,
+  };
+}
+
 /**
- * Adjusts HSL lightness by binary search until WCAG contrast ratio against `bgLum` meets `minRatio`.
+ * Adjusts HSL lightness by binary search until WCAG contrast ratio against `bgLum` meets `minRatio`
+ * after 8-bit sRGB quantization (matching the exact emitted hex value).
  */
 function ensureContrastAgainstBg(
   rgb: Rgb,
@@ -310,19 +319,20 @@ function ensureContrastAgainstBg(
   darkTheme: boolean,
   minRatio: number,
 ): Rgb {
-  if (contrastRatio(relativeLuminance(rgb), bgLum) >= minRatio) {
-    return rgb;
+  const qInitial = quantizeRgb(rgb);
+  if (contrastRatio(relativeLuminance(qInitial), bgLum) >= minRatio) {
+    return qInitial;
   }
   const [h, s, startL] = rgbToHsl(rgb);
   let lo = darkTheme ? startL : 0.04;
   let hi = darkTheme ? 0.96 : startL;
-  let best = hslToRgb(h, s, darkTheme ? hi : lo);
+  let best = quantizeRgb(hslToRgb(h, s, darkTheme ? hi : lo));
   if (contrastRatio(relativeLuminance(best), bgLum) < minRatio) {
     return best;
   }
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 18; i++) {
     const mid = (lo + hi) * 0.5;
-    const candidate = hslToRgb(h, s, mid);
+    const candidate = quantizeRgb(hslToRgb(h, s, mid));
     const passes = contrastRatio(relativeLuminance(candidate), bgLum) >= minRatio;
     if (darkTheme) {
       if (passes) {

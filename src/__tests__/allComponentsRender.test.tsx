@@ -69,8 +69,12 @@ function AllComponentsShowcase() {
                   onValueChange={noop}
                   options={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }]}
                 />
-                <Orange.OrangeChip label="胶囊" selected swatchColor="#FF6A1A" modifiedDot />
-                <Orange.OrangeSplitButton text="导出" onPrimaryClick={noop} onSecondaryClick={noop} />
+                <Orange.OrangeScrollStrip>
+                  <Orange.OrangeChip label="胶囊" selected swatchColor="#FF6A1A" modifiedDot />
+                  <Orange.OrangeChip label="实心" variant="solid" size="xs" />
+                </Orange.OrangeScrollStrip>
+                <Orange.OrangeLabeledSlider label="曝光" value={0.5} min={-2} max={2} step={0.1} onValueChange={noop} />
+                <Orange.OrangeSplitButton text="导出" shape="pill" onPrimaryClick={noop} onSecondaryClick={noop} />
                 <Orange.OrangeHudPill onClick={noop}>HUD</Orange.OrangeHudPill>
                 <Orange.OrangeLoadingPill text="加载中" onCancel={noop} />
                 <Orange.OrangeTextField label="字段" value="abc" onChange={noop} />
@@ -256,5 +260,27 @@ describe('full component suite rendering & SSR', () => {
     expect(typeof Orange.useOrangePortalContainer).toBe('function');
     expect(typeof Orange.useModalDialogSync).toBe('function');
     expect(typeof Orange.useOptionalOrangeTheme).toBe('function');
+    expect(Orange.OrangeLocaleProvider).toBeTruthy();
+    expect(typeof Orange.useOrangeLocale).toBe('function');
+  });
+
+  it('mounts open modal overlays cleanly on server and client', () => {
+    const openModals = (
+      <Orange.OrangeThemeProvider mode="dark" defaultSeedColor="#FF6A1A">
+        <Orange.OrangeDialog open onOpenChange={noop} title="打开弹窗">内容</Orange.OrangeDialog>
+        <Orange.OrangeSheet open onOpenChange={noop} title="打开面板">内容</Orange.OrangeSheet>
+        <Orange.OrangeActionSheet open onOpenChange={noop} actions={[{ id: '1', label: '项', onSelect: noop }]} />
+        <Orange.OrangeImageViewer open onOpenChange={noop} items={[{ id: 'i1', src: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', alt: '图' }]} />
+        <Orange.OrangeCommandPalette open onOpenChange={noop} items={[{ id: 'c1', label: '命令', onSelect: noop }]} />
+      </Orange.OrangeThemeProvider>
+    );
+    const ssr = renderToString(openModals);
+    expect(ssr).toContain('打开弹窗');
+    expect(ssr).toContain('打开面板');
+
+    const client = render(openModals);
+    expect(client.getByText('打开弹窗')).toBeTruthy();
+    expect(client.getByText('打开面板')).toBeTruthy();
+    client.unmount();
   });
 });

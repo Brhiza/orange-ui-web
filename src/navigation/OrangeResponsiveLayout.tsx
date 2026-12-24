@@ -30,6 +30,7 @@ export interface OrangeAdaptiveColumnsProps {
   desktopColumns?: number;
   ultrawideColumns?: number;
   gap?: number;
+  useContainerWidth?: boolean;
   simulatedWidth?: number;
   className?: string;
 }
@@ -44,10 +45,12 @@ export function OrangeAdaptiveColumns({
   desktopColumns = 3,
   ultrawideColumns = 4,
   gap = 12,
+  useContainerWidth = false,
   simulatedWidth,
   className,
 }: OrangeAdaptiveColumnsProps) {
-  const win = useOrangeWindow(simulatedWidth);
+  const containerRef = React.useRef<HTMLDivElement | null>(null);
+  const win = useOrangeWindow(simulatedWidth, useContainerWidth ? containerRef : undefined);
   const cols = resolveAdaptiveColumnCount(
     win.formFactor,
     compactColumns,
@@ -58,6 +61,7 @@ export function OrangeAdaptiveColumns({
 
   return (
     <div
+      ref={containerRef}
       style={{
         gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
         gap: `${gap}px`,
@@ -108,8 +112,8 @@ export interface OrangeThreePaneLayoutProps {
 }
 
 /**
- * 三栏工作台骨架：
- * - `>= 1440px`（超宽屏）：左目录 + 中工作区 + 右检查器三栏同屏
+ * 三栏工作台骨架（单一稳定根容器 + 固定 key 槽位，跨 1440px 或开关 inspectorOpen 均不卸载 primary/detail）：
+ * - `>= 1440px`（超宽屏）：左目录 + 中工作区 + 右检查器三栏同屏（收起时隐藏但不卸载检查器）
  * - `< 1440px`：复用 `OrangeTwoPaneLayout`，右侧检查器自动收纳为 `OrangeSheet` 抽屉
  */
 export function OrangeThreePaneLayout({
@@ -127,53 +131,61 @@ export function OrangeThreePaneLayout({
   className,
 }: OrangeThreePaneLayoutProps) {
   const win = useOrangeWindow(simulatedWidth);
-  const prevThreePaneRef = React.useRef(win.useThreePaneLayout);
+  const [lastThreePane, setLastThreePane] = React.useState(win.useThreePaneLayout);
+  const transitioningFromThreePane = lastThreePane && !win.useThreePaneLayout;
 
   React.useEffect(() => {
-    const wasThreePane = prevThreePaneRef.current;
-    prevThreePaneRef.current = win.useThreePaneLayout;
-    if (wasThreePane && !win.useThreePaneLayout && inspectorOpen) {
-      onInspectorOpenChange?.(false);
+    if (lastThreePane !== win.useThreePaneLayout) {
+      if (lastThreePane && !win.useThreePaneLayout && inspectorOpen) {
+        onInspectorOpenChange?.(false);
+      }
+      setLastThreePane(win.useThreePaneLayout);
     }
-  }, [win.useThreePaneLayout, inspectorOpen, onInspectorOpenChange]);
+  }, [lastThreePane, win.useThreePaneLayout, inspectorOpen, onInspectorOpenChange]);
 
-  const sheetOpen = inspectorOpen && !win.useThreePaneLayout && !prevThreePaneRef.current;
-
-  if (win.useThreePaneLayout && inspectorOpen) {
-    return (
-      <div
-        style={{
-          gridTemplateColumns: `minmax(240px, ${maxPrimaryWidth}px) minmax(0, 1fr) minmax(260px, ${maxInspectorWidth}px)`,
-        }}
-        className={cn('grid gap-3.5', className)}
-      >
-        <div className="min-w-0">{primary}</div>
-        <div className="min-w-0">{detail}</div>
-        <div className="min-w-0">{inspector}</div>
-      </div>
-    );
-  }
+  const showInlineInspector = win.useThreePaneLayout && inspectorOpen;
+  const sheetOpen = inspectorOpen && !win.useThreePaneLayout && !transitioningFromThreePane;
+  const safeMaxInspector = Math.max(0, maxInspectorWidth);
+  const minInspector = Math.min(260, safeMaxInspector);
 
   return (
-    <>
+    <div
+      style={{
+        gridTemplateColumns: showInlineInspector
+          ? `minmax(0, 1fr) minmax(${minInspector}px, ${safeMaxInspector}px)`
+          : 'minmax(0, 1fr)',
+      }}
+      className={cn('grid w-full min-w-0', showInlineInspector && 'gap-3.5', className)}
+    >
       <OrangeTwoPaneLayout
+        key="two-pane"
         primary={primary}
         detail={detail}
         maxMasterWidth={maxPrimaryWidth}
         showHingeGuide={showHingeGuide}
         showDetailOnCompact={showDetailOnCompact}
         simulatedWidth={simulatedWidth}
-        className={className}
       />
-      <OrangeSheet
-        open={sheetOpen}
-        onOpenChange={(open) => onInspectorOpenChange?.(open)}
-        title={inspectorTitle}
-        side="right"
-        style={{ '--orange-sheet-w': `${maxInspectorWidth}px` } as React.CSSProperties}
-      >
-        {inspector}
-      </OrangeSheet>
-    </>
+      {win.useThreePaneLayout ? (
+        <aside
+          key="inspector-inline"
+          aria-label={inspectorTitle}
+          className={cn('min-w-0', !inspectorOpen && 'hidden')}
+        >
+          {inspector}
+        </aside>
+      ) : (
+        <OrangeSheet
+          key="inspector-sheet"
+          open={sheetOpen}
+          onOpenChange={(open) => onInspectorOpenChange?.(open)}
+          title={inspectorTitle}
+          side="right"
+          style={{ '--orange-sheet-w': `${safeMaxInspector}px` } as React.CSSProperties}
+        >
+          {inspector}
+        </OrangeSheet>
+      )}
+    </div>
   );
 }

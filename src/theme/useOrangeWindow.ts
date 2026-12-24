@@ -1,4 +1,12 @@
-import React, { createContext, useContext, useEffect, useMemo, useState, type RefObject } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from 'react';
 
 export type OrangeWidthClass = 'compact' | 'medium' | 'expanded';
 export type OrangeHeightClass = 'compact' | 'medium' | 'expanded';
@@ -245,27 +253,29 @@ function readLiveFoldSnapshot(
 
   let postureHint: 'continuous' | 'folded' | undefined = nav.devicePosture?.type;
 
-  if ((!postureHint || (postureHint === 'continuous' && segments.length < 2)) && typeof window.matchMedia === 'function') {
-    if (window.matchMedia('(device-posture: folded)').matches) {
+  if (segments.length < 2 && typeof window.matchMedia === 'function') {
+    if (postureHint !== 'folded' && window.matchMedia('(device-posture: folded)').matches) {
       postureHint = 'folded';
-    } else if (window.matchMedia('(horizontal-viewport-segments: 2)').matches) {
-      const synthesized: OrangeViewportSegment[] =
-        segments.length >= 2
-          ? segments
-          : [
-              { left: 0, top: 0, width: Math.floor(width / 2), height },
-              { left: Math.ceil(width / 2), top: 0, width: Math.floor(width / 2), height },
-            ];
-      return { ...deriveFoldStateFromSegments(synthesized, 'folded', width, height), segments: synthesized };
-    } else if (window.matchMedia('(vertical-viewport-segments: 2)').matches) {
-      const synthesized: OrangeViewportSegment[] =
-        segments.length >= 2
-          ? segments
-          : [
-              { left: 0, top: 0, width, height: Math.floor(height / 2) },
-              { left: 0, top: Math.ceil(height / 2), width, height: Math.floor(height / 2) },
-            ];
-      return { ...deriveFoldStateFromSegments(synthesized, 'folded', width, height), segments: synthesized };
+    }
+    if (window.matchMedia('(horizontal-viewport-segments: 2)').matches) {
+      const synthesized: OrangeViewportSegment[] = [
+        { left: 0, top: 0, width: Math.floor(width / 2), height },
+        { left: Math.ceil(width / 2), top: 0, width: Math.floor(width / 2), height },
+      ];
+      return {
+        ...deriveFoldStateFromSegments(synthesized, 'folded', width, height),
+        segments: synthesized,
+      };
+    }
+    if (window.matchMedia('(vertical-viewport-segments: 2)').matches) {
+      const synthesized: OrangeViewportSegment[] = [
+        { left: 0, top: 0, width, height: Math.floor(height / 2) },
+        { left: 0, top: Math.ceil(height / 2), width, height: Math.floor(height / 2) },
+      ];
+      return {
+        ...deriveFoldStateFromSegments(synthesized, 'folded', width, height),
+        segments: synthesized,
+      };
     }
   }
 
@@ -336,104 +346,239 @@ function readLivePointerType(): OrangePointerType {
   return window.matchMedia('(pointer: fine)').matches ? 'fine' : 'coarse';
 }
 
+interface LiveWindowStoreSnapshot {
+  width: number;
+  height: number;
+  pointerType: OrangePointerType;
+  posture: OrangeFoldPosture;
+  hinge: OrangeHingeInfo;
+  segments: OrangeViewportSegment[];
+}
+
+const SERVER_WINDOW_SNAPSHOT: LiveWindowStoreSnapshot = {
+  width: 1280,
+  height: 800,
+  pointerType: 'coarse',
+  posture: 'flat',
+  hinge: {
+    isSeparating: false,
+    orientation: 'none',
+    width: 0,
+    height: 0,
+    primaryRatio: 0.4,
+  },
+  segments: [],
+};
+
+function areSegmentsEqual(a: OrangeViewportSegment[], b: OrangeViewportSegment[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (
+      a[i].left !== b[i].left ||
+      a[i].top !== b[i].top ||
+      a[i].width !== b[i].width ||
+      a[i].height !== b[i].height
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function areSnapshotsEqual(a: LiveWindowStoreSnapshot, b: LiveWindowStoreSnapshot): boolean {
+  return (
+    a.width === b.width &&
+    a.height === b.height &&
+    a.pointerType === b.pointerType &&
+    a.posture === b.posture &&
+    a.hinge.isSeparating === b.hinge.isSeparating &&
+    a.hinge.orientation === b.hinge.orientation &&
+    a.hinge.width === b.hinge.width &&
+    a.hinge.height === b.hinge.height &&
+    a.hinge.primaryRatio === b.hinge.primaryRatio &&
+    areSegmentsEqual(a.segments, b.segments)
+  );
+}
+
+function readLiveWindowSnapshot(): LiveWindowStoreSnapshot {
+  if (typeof window === 'undefined') {
+    return SERVER_WINDOW_SNAPSHOT;
+  }
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  const fold = readLiveFoldSnapshot(width, height);
+  return {
+    width,
+    height,
+    pointerType: readLivePointerType(),
+    posture: fold.posture,
+    hinge: fold.hinge,
+    segments: fold.segments,
+  };
+}
+
+const storeListeners = new Set<() => void>();
+let cachedSnapshot: LiveWindowStoreSnapshot | null = null;
+let storeRafId: number | null = null;
+let detachStoreListeners: (() => void) | null = null;
+
+function commitStoreUpdate() {
+  const next = readLiveWindowSnapshot();
+  if (cachedSnapshot && areSnapshotsEqual(cachedSnapshot, next)) {
+    return;
+  }
+  cachedSnapshot = next;
+  for (const listener of storeListeners) {
+    listener();
+  }
+}
+
+function scheduleStoreUpdate() {
+  if (typeof requestAnimationFrame !== 'function') {
+    commitStoreUpdate();
+    return;
+  }
+  if (storeRafId !== null) return;
+  storeRafId = requestAnimationFrame(() => {
+    storeRafId = null;
+    commitStoreUpdate();
+  });
+}
+
+function attachGlobalListeners() {
+  if (typeof window === 'undefined' || detachStoreListeners) return;
+
+  const onEvent = () => scheduleStoreUpdate();
+  window.addEventListener('resize', onEvent, { passive: true });
+  window.addEventListener('orientationchange', onEvent, { passive: true });
+
+  const vv = window.visualViewport;
+  vv?.addEventListener('resize', onEvent, { passive: true });
+
+  const nav = navigator as Navigator & { devicePosture?: DevicePostureLike };
+  nav.devicePosture?.addEventListener('change', onEvent);
+
+  const mediaQueries =
+    typeof window.matchMedia === 'function'
+      ? [
+          window.matchMedia('(horizontal-viewport-segments: 2)'),
+          window.matchMedia('(vertical-viewport-segments: 2)'),
+          window.matchMedia('(device-posture: folded)'),
+          window.matchMedia('(pointer: fine)'),
+        ]
+      : [];
+  for (const mq of mediaQueries) {
+    mq.addEventListener?.('change', onEvent);
+  }
+
+  detachStoreListeners = () => {
+    window.removeEventListener('resize', onEvent);
+    window.removeEventListener('orientationchange', onEvent);
+    vv?.removeEventListener('resize', onEvent);
+    nav.devicePosture?.removeEventListener('change', onEvent);
+    for (const mq of mediaQueries) {
+      mq.removeEventListener?.('change', onEvent);
+    }
+    if (storeRafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(storeRafId);
+      storeRafId = null;
+    }
+    detachStoreListeners = null;
+    cachedSnapshot = null;
+  };
+}
+
+function subscribeWindowStore(listener: () => void): () => void {
+  storeListeners.add(listener);
+  if (storeListeners.size === 1) {
+    attachGlobalListeners();
+  }
+  return () => {
+    storeListeners.delete(listener);
+    if (storeListeners.size === 0) {
+      detachStoreListeners?.();
+    }
+  };
+}
+
+function getWindowSnapshot(): LiveWindowStoreSnapshot {
+  if (typeof window === 'undefined') {
+    return SERVER_WINDOW_SNAPSHOT;
+  }
+  if (storeListeners.size > 0 && cachedSnapshot !== null) {
+    return cachedSnapshot;
+  }
+  const next = readLiveWindowSnapshot();
+  if (cachedSnapshot && areSnapshotsEqual(cachedSnapshot, next)) {
+    return cachedSnapshot;
+  }
+  cachedSnapshot = next;
+  return next;
+}
+
+function getServerWindowSnapshot(): LiveWindowStoreSnapshot {
+  return SERVER_WINDOW_SNAPSHOT;
+}
+
 export function useOrangeWindow(
   overrideWidth?: number,
   containerRef?: RefObject<HTMLElement | null>,
 ): OrangeWindowInfo {
   const contextSim = useOrangeFoldSimulation();
-  const [liveSize, setLiveSize] = useState<{ w: number; h: number }>(() =>
-    typeof window !== 'undefined'
-      ? { w: window.innerWidth, h: window.innerHeight }
-      : { w: 1280, h: 800 },
+  const store = useSyncExternalStore(
+    subscribeWindowStore,
+    getWindowSnapshot,
+    getServerWindowSnapshot,
   );
-  const [foldVersion, setFoldVersion] = useState(0);
+  const [containerWidth, setContainerWidth] = useState<number | null>(null);
 
   useEffect(() => {
-    if (contextSim !== null) return;
-
-    const el = containerRef?.current;
-    let ro: ResizeObserver | undefined;
-    let rafId: number | null = null;
-    if (el && overrideWidth === undefined && typeof ResizeObserver !== 'undefined') {
-      const applySize = (w: number, h: number) => {
-        const nextW = Math.round(w);
-        const nextH = Math.round(h);
-        setLiveSize((prev) => (prev.w === nextW && prev.h === nextH ? prev : { w: nextW, h: nextH }));
-      };
-      const rect = el.getBoundingClientRect();
-      if (rect.width > 0) {
-        applySize(rect.width, rect.height);
-      }
-      ro = new ResizeObserver((entries) => {
-        const entryRect = entries[0]?.contentRect;
-        if (!entryRect || entryRect.width <= 0) return;
-        if (typeof requestAnimationFrame !== 'function') {
-          applySize(entryRect.width, entryRect.height);
-          return;
-        }
-        if (rafId !== null) return;
-        const { width, height } = entryRect;
-        rafId = requestAnimationFrame(() => {
-          rafId = null;
-          applySize(width, height);
-        });
-      });
-      ro.observe(el);
+    if (contextSim !== null || overrideWidth !== undefined || !containerRef) {
+      return;
     }
+    const el = containerRef.current;
+    if (!el) return;
 
-    if (typeof window === 'undefined') {
-      return () => {
-        ro?.disconnect();
-        if (rafId !== null && typeof cancelAnimationFrame === 'function') {
-          cancelAnimationFrame(rafId);
-        }
-      };
-    }
-
-    const onResize = () => {
-      const nextH = window.innerHeight;
-      setLiveSize((prev) => {
-        const nextW = overrideWidth !== undefined ? prev.w : window.innerWidth;
-        return prev.w === nextW && prev.h === nextH ? prev : { w: nextW, h: nextH };
-      });
+    const applyWidth = (w: number) => {
+      const nextW = Math.round(w);
+      if (nextW <= 0) return;
+      setContainerWidth((prev) => (prev === nextW ? prev : nextW));
     };
-    const onFoldChange = () => setFoldVersion((v) => v + 1);
 
-    const shouldListenWindowResize = overrideWidth !== undefined || !el || !ro;
-    if (shouldListenWindowResize) {
-      onResize();
-      window.addEventListener('resize', onResize, { passive: true });
-      window.addEventListener('orientationchange', onResize, { passive: true });
+    const initialRect = el.getBoundingClientRect();
+    if (initialRect.width > 0) {
+      applyWidth(initialRect.width);
     }
 
-    const nav = navigator as Navigator & { devicePosture?: DevicePostureLike };
-    nav.devicePosture?.addEventListener('change', onFoldChange);
-
-    const mediaQueries =
-      typeof window.matchMedia === 'function'
-        ? [
-            window.matchMedia('(horizontal-viewport-segments: 2)'),
-            window.matchMedia('(vertical-viewport-segments: 2)'),
-            window.matchMedia('(device-posture: folded)'),
-            window.matchMedia('(pointer: fine)'),
-          ]
-        : [];
-    for (const mq of mediaQueries) {
-      mq.addEventListener('change', onFoldChange);
+    if (typeof ResizeObserver === 'undefined') {
+      return;
     }
+
+    let rafId: number | null = null;
+    let latestRect: { width: number; height: number } | null = null;
+
+    const ro = new ResizeObserver((entries) => {
+      const entryRect = entries[0]?.contentRect;
+      if (!entryRect || entryRect.width <= 0) return;
+      latestRect = { width: entryRect.width, height: entryRect.height };
+      if (typeof requestAnimationFrame !== 'function') {
+        applyWidth(latestRect.width);
+        return;
+      }
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        if (latestRect) {
+          applyWidth(latestRect.width);
+        }
+      });
+    });
+    ro.observe(el);
 
     return () => {
-      ro?.disconnect();
+      ro.disconnect();
       if (rafId !== null && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(rafId);
-      }
-      if (shouldListenWindowResize) {
-        window.removeEventListener('resize', onResize);
-        window.removeEventListener('orientationchange', onResize);
-      }
-      nav.devicePosture?.removeEventListener('change', onFoldChange);
-      for (const mq of mediaQueries) {
-        mq.removeEventListener('change', onFoldChange);
       }
     };
   }, [overrideWidth, contextSim, containerRef]);
@@ -441,21 +586,22 @@ export function useOrangeWindow(
   return useMemo(() => {
     if (overrideWidth !== undefined) {
       if (contextSim) {
-        return buildSimulatedSnapshot({ ...contextSim, width: overrideWidth }, overrideWidth, liveSize.h);
+        return buildSimulatedSnapshot({ ...contextSim, width: overrideWidth }, overrideWidth, store.height);
       }
-      return classifyOrangeWindow(overrideWidth, liveSize.h, { isSimulated: true });
+      return classifyOrangeWindow(overrideWidth, store.height, { isSimulated: true });
     }
     if (contextSim) {
-      return buildSimulatedSnapshot(contextSim, liveSize.w, liveSize.h);
+      return buildSimulatedSnapshot(contextSim, store.width, store.height);
     }
-    const snapshot = readLiveFoldSnapshot(liveSize.w, liveSize.h);
-    const pointerType = readLivePointerType();
-    return classifyOrangeWindow(liveSize.w, liveSize.h, {
-      pointerType,
-      posture: snapshot.posture,
-      hinge: snapshot.hinge,
-      segments: snapshot.segments,
+    // 容器宽度模式仅覆盖 width，高度保留视口高度，避免污染 heightClass / isCompactHeight
+    const effectiveWidth =
+      containerRef && containerWidth !== null ? containerWidth : store.width;
+    return classifyOrangeWindow(effectiveWidth, store.height, {
+      pointerType: store.pointerType,
+      posture: store.posture,
+      hinge: store.hinge,
+      segments: store.segments,
       isSimulated: false,
     });
-  }, [overrideWidth, contextSim, liveSize.w, liveSize.h, foldVersion]);
+  }, [overrideWidth, contextSim, containerRef, containerWidth, store]);
 }

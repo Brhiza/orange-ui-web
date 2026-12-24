@@ -14,6 +14,7 @@ export interface OrangeRuntimeInfo {
 
 export interface RuntimeDetectEnv {
   userAgent?: string;
+  maxTouchPoints?: number;
   hasWails?: boolean;
   hasMyGo?: boolean;
   isStandalonePwa?: boolean;
@@ -35,6 +36,12 @@ export function detectOS(userAgent: string, maxTouchPoints = 0): OrangeOS {
 
 function isWailsHost(win: Record<string, unknown> | undefined): boolean {
   if (!win) return false;
+  if (
+    (win._wails && typeof win._wails === 'object') ||
+    (win.wails && typeof win.wails === 'object')
+  ) {
+    return true;
+  }
   const rt = win.runtime as Record<string, unknown> | undefined;
   return Boolean(
     rt &&
@@ -55,18 +62,28 @@ export function detectOrangeRuntime(env?: RuntimeDetectEnv): OrangeRuntimeInfo {
   const win = typeof window !== 'undefined' ? (window as unknown as Record<string, unknown>) : undefined;
   const ua = env?.userAgent ?? (typeof navigator !== 'undefined' ? navigator.userAgent : '');
   const touchPoints =
-    env?.userAgent === undefined && typeof navigator !== 'undefined'
+    env?.maxTouchPoints ??
+    (env?.userAgent === undefined && typeof navigator !== 'undefined'
       ? navigator.maxTouchPoints ?? 0
-      : 0;
+      : 0);
   const hasWails = env?.hasWails ?? isWailsHost(win);
   const hasMyGo = env?.hasMyGo ?? Boolean(win && win.mygo && typeof win.mygo === 'object');
   const mm =
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
       ? window.matchMedia.bind(window)
       : undefined;
+  const iosStandalone =
+    typeof navigator !== 'undefined' &&
+    Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
 
   const isStandalonePwa =
-    env?.isStandalonePwa ?? Boolean(mm && mm('(display-mode: standalone)').matches);
+    env?.isStandalonePwa ??
+    Boolean(
+      iosStandalone ||
+        (mm &&
+          (mm('(display-mode: standalone)').matches ||
+            mm('(display-mode: window-controls-overlay)').matches)),
+    );
   const isCoarsePointer = env?.isCoarsePointer ?? Boolean(mm && mm('(pointer: coarse)').matches);
   const prefersReducedTransparency =
     env?.prefersReducedTransparency ??
@@ -101,6 +118,7 @@ export function useOrangeRuntime(): OrangeRuntimeInfo {
       window.matchMedia('(pointer: coarse)'),
       window.matchMedia('(prefers-reduced-transparency: reduce)'),
       window.matchMedia('(display-mode: standalone)'),
+      window.matchMedia('(display-mode: window-controls-overlay)'),
     ];
     for (const mq of queries) {
       mq.addEventListener('change', refresh);
@@ -115,6 +133,23 @@ export function useOrangeRuntime(): OrangeRuntimeInfo {
   return info;
 }
 
+function tokenizeShortcut(shortcut: string): string[] {
+  const raw = shortcut.trim().split('+').map((p) => p.trim());
+  const parts: string[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const token = raw[i];
+    if (token) {
+      parts.push(token);
+    } else if (i + 1 < raw.length && raw[i + 1] === '') {
+      parts.push('+');
+      i += 1;
+    } else if (i > 0 && i < raw.length - 1) {
+      parts.push('+');
+    }
+  }
+  return parts;
+}
+
 /**
  * 按当前操作系统格式化快捷键：`Mod+K` -> `⌘K`（macOS/iOS）或 `Ctrl+K`（Windows/Linux）。
  */
@@ -125,11 +160,13 @@ export function formatShortcut(shortcut: string, os?: OrangeOS): string {
       ? detectOS(navigator.userAgent, navigator.maxTouchPoints ?? 0)
       : 'unknown');
   const isApple = resolvedOs === 'macos' || resolvedOs === 'ios';
-  const parts = shortcut.split('+').map((p) => p.trim()).filter(Boolean);
+  const parts = tokenizeShortcut(shortcut);
 
   const mapped = parts.map((token) => {
     const lower = token.toLowerCase();
     if (lower === 'mod' || lower === 'cmdorctrl') return isApple ? '⌘' : 'Ctrl';
+    if (lower === 'cmd' || lower === 'command' || lower === 'meta') return isApple ? '⌘' : 'Meta';
+    if (lower === 'ctrl' || lower === 'control') return isApple ? '⌃' : 'Ctrl';
     if (lower === 'shift') return isApple ? '⇧' : 'Shift';
     if (lower === 'alt' || lower === 'option') return isApple ? '⌥' : 'Alt';
     return token.length === 1 ? token.toUpperCase() : token;

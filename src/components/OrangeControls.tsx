@@ -5,7 +5,7 @@ import * as CheckboxPrimitive from '@radix-ui/react-checkbox';
 import { Check, Minus } from 'lucide-react';
 import { cn } from './cn.js';
 import { useOrangeLocale } from '../theme/OrangeLocaleContext.js';
-import { useControllableState } from './useControllableState.js';
+import { useControllableState, useFormReset } from './useControllableState.js';
 import { useOrangeField } from './OrangeField.js';
 
 export interface OrangeSwitchProps {
@@ -14,11 +14,14 @@ export interface OrangeSwitchProps {
   onCheckedChange?: (checked: boolean) => void;
   label?: string;
   disabled?: boolean;
+  required?: boolean;
   size?: 'sm' | 'md';
   name?: string;
   value?: string;
   'aria-label'?: string;
   'aria-labelledby'?: string;
+  'aria-describedby'?: string;
+  'aria-invalid'?: React.AriaAttributes['aria-invalid'];
   id?: string;
   className?: string;
 }
@@ -34,9 +37,12 @@ export const OrangeSwitch = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, Or
       onCheckedChange,
       label,
       disabled,
+      required,
       size = 'md',
       id,
       'aria-label': ariaLabel,
+      'aria-describedby': ariaDescribedBy,
+      'aria-invalid': ariaInvalid,
       className,
       ...props
     },
@@ -46,18 +52,23 @@ export const OrangeSwitch = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, Or
     const autoId = React.useId();
     const controlId = id ?? field?.id ?? (label ? autoId : undefined);
     const resolvedDisabled = disabled ?? field?.disabled;
+    const resolvedRequired = required ?? field?.required;
+    const resolvedDescribedBy =
+      [field?.describedBy, ariaDescribedBy].filter(Boolean).join(' ') || undefined;
+    const resolvedInvalid = ariaInvalid ?? (field?.invalid ? true : undefined);
     const isSm = size === 'sm';
 
     const control = (
       <SwitchPrimitive.Root
+        {...props}
         ref={ref}
         id={controlId}
         checked={checked}
         defaultChecked={defaultChecked}
         aria-label={ariaLabel ?? label}
-        aria-describedby={field?.describedBy}
-        aria-invalid={field?.invalid || undefined}
-        required={field?.required || undefined}
+        aria-describedby={resolvedDescribedBy}
+        aria-invalid={resolvedInvalid}
+        required={resolvedRequired || undefined}
         onCheckedChange={onCheckedChange}
         disabled={resolvedDisabled}
         className={cn(
@@ -67,7 +78,6 @@ export const OrangeSwitch = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, Or
           'bg-[var(--orange-switch-track-off)] data-[state=checked]:bg-[var(--orange-switch-track-on)]',
           !label && className,
         )}
-        {...props}
       >
         <SwitchPrimitive.Thumb
           className={cn(
@@ -184,10 +194,20 @@ export const OrangeSlider = /*#__PURE__*/ React.forwardRef<HTMLSpanElement, Oran
     const field = useOrangeField();
     const safeMin = Number.isFinite(min) ? min : 0;
     const safeMax = Number.isFinite(max) && max > safeMin ? max : safeMin + 100;
+    const initialDefaultRef = useRef<number>(defaultValue ?? safeMin);
     const [currentValue, setCurrentValue] = useControllableState<number>({
       value,
       defaultValue: defaultValue ?? safeMin,
       onChange: onValueChange,
+    });
+    const localRef = useRef<HTMLSpanElement | null>(null);
+    const setSliderRef = (el: HTMLSpanElement | null) => {
+      localRef.current = el;
+      if (typeof ref === 'function') ref(el);
+      else if (ref) ref.current = el;
+    };
+    useFormReset(localRef, () => {
+      if (value === undefined) setCurrentValue(initialDefaultRef.current);
     });
     const resolvedDisabled = disabled ?? field?.disabled;
     const resolvedId = id ?? field?.id;
@@ -224,7 +244,7 @@ export const OrangeSlider = /*#__PURE__*/ React.forwardRef<HTMLSpanElement, Oran
 
     const slider = (
       <SliderPrimitive.Root
-        ref={ref}
+        ref={setSliderRef}
         id={resolvedId}
         value={[safeValue]}
         onPointerDown={() => {
@@ -358,10 +378,20 @@ export const OrangeCheckbox = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, 
     ref,
   ) => {
     const field = useOrangeField();
+    const initialCheckedRef = useRef<boolean | 'indeterminate'>(defaultChecked);
     const [currentChecked, setCurrentChecked] = useControllableState<boolean | 'indeterminate'>({
       value: checked,
       defaultValue: defaultChecked,
       onChange: (next) => onCheckedChange?.(next === true),
+    });
+    const localRef = useRef<HTMLButtonElement | null>(null);
+    const setCheckboxRef = (el: HTMLButtonElement | null) => {
+      localRef.current = el;
+      if (typeof ref === 'function') ref(el);
+      else if (ref) ref.current = el;
+    };
+    useFormReset(localRef, () => {
+      if (checked === undefined) setCurrentChecked(initialCheckedRef.current);
     });
     const autoId = React.useId();
     const controlId = id ?? field?.id ?? autoId;
@@ -374,13 +404,13 @@ export const OrangeCheckbox = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, 
     return (
       <div className={cn('inline-flex items-center gap-2.5', resolvedDisabled && 'opacity-45', className)}>
         <CheckboxPrimitive.Root
-          ref={ref}
+          ref={setCheckboxRef}
           id={controlId}
           name={name}
           value={value}
           required={resolvedRequired}
           checked={currentChecked}
-          onCheckedChange={(v) => setCurrentChecked(v === true)}
+          onCheckedChange={(v) => setCurrentChecked(v)}
           disabled={resolvedDisabled}
           aria-label={ariaLabel}
           aria-describedby={resolvedDescribedBy}
@@ -477,9 +507,12 @@ export const OrangeSegmentedTabs = /*#__PURE__*/ React.forwardRef<HTMLDivElement
   ) => {
     const locale = useOrangeLocale();
     const field = useOrangeField();
+    const firstEnabledOption = options.find((opt) => !opt.disabled);
+    const fallbackDefault = defaultValue ?? firstEnabledOption?.value ?? options[0]?.value ?? '';
+    const initialDefaultRef = useRef<string>(fallbackDefault);
     const [currentValue, setCurrentValue] = useControllableState({
       value,
-      defaultValue: defaultValue ?? options[0]?.value ?? '',
+      defaultValue: fallbackDefault,
       onChange: onValueChange,
     });
     const resolvedDisabled = disabled ?? field?.disabled ?? false;
@@ -488,6 +521,9 @@ export const OrangeSegmentedTabs = /*#__PURE__*/ React.forwardRef<HTMLDivElement
       [field?.describedBy, ariaDescribedBy].filter(Boolean).join(' ') || undefined;
     const resolvedInvalid = ariaInvalid ?? (field?.invalid ? true : undefined);
     const listRef = useRef<HTMLDivElement | null>(null);
+    useFormReset(listRef, () => {
+      if (value === undefined) setCurrentValue(initialDefaultRef.current);
+    });
     const btnRefs = useRef<Array<HTMLButtonElement | null>>([]);
     const [indicator, setIndicator] = useState<{ left: number; width: number } | null>(null);
 

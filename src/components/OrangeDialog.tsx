@@ -204,7 +204,7 @@ export const OrangeSheet = /*#__PURE__*/ React.forwardRef<HTMLDialogElement, Ora
       anchorPoint,
       enabled: open,
     });
-    const effectiveSide: 'bottom' | 'right' =
+    const baseSide: 'bottom' | 'right' =
       side === 'auto'
         ? win.formFactor === 'phone' || win.posture === 'tabletop'
           ? 'bottom'
@@ -212,6 +212,10 @@ export const OrangeSheet = /*#__PURE__*/ React.forwardRef<HTMLDialogElement, Ora
         : side === 'right' && win.posture === 'tabletop' && hingeStrategy !== 'span'
           ? 'bottom'
           : side;
+    const effectiveSide: 'bottom' | 'right' | 'left' =
+      baseSide === 'right' && win.posture === 'book' && foldLayout.targetSegment === 'start'
+        ? 'left'
+        : baseSide;
     const dialogRef = useRef<HTMLDialogElement | null>(null);
     const [portalEl, setPortalEl] = useState<HTMLDialogElement | null>(null);
     const titleId = useId();
@@ -313,8 +317,10 @@ export const OrangeSheet = /*#__PURE__*/ React.forwardRef<HTMLDialogElement, Ora
 
     const placementClass =
       effectiveSide === 'right'
-        ? 'ml-auto mr-0 my-0 h-[100dvh] max-h-[100dvh] w-[min(90vw,var(--orange-overlay-avail-w,100vw),var(--orange-sheet-w,360px))] rounded-l-[28px]'
-        : 'mt-auto mb-0 mx-auto w-[min(100vw,560px)] max-h-[min(88dvh,var(--orange-overlay-avail-h,88dvh))] rounded-t-[28px]';
+        ? 'ml-auto mr-0 my-0 h-[var(--orange-overlay-avail-h,100dvh)] max-h-[var(--orange-overlay-avail-h,100dvh)] w-[min(90vw,var(--orange-overlay-avail-w,100vw),var(--orange-sheet-w,360px))] rounded-l-[28px]'
+        : effectiveSide === 'left'
+          ? 'mr-auto ml-0 my-0 h-[var(--orange-overlay-avail-h,100dvh)] max-h-[var(--orange-overlay-avail-h,100dvh)] w-[min(90vw,var(--orange-overlay-avail-w,100vw),var(--orange-sheet-w,360px))] rounded-r-[28px]'
+          : 'mt-auto mb-0 mx-auto w-[min(100vw,var(--orange-overlay-avail-w,100vw),560px)] max-h-[min(88dvh,calc(var(--orange-overlay-avail-h,100dvh)-env(safe-area-inset-bottom,0px)))] rounded-t-[28px]';
     const safeAreaStyle: React.CSSProperties =
       effectiveSide === 'right'
         ? {
@@ -323,12 +329,19 @@ export const OrangeSheet = /*#__PURE__*/ React.forwardRef<HTMLDialogElement, Ora
             paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom, 0px))',
             paddingLeft: '1.25rem',
           }
-        : {
-            paddingTop: '0.75rem',
-            paddingRight: 'max(1.25rem, env(safe-area-inset-right, 0px))',
-            paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom, 0px))',
-            paddingLeft: 'max(1.25rem, env(safe-area-inset-left, 0px))',
-          };
+        : effectiveSide === 'left'
+          ? {
+              paddingTop: 'max(1.25rem, env(safe-area-inset-top, 0px))',
+              paddingRight: '1.25rem',
+              paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom, 0px))',
+              paddingLeft: 'max(1.25rem, env(safe-area-inset-left, 0px))',
+            }
+          : {
+              paddingTop: '0.75rem',
+              paddingRight: 'max(1.25rem, env(safe-area-inset-right, 0px))',
+              paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom, 0px))',
+              paddingLeft: 'max(1.25rem, env(safe-area-inset-left, 0px))',
+            };
     const shouldRenderBody = !unmountOnClose || open;
 
     return (

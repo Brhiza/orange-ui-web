@@ -102,13 +102,15 @@ export function OrangeToastProvider({ children, placement = 'auto' }: OrangeToas
   const foldLayout = useFoldSafeOverlay({ strategy: 'auto', enabled: true });
   const resolvedPlacement: Exclude<OrangeToastPlacement, 'auto'> =
     placement === 'auto'
-      ? win.posture === 'book' || win.posture === 'tabletop'
-        ? 'bottom-center'
-        : win.formFactor === 'desktop' ||
-            win.formFactor === 'ultrawide' ||
-            (win.formFactor === 'fold-inner' && win.posture === 'flat')
-          ? 'top-end'
-          : 'bottom-center'
+      ? win.posture === 'book'
+        ? 'top-center'
+        : win.posture === 'tabletop'
+          ? 'bottom-center'
+          : win.formFactor === 'desktop' ||
+              win.formFactor === 'ultrawide' ||
+              (win.formFactor === 'fold-inner' && win.posture === 'flat')
+            ? 'top-end'
+            : 'bottom-center'
       : placement;
 
   const [toasts, setToasts] = useState<OrangeToastItem[]>([]);
@@ -326,7 +328,7 @@ export function OrangeToastProvider({ children, placement = 'auto' }: OrangeToas
                   setToastHold(item.id, 'focused', false);
                 }
               }}
-              className="orange-toast-item pointer-events-auto flex max-w-[min(calc(100vw-24px),420px)] items-center gap-2.5 rounded-[20px] px-4 py-2.5 text-[14px] font-medium text-[var(--orange-text-primary)]"
+              className="orange-toast-item pointer-events-auto flex max-w-[min(calc(var(--orange-overlay-avail-w,100vw)-24px),420px)] items-center gap-2.5 rounded-[20px] px-4 py-2.5 text-[14px] font-medium text-[var(--orange-text-primary)]"
             >
               <Icon className={cn('h-4 w-4 shrink-0', iconColor)} aria-hidden="true" />
               <span className="min-w-0 break-words">{item.message}</span>

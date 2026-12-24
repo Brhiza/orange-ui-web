@@ -516,8 +516,8 @@ export const OrangeActionSheet = /*#__PURE__*/ React.forwardRef<HTMLDialogElemen
         className={cn('orange-action-sheet', className)}
       >
         <OrangePortalProvider value={portalEl}>
-          <div className="flex max-h-full flex-col gap-2.5">
-            <OrangeGlassSurface level="L4" className="flex flex-col overflow-hidden rounded-[var(--orange-radius-action-sheet,22px)]">
+          <div className="flex min-h-0 max-h-full flex-col gap-2.5">
+            <OrangeGlassSurface level="L4" className="flex min-h-0 flex-col overflow-hidden rounded-[var(--orange-radius-action-sheet,22px)]">
               {(title || description) && (
                 <div className="shrink-0 border-b border-[var(--orange-divider)] px-4 py-3 text-center">
                   {title && (
@@ -538,7 +538,7 @@ export const OrangeActionSheet = /*#__PURE__*/ React.forwardRef<HTMLDialogElemen
                   )}
                 </div>
               )}
-              <div className="max-h-[65dvh] divide-y divide-[var(--orange-divider)] overflow-y-auto overscroll-contain">
+              <div className="min-h-0 flex-1 divide-y divide-[var(--orange-divider)] overflow-y-auto overscroll-contain">
                 {actions.map((action) => (
                   <button
                     key={action.id}

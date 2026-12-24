@@ -48,7 +48,14 @@ export function OrangeContextMenu({
   const [menuOpen, setMenuOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [longPressAnchor, setLongPressAnchor] = useState<OrangeAnchorPoint | null>(null);
-  const collisionPadding = useFoldCollisionPadding(triggerRef, menuOpen);
+  const [contextMenuAnchor, setContextMenuAnchor] = useState<OrangeAnchorPoint | null>(null);
+  const collisionPadding = useFoldCollisionPadding(
+    triggerRef,
+    menuOpen,
+    'auto',
+    12,
+    contextMenuAnchor,
+  );
   const longPressTimerRef = useRef<number | null>(null);
   const clickGuardTimerRef = useRef<number | null>(null);
   const startPosRef = useRef<OrangeAnchorPoint | null>(null);
@@ -203,7 +210,12 @@ export function OrangeContextMenu({
 
   return (
     <>
-      <ContextMenu.Root onOpenChange={setMenuOpen}>
+      <ContextMenu.Root
+        onOpenChange={(next) => {
+          setMenuOpen(next);
+          if (!next) setContextMenuAnchor(null);
+        }}
+      >
         <ContextMenu.Trigger
           asChild
           onPointerDown={(e) => {
@@ -211,6 +223,7 @@ export function OrangeContextMenu({
           }}
           onContextMenu={(e) => {
             triggerRef.current = e.currentTarget as HTMLElement;
+            setContextMenuAnchor({ x: e.clientX, y: e.clientY });
           }}
           onFocus={(e) => {
             triggerRef.current = e.currentTarget as HTMLElement;

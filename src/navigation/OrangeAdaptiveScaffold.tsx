@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
-import { Menu, MoreHorizontal, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Menu, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PanelRightClose } from 'lucide-react';
 import { cn } from '../components/cn.js';
 import { useOrangePortalContainer } from '../components/OrangePortalContext.js';
 import { useFoldCollisionPadding } from '../components/useFoldSafeOverlay.js';
@@ -97,15 +97,20 @@ function CompactMoreButton({ items, selectedId, onSelect, pillStyle }: CompactMo
         >
           <span className="relative inline-flex items-center justify-center">
             <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
-            {badgeText && (
-              <>
-                <span
-                  aria-hidden="true"
-                  className="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-[var(--orange-badge)] ring-1 ring-[var(--orange-card-surface)]"
-                />
-                <span className="sr-only">{locale.nav.unreadBadge(badgeText)}</span>
-              </>
-            )}
+            {badgeText &&
+              (pillStyle ? (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-[var(--orange-badge)] ring-1 ring-[var(--orange-card-surface)]"
+                  />
+                  <span className="sr-only">{locale.nav.unreadBadge(badgeText)}</span>
+                </>
+              ) : (
+                <span className="absolute -right-2.5 -top-1.5">
+                  <NavBadge count={totalBadges} />
+                </span>
+              ))}
           </span>
           <span className="max-w-full truncate leading-none">{locale.nav.more}</span>
         </button>
@@ -120,7 +125,7 @@ function CompactMoreButton({ items, selectedId, onSelect, pillStyle }: CompactMo
         >
           <OrangeGlassSurface
             level="L4"
-            className="flex min-w-[168px] max-w-[240px] flex-col gap-0.5 rounded-[18px] p-1.5"
+            className="flex max-h-[min(320px,var(--radix-popover-content-available-height))] min-w-[168px] max-w-[240px] flex-col gap-0.5 overflow-y-auto rounded-[18px] p-1.5"
           >
             {items.map((item) => {
               const selected = item.id === selectedId;
@@ -151,6 +156,22 @@ function CompactMoreButton({ items, selectedId, onSelect, pillStyle }: CompactMo
       </PopoverPrimitive.Portal>
     </PopoverPrimitive.Root>
   );
+}
+
+const toastOffsetStack = new Map<symbol, string>();
+
+function syncGlobalToastOffset(): void {
+  if (typeof document === 'undefined') return;
+  const rootEl = document.documentElement;
+  let latest: string | undefined;
+  for (const value of toastOffsetStack.values()) {
+    latest = value;
+  }
+  if (latest !== undefined) {
+    rootEl.style.setProperty('--orange-toast-bottom-offset', latest);
+  } else {
+    rootEl.style.removeProperty('--orange-toast-bottom-offset');
+  }
 }
 
 export function accumulateNavScroll(
@@ -204,6 +225,7 @@ export function OrangeAdaptiveScaffold({
   const theme = useOptionalOrangeTheme();
   const locale = useOrangeLocale();
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const toastStackKeyRef = useRef<symbol | null>(null);
   const navStyle = navStyleProp ?? theme?.navStyle ?? 'duo';
   const railSide = railSideProp ?? theme?.railSide ?? 'end';
   const win = useOrangeWindow(simulatedWidth, contained ? rootRef : undefined);
@@ -247,19 +269,17 @@ export function OrangeAdaptiveScaffold({
   const isStart = railSide === 'start';
   const toastBottomOffset = hasBottomBar ? '84px' : '16px';
 
+  const skipGlobalToastOffset = contained || simulatedWidth !== undefined;
   useEffect(() => {
-    if (contained || typeof document === 'undefined') return;
-    const rootEl = document.documentElement;
-    const prevValue = rootEl.style.getPropertyValue('--orange-toast-bottom-offset');
-    rootEl.style.setProperty('--orange-toast-bottom-offset', toastBottomOffset);
+    if (skipGlobalToastOffset || typeof document === 'undefined') return;
+    const key = toastStackKeyRef.current ?? (toastStackKeyRef.current = Symbol('orange-scaffold'));
+    toastOffsetStack.set(key, toastBottomOffset);
+    syncGlobalToastOffset();
     return () => {
-      if (prevValue) {
-        rootEl.style.setProperty('--orange-toast-bottom-offset', prevValue);
-      } else {
-        rootEl.style.removeProperty('--orange-toast-bottom-offset');
-      }
+      toastOffsetStack.delete(key);
+      syncGlobalToastOffset();
     };
-  }, [contained, toastBottomOffset]);
+  }, [skipGlobalToastOffset, toastBottomOffset]);
 
   const updateCollapseFromScroll = (
     top: number,
@@ -314,6 +334,8 @@ export function OrangeAdaptiveScaffold({
     '--orange-toast-bottom-offset': toastBottomOffset,
   } as React.CSSProperties;
 
+  const totalAllBadges = items.reduce((sum, item) => sum + Math.max(0, item.badgeCount ?? 0), 0);
+
   const mainStyle: React.CSSProperties =
     isFoldDuo && duoInsetMode === 'reserve' && !collapsed
       ? isStart
@@ -327,15 +349,21 @@ export function OrangeAdaptiveScaffold({
             gridRow: 1,
             paddingRight: 'calc(88px + env(safe-area-inset-right, 0px))',
           }
-      : isPhoneDuo
+      : isFoldDuo && duoInsetMode === 'overlay'
         ? {
             gridColumn: 1,
             gridRow: 1,
-            paddingBottom: 'calc(88px + env(safe-area-inset-bottom, 0px))',
+            paddingBottom: 'calc(76px + env(safe-area-inset-bottom, 0px))',
           }
-        : isSideRail
-          ? { gridColumn: 2, gridRow: 1 }
-          : { gridColumn: 1, gridRow: 1 };
+        : isPhoneDuo
+          ? {
+              gridColumn: 1,
+              gridRow: 1,
+              paddingBottom: 'calc(88px + env(safe-area-inset-bottom, 0px))',
+            }
+          : isSideRail
+            ? { gridColumn: 2, gridRow: 1 }
+            : { gridColumn: 1, gridRow: 1 };
 
   const sideRailStyle: React.CSSProperties = isDesktopSidebar
     ? {
@@ -362,6 +390,7 @@ export function OrangeAdaptiveScaffold({
   const duoContainerStyle: React.CSSProperties = isFoldDuo
     ? {
         bottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))',
+        ...(contained ? { top: '1rem' } : {}),
         ...(isStart
           ? { left: 'calc(1rem + env(safe-area-inset-left, 0px))' }
           : { right: 'calc(1rem + env(safe-area-inset-right, 0px))' }),
@@ -544,13 +573,15 @@ export function OrangeAdaptiveScaffold({
                     : 'text-[var(--orange-nav-normal-text)]',
                 )}
               >
-                {renderNavIcon(item.icon, selected)}
+                <span className="relative inline-flex items-center justify-center">
+                  {renderNavIcon(item.icon, selected)}
+                  {item.badgeCount && item.badgeCount > 0 ? (
+                    <span className="absolute -right-2.5 -top-1.5">
+                      <NavBadge count={item.badgeCount} />
+                    </span>
+                  ) : null}
+                </span>
                 <span className="max-w-full truncate">{item.label}</span>
-                {item.badgeCount && item.badgeCount > 0 ? (
-                  <span className="absolute right-2 top-0.5">
-                    <NavBadge count={item.badgeCount} />
-                  </span>
-                ) : null}
               </button>
             );
           })}
@@ -586,7 +617,7 @@ export function OrangeAdaptiveScaffold({
             posClass,
             'pointer-events-none z-20 flex',
             isFoldDuo
-              ? 'flex-col items-center gap-2.5'
+              ? 'flex-col items-center justify-end gap-2.5'
               : cn('items-center gap-2', collapsed ? 'justify-end' : 'justify-center'),
           )}
         >
@@ -596,7 +627,7 @@ export function OrangeAdaptiveScaffold({
               aria-expanded={false}
               aria-label={locale.nav.expandBar}
               onClick={() => setCollapsed(false)}
-              className="orange-press-fab pointer-events-auto rounded-full"
+              className="orange-press-fab pointer-events-auto relative rounded-full"
             >
               <OrangeGlassSurface
                 level="L1"
@@ -605,6 +636,11 @@ export function OrangeAdaptiveScaffold({
               >
                 {activeItem ? renderNavIcon(activeItem.icon, true) : <Menu className="h-5 w-5" />}
               </OrangeGlassSurface>
+              {totalAllBadges > 0 && (
+                <span className="pointer-events-none absolute -right-0.5 -top-0.5">
+                  <NavBadge count={totalAllBadges} />
+                </span>
+              )}
             </button>
           ) : (
             <OrangeGlassSurface
@@ -613,7 +649,12 @@ export function OrangeAdaptiveScaffold({
               className={cn(
                 'pointer-events-auto flex items-center',
                 isFoldDuo
-                  ? 'orange-no-scrollbar max-h-[calc(100dvh-116px-env(safe-area-inset-bottom,0px))] flex-col gap-1.5 overflow-y-auto rounded-[28px] p-1.5'
+                  ? cn(
+                      'orange-no-scrollbar min-h-0 flex-col gap-1.5 overflow-y-auto rounded-[28px] p-1.5',
+                      contained
+                        ? 'max-h-[calc(100%-96px)]'
+                        : 'max-h-[calc(100dvh-116px-env(safe-area-inset-bottom,0px))]',
+                    )
                   : 'h-[54px] max-w-[420px] flex-1 justify-around rounded-[27px] px-1',
               )}
             >
@@ -695,6 +736,28 @@ export function OrangeAdaptiveScaffold({
                   />
                 )}
               </nav>
+              {isFoldDuo && (
+                <>
+                  <div
+                    aria-hidden="true"
+                    className="h-px w-7 shrink-0 bg-[var(--orange-divider)]"
+                  />
+                  <button
+                    type="button"
+                    aria-expanded={true}
+                    aria-label={locale.nav.collapseBar}
+                    title={locale.nav.collapseBar}
+                    onClick={() => setCollapsed(true)}
+                    className="orange-press-button flex h-8 w-10 shrink-0 items-center justify-center rounded-full text-[var(--orange-text-secondary)] hover:bg-[var(--orange-button-gray-fill)] hover:text-[var(--orange-text-primary)]"
+                  >
+                    {isStart ? (
+                      <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <PanelRightClose className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </>
+              )}
             </OrangeGlassSurface>
           )}
           {hotCornerAction && <div className="pointer-events-auto shrink-0">{hotCornerAction}</div>}

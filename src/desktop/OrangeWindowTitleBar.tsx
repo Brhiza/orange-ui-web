@@ -1,7 +1,8 @@
 import React from 'react';
-import { Minus, Square, X } from 'lucide-react';
+import { Copy, Minus, Square, X } from 'lucide-react';
 import { cn } from '../components/cn.js';
 import { OrangeGlassSurface } from '../glass/OrangeGlassSurface.js';
+import { useOrangeLocale } from '../theme/OrangeLocaleContext.js';
 import { useOrangeRuntime } from '../theme/useOrangeRuntime.js';
 
 export type OrangeDesktopPlatform = 'auto' | 'macos' | 'windows' | 'web';
@@ -12,6 +13,8 @@ export interface OrangeWindowTitleBarProps {
   leading?: React.ReactNode;
   center?: React.ReactNode;
   trailing?: React.ReactNode;
+  hideTrafficLightsInset?: boolean;
+  maximized?: boolean;
   onMinimize?: () => void;
   onMaximize?: () => void;
   onClose?: () => void;
@@ -27,12 +30,15 @@ export function OrangeWindowTitleBar({
   leading,
   center,
   trailing,
+  hideTrafficLightsInset = false,
+  maximized = false,
   onMinimize,
   onMaximize,
   onClose,
   className,
 }: OrangeWindowTitleBarProps) {
   const runtime = useOrangeRuntime();
+  const locale = useOrangeLocale();
   const resolvedPlatform: 'macos' | 'windows' | 'web' =
     platform === 'auto'
       ? runtime.isDesktopShell
@@ -46,6 +52,7 @@ export function OrangeWindowTitleBar({
   const isDesktop = resolvedPlatform === 'macos' || resolvedPlatform === 'windows';
   const showWindowControls =
     resolvedPlatform === 'windows' && Boolean(onMinimize || onMaximize || onClose);
+  const hasCenter = center !== undefined && center !== null && center !== false;
 
   return (
     <header className={cn('sticky top-0 z-30 w-full', className)}>
@@ -57,18 +64,19 @@ export function OrangeWindowTitleBar({
           paddingRight: 'max(0.875rem, env(safe-area-inset-right, 0px))',
         }}
         className={cn(
-          'grid min-h-[52px] grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-[var(--orange-divider)]',
+          'grid min-h-[52px] items-center gap-3 border-b border-[var(--orange-divider)]',
+          hasCenter ? 'grid-cols-[1fr_auto_1fr]' : 'grid-cols-[1fr_auto]',
           isDesktop && 'orange-drag-region',
         )}
       >
         <div
           className={cn(
             'flex min-w-0 items-center justify-start gap-2.5',
-            resolvedPlatform === 'macos' && 'pl-[76px]',
+            resolvedPlatform === 'macos' && !hideTrafficLightsInset && 'pl-[76px]',
           )}
         >
           {leading && (
-            <div className={cn('flex items-center', isDesktop && 'orange-no-drag')}>
+            <div className={cn('flex shrink-0 items-center', isDesktop && 'orange-no-drag')}>
               {leading}
             </div>
           )}
@@ -77,42 +85,61 @@ export function OrangeWindowTitleBar({
           </span>
         </div>
 
-        <div className={cn('flex min-w-0 items-center justify-center', isDesktop && 'orange-no-drag')}>
-          {center}
-        </div>
+        {hasCenter && (
+          <div className="flex min-w-0 items-center justify-center">
+            <div className={cn('flex min-w-0 items-center', isDesktop && 'orange-no-drag')}>
+              {center}
+            </div>
+          </div>
+        )}
 
-        <div className={cn('flex min-w-0 items-center justify-end gap-1.5', isDesktop && 'orange-no-drag')}>
-          {trailing}
+        <div className="flex min-w-0 items-center justify-end gap-1.5">
+          {trailing && (
+            <div className={cn('flex min-w-0 items-center gap-1.5', isDesktop && 'orange-no-drag')}>
+              {trailing}
+            </div>
+          )}
           {showWindowControls && (
-            <div className="ml-1 flex shrink-0 items-center gap-1 border-l border-[var(--orange-divider)] pl-2">
+            <div
+              className={cn(
+                'ml-1 flex shrink-0 items-center gap-1 border-l border-[var(--orange-divider)] pl-2',
+                isDesktop && 'orange-no-drag',
+              )}
+            >
               {onMinimize && (
                 <button
                   type="button"
-                  aria-label="最小化"
+                  aria-label={locale.windowTitleBar.minimize}
                   onClick={onMinimize}
                   className="orange-press-toolbar flex h-7 w-7 items-center justify-center rounded-lg text-[var(--orange-text-secondary)] hover:bg-[var(--orange-button-gray-fill)] hover:text-[var(--orange-text-primary)]"
                 >
-                  <Minus className="h-3.5 w-3.5" />
+                  <Minus className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               )}
               {onMaximize && (
                 <button
                   type="button"
-                  aria-label="最大化"
+                  aria-label={
+                    maximized ? locale.windowTitleBar.restore : locale.windowTitleBar.maximize
+                  }
                   onClick={onMaximize}
                   className="orange-press-toolbar flex h-7 w-7 items-center justify-center rounded-lg text-[var(--orange-text-secondary)] hover:bg-[var(--orange-button-gray-fill)] hover:text-[var(--orange-text-primary)]"
                 >
-                  <Square className="h-3 w-3" />
+                  {maximized ? (
+                    <Copy className="h-3 w-3 -scale-x-100" aria-hidden="true" />
+                  ) : (
+                    <Square className="h-3 w-3" aria-hidden="true" />
+                  )}
                 </button>
               )}
               {onClose && (
                 <button
                   type="button"
-                  aria-label="关闭窗口"
+                  aria-label={locale.windowTitleBar.close}
                   onClick={onClose}
                   className="orange-press-toolbar flex h-7 w-7 items-center justify-center rounded-lg text-[var(--orange-text-secondary)] hover:bg-[var(--orange-destructive)] hover:text-white"
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               )}
             </div>

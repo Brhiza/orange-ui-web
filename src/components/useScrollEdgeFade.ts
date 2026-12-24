@@ -6,8 +6,36 @@ export interface ScrollEdgeFadeState {
   style?: React.CSSProperties;
 }
 
+function measureHorizontalEdges(el: HTMLElement): { left: boolean; right: boolean } {
+  const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+  if (maxScroll <= 2) {
+    return { left: false, right: false };
+  }
+  const isRtl =
+    typeof window !== 'undefined' &&
+    typeof getComputedStyle === 'function' &&
+    getComputedStyle(el).direction === 'rtl';
+
+  let distFromLeft: number;
+  let distFromRight: number;
+  if (isRtl && el.scrollLeft <= 0) {
+    // Standard RTL model: 0 at right edge, -maxScroll at left edge
+    distFromRight = Math.abs(el.scrollLeft);
+    distFromLeft = maxScroll - distFromRight;
+  } else {
+    // LTR (and legacy positive RTL): 0 at left edge, +maxScroll at right edge
+    distFromLeft = Math.max(0, el.scrollLeft);
+    distFromRight = maxScroll - distFromLeft;
+  }
+
+  return {
+    left: distFromLeft > 2,
+    right: distFromRight > 2,
+  };
+}
+
 /**
- * 监听横向滚动容器的左右溢出状态，返回动态边缘渐隐 `mask-image` 样式。
+ * 监听横向滚动容器的左右溢出状态（兼容 RTL、rAF 节流、子项尺寸与文本变更观察），返回动态边缘渐隐 `mask-image` 样式。
  */
 export function useScrollEdgeFade<T extends HTMLElement>(
   ref: React.RefObject<T | null>,
@@ -23,20 +51,19 @@ export function useScrollEdgeFade<T extends HTMLElement>(
   const measure = useCallback(() => {
     const el = ref.current;
     if (!el) return;
-    const maxScroll = el.scrollWidth - el.clientWidth;
-    const left = el.scrollLeft > 2;
-    const right = maxScroll > 2 && el.scrollLeft < maxScroll - 2;
-    setEdges((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
+    const next = measureHorizontalEdges(el);
+    setEdges((prev) => (prev.left === next.left && prev.right === next.right ? prev : next));
   }, [ref]);
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     measure();
-    el.addEventListener('scroll', measure, { passive: true });
+
     let ro: ResizeObserver | undefined;
     let mo: MutationObserver | undefined;
     let rafId: number | null = null;
+
     const scheduleMeasure = () => {
       if (typeof requestAnimationFrame !== 'function') {
         measure();
@@ -48,16 +75,32 @@ export function useScrollEdgeFade<T extends HTMLElement>(
         measure();
       });
     };
+
+    const syncResizeTargets = () => {
+      if (!ro) return;
+      ro.disconnect();
+      ro.observe(el);
+      if (el.children) {
+        for (const child of Array.from(el.children)) {
+          ro.observe(child);
+        }
+      }
+    };
+
+    el.addEventListener('scroll', scheduleMeasure, { passive: true });
     if (typeof ResizeObserver !== 'undefined') {
       ro = new ResizeObserver(scheduleMeasure);
-      ro.observe(el);
+      syncResizeTargets();
     }
     if (observeMutations && typeof MutationObserver !== 'undefined') {
-      mo = new MutationObserver(scheduleMeasure);
-      mo.observe(el, { childList: true, subtree: true });
+      mo = new MutationObserver(() => {
+        syncResizeTargets();
+        scheduleMeasure();
+      });
+      mo.observe(el, { childList: true, subtree: true, characterData: true });
     }
     return () => {
-      el.removeEventListener('scroll', measure);
+      el.removeEventListener('scroll', scheduleMeasure);
       ro?.disconnect();
       mo?.disconnect();
       if (rafId !== null && typeof cancelAnimationFrame === 'function') {

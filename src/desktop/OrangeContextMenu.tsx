@@ -19,14 +19,14 @@ export interface OrangeContextMenuAction {
 export interface OrangeContextMenuProps {
   children: React.ReactElement;
   items: OrangeContextMenuAction[];
-  /** 触控端（`pointer: coarse`）长按 500ms 自动唤起等价 `OrangeActionSheet` */
+  /** 触控指针（`pointerType === 'touch'`）长按 500ms 自动唤起等价 `OrangeActionSheet` */
   mobileActionSheet?: boolean;
   mobileTitle?: string;
   className?: string;
 }
 
 /**
- * 桌面端右键菜单（触控端自动支持长按唤起 `OrangeActionSheet` 操作表）。
+ * 桌面端右键菜单（按 Pointer Events 动态分流：外接鼠标走右键菜单，触控长按唤起 `OrangeActionSheet`）。
  */
 export function OrangeContextMenu({
   children,
@@ -39,59 +39,141 @@ export function OrangeContextMenu({
   const runtime = useOrangeRuntime();
   const [sheetOpen, setSheetOpen] = useState(false);
   const longPressTimerRef = useRef<number | null>(null);
+  const clickGuardTimerRef = useRef<number | null>(null);
   const startPosRef = useRef<{ x: number; y: number } | null>(null);
+  const activePointerIdRef = useRef<number | null>(null);
+  const activeTouchIdsRef = useRef<Set<number>>(new Set());
+  const longPressTriggeredRef = useRef(false);
 
-  const clearTimer = () => {
+  const clearLongPressTimer = () => {
     if (longPressTimerRef.current !== null) {
       window.clearTimeout(longPressTimerRef.current);
       longPressTimerRef.current = null;
     }
   };
 
-  useEffect(() => clearTimer, []);
+  const clearClickGuardTimer = () => {
+    if (clickGuardTimerRef.current !== null) {
+      window.clearTimeout(clickGuardTimerRef.current);
+      clickGuardTimerRef.current = null;
+    }
+  };
 
-  const isTouchFallback = mobileActionSheet && runtime.pointer === 'coarse';
+  useEffect(() => {
+    return () => {
+      clearLongPressTimer();
+      clearClickGuardTimer();
+    };
+  }, []);
 
-  const triggerElement = isTouchFallback
+  const childProps = children.props as Record<string, unknown>;
+
+  const releaseTouchPointer = (pointerId: number) => {
+    activeTouchIdsRef.current.delete(pointerId);
+    if (activePointerIdRef.current === pointerId) {
+      clearLongPressTimer();
+      activePointerIdRef.current = null;
+      startPosRef.current = null;
+    }
+    if (longPressTriggeredRef.current) {
+      clearClickGuardTimer();
+      clickGuardTimerRef.current = window.setTimeout(() => {
+        longPressTriggeredRef.current = false;
+        clickGuardTimerRef.current = null;
+      }, 450);
+    }
+  };
+
+  const triggerElement = mobileActionSheet
     ? React.cloneElement(children as React.ReactElement<Record<string, unknown>>, {
-        onTouchStart: (e: React.TouchEvent) => {
-          const orig = (children.props as Record<string, unknown>).onTouchStart as
-            | ((ev: React.TouchEvent) => void)
+        onPointerDown: (e: React.PointerEvent) => {
+          const orig = childProps.onPointerDown as
+            | ((ev: React.PointerEvent) => void)
             | undefined;
           orig?.(e);
-          const touch = e.touches[0];
-          if (!touch) return;
-          startPosRef.current = { x: touch.clientX, y: touch.clientY };
-          clearTimer();
+          if (e.pointerType !== 'touch') {
+            clearLongPressTimer();
+            longPressTriggeredRef.current = false;
+            return;
+          }
+          activeTouchIdsRef.current.add(e.pointerId);
+          // 过滤多指触控：多于一根手指时立即取消长按
+          if (activeTouchIdsRef.current.size > 1) {
+            clearLongPressTimer();
+            activePointerIdRef.current = null;
+            startPosRef.current = null;
+            return;
+          }
+          activePointerIdRef.current = e.pointerId;
+          startPosRef.current = { x: e.clientX, y: e.clientY };
+          longPressTriggeredRef.current = false;
+          clearClickGuardTimer();
+          clearLongPressTimer();
           longPressTimerRef.current = window.setTimeout(() => {
             longPressTimerRef.current = null;
-            setSheetOpen(true);
+            if (activeTouchIdsRef.current.size === 1) {
+              longPressTriggeredRef.current = true;
+              setSheetOpen(true);
+            }
           }, 500);
         },
-        onTouchMove: (e: React.TouchEvent) => {
-          const orig = (children.props as Record<string, unknown>).onTouchMove as
-            | ((ev: React.TouchEvent) => void)
+        onPointerMove: (e: React.PointerEvent) => {
+          const orig = childProps.onPointerMove as
+            | ((ev: React.PointerEvent) => void)
             | undefined;
           orig?.(e);
-          const touch = e.touches[0];
+          if (e.pointerType !== 'touch' || e.pointerId !== activePointerIdRef.current) return;
           const start = startPosRef.current;
-          if (touch && start && (Math.abs(touch.clientX - start.x) > 10 || Math.abs(touch.clientY - start.y) > 10)) {
-            clearTimer();
+          if (start && (Math.abs(e.clientX - start.x) > 10 || Math.abs(e.clientY - start.y) > 10)) {
+            clearLongPressTimer();
+            startPosRef.current = null;
           }
         },
-        onTouchEnd: (e: React.TouchEvent) => {
-          const orig = (children.props as Record<string, unknown>).onTouchEnd as
-            | ((ev: React.TouchEvent) => void)
+        onPointerUp: (e: React.PointerEvent) => {
+          const orig = childProps.onPointerUp as
+            | ((ev: React.PointerEvent) => void)
             | undefined;
           orig?.(e);
-          clearTimer();
+          if (e.pointerType === 'touch') {
+            releaseTouchPointer(e.pointerId);
+          }
         },
-        onTouchCancel: (e: React.TouchEvent) => {
-          const orig = (children.props as Record<string, unknown>).onTouchCancel as
-            | ((ev: React.TouchEvent) => void)
+        onPointerCancel: (e: React.PointerEvent) => {
+          const orig = childProps.onPointerCancel as
+            | ((ev: React.PointerEvent) => void)
             | undefined;
           orig?.(e);
-          clearTimer();
+          if (e.pointerType === 'touch') {
+            releaseTouchPointer(e.pointerId);
+          }
+        },
+        onContextMenu: (e: React.MouseEvent) => {
+          const orig = childProps.onContextMenu as
+            | ((ev: React.MouseEvent) => void)
+            | undefined;
+          const nativePtrType = (e.nativeEvent as PointerEvent & { pointerType?: string })
+            .pointerType;
+          const isTouchContextMenu =
+            longPressTriggeredRef.current ||
+            nativePtrType === 'touch' ||
+            (nativePtrType === undefined && activeTouchIdsRef.current.size > 0);
+          if (isTouchContextMenu) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+          }
+          orig?.(e);
+        },
+        onClick: (e: React.MouseEvent) => {
+          if (longPressTriggeredRef.current) {
+            longPressTriggeredRef.current = false;
+            clearClickGuardTimer();
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+          }
+          const orig = childProps.onClick as ((ev: React.MouseEvent) => void) | undefined;
+          orig?.(e);
         },
       })
     : children;
@@ -115,7 +197,7 @@ export function OrangeContextMenu({
           <ContextMenu.Content
             collisionPadding={12}
             className={cn(
-              'orange-popover-anim z-50 min-w-[180px] max-w-[280px] rounded-[17px] border border-[var(--orange-divider)]',
+              'orange-popover-anim z-50 max-h-[var(--radix-context-menu-content-available-height)] min-w-[180px] max-w-[280px] overflow-y-auto rounded-[17px] border border-[var(--orange-divider)]',
               'bg-[var(--orange-floating-surface)]/92 p-1.5 text-[var(--orange-text-primary)]',
               'shadow-[0_14px_38px_rgba(0,0,0,0.22)] backdrop-blur-xl',
               className,
@@ -159,7 +241,7 @@ export function OrangeContextMenu({
         </ContextMenu.Portal>
       </ContextMenu.Root>
 
-      {isTouchFallback && (
+      {mobileActionSheet && (
         <OrangeActionSheet
           open={sheetOpen}
           onOpenChange={setSheetOpen}

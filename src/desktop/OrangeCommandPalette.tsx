@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { cn } from '../components/cn.js';
+import { OrangePortalProvider } from '../components/OrangePortalContext.js';
 import { useModalDialogSync } from '../components/useModalDialogSync.js';
+import { useOrangeLocale } from '../theme/OrangeLocaleContext.js';
 import { formatShortcut, useOrangeRuntime } from '../theme/useOrangeRuntime.js';
 
 export interface OrangeCommandItem {
@@ -28,17 +30,31 @@ export function OrangeCommandPalette({
   open,
   onOpenChange,
   items,
-  placeholder = '搜索命令或跳转页面',
+  placeholder,
   enableGlobalShortcut = true,
 }: OrangeCommandPaletteProps) {
   const runtime = useOrangeRuntime();
+  const locale = useOrangeLocale();
+  const resolvedPlaceholder = placeholder ?? locale.commandPalette.searchPlaceholder;
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const [portalEl, setPortalEl] = useState<HTMLDialogElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const focusRafRef = useRef<number | null>(null);
+  const isComposingRef = useRef(false);
+  const compositionEndAtRef = useRef(0);
+  const lastNavWasKeyboardRef = useRef(false);
+  const lastPointerPosRef = useRef<{ x: number; y: number } | null>(null);
+  const suppressCloseCallbackRef = useRef(false);
   const titleId = useId();
   const listboxId = useId();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+
+  const setDialogRef = useCallback((el: HTMLDialogElement | null) => {
+    dialogRef.current = el;
+    setPortalEl(el);
+  }, []);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -52,6 +68,7 @@ export function OrangeCommandPalette({
 
   useEffect(() => {
     setActiveIndex(0);
+    lastNavWasKeyboardRef.current = false;
   }, [query, open]);
 
   useEffect(() => {
@@ -71,43 +88,107 @@ export function OrangeCommandPalette({
   }, [activeIndex, open, filtered.length]);
 
   useEffect(() => {
+    return () => {
+      if (focusRafRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(focusRafRef.current);
+        focusRafRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     if (!enableGlobalShortcut) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing || e.defaultPrevented || e.shiftKey || e.altKey) return;
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      if (
+        e.repeat ||
+        e.isComposing ||
+        e.keyCode === 229 ||
+        e.defaultPrevented ||
+        e.shiftKey ||
+        e.altKey
+      ) {
+        return;
+      }
+      const matchesMod =
+        runtime.os === 'macos' ? e.metaKey && !e.ctrlKey : e.metaKey || e.ctrlKey;
+      if (matchesMod && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         onOpenChange(!open);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [enableGlobalShortcut, open, onOpenChange]);
+  }, [enableGlobalShortcut, open, onOpenChange, runtime.os]);
 
   const handleAfterOpen = useCallback(() => {
+    suppressCloseCallbackRef.current = false;
     setQuery('');
-    requestAnimationFrame(() => inputRef.current?.focus());
+    if (focusRafRef.current !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(focusRafRef.current);
+      focusRafRef.current = null;
+    }
+    if (typeof requestAnimationFrame === 'function') {
+      focusRafRef.current = requestAnimationFrame(() => {
+        focusRafRef.current = null;
+        inputRef.current?.focus();
+      });
+    } else {
+      inputRef.current?.focus();
+    }
   }, []);
+
+  const handleSyncOpenChange = useCallback(
+    (next: boolean) => {
+      if (!next && suppressCloseCallbackRef.current) {
+        suppressCloseCallbackRef.current = false;
+        return;
+      }
+      onOpenChange(next);
+    },
+    [onOpenChange],
+  );
 
   const { handleClose, handleCancel } = useModalDialogSync({
     dialogRef,
     open,
-    onOpenChange,
+    onOpenChange: handleSyncOpenChange,
     lightDismiss: true,
     onAfterOpen: handleAfterOpen,
   });
 
   const handleSelect = (item: OrangeCommandItem) => {
+    const dialog = dialogRef.current;
+    // 先关闭原生 dialog 释放焦点，再执行回调避免焦点被关闭动画抢回
+    if (dialog && dialog.open) {
+      suppressCloseCallbackRef.current = true;
+      try {
+        dialog.close();
+      } catch {
+        suppressCloseCallbackRef.current = false;
+      }
+    }
     onOpenChange(false);
     item.onSelect();
   };
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.nativeEvent.isComposing || filtered.length === 0) return;
+    const nativeEvt = e.nativeEvent as KeyboardEvent & { keyCode?: number };
+    if (
+      nativeEvt.isComposing ||
+      isComposingRef.current ||
+      nativeEvt.keyCode === 229 ||
+      Date.now() - compositionEndAtRef.current < 80 ||
+      filtered.length === 0
+    ) {
+      return;
+    }
     if (e.key === 'ArrowDown') {
       e.preventDefault();
+      lastNavWasKeyboardRef.current = true;
       setActiveIndex((prev) => (prev + 1) % filtered.length);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
+      lastNavWasKeyboardRef.current = true;
       setActiveIndex((prev) => (prev - 1 + filtered.length) % filtered.length);
     } else if (e.key === 'Enter') {
       e.preventDefault();
@@ -122,84 +203,127 @@ export function OrangeCommandPalette({
 
   return (
     <dialog
-      ref={dialogRef}
+      ref={setDialogRef}
       aria-labelledby={titleId}
       onClose={handleClose}
       onCancel={handleCancel}
-      {...({ closedby: 'any' } as Record<string, string>)}
+      {...({ closedby: 'closerequest' } as Record<string, string>)}
       className="orange-dialog orange-command-palette w-[min(94vw,520px)] max-w-[520px] overflow-hidden rounded-[24px]"
     >
-      <h2 id={titleId} className="sr-only">
-        命令面板
-      </h2>
-      <div className="flex items-center gap-2.5 border-b border-[var(--orange-divider)] px-4 py-3 focus-within:border-[var(--orange-primary)]">
-        <Search className="h-4 w-4 shrink-0 text-[var(--orange-text-secondary)]" aria-hidden="true" />
-        <input
-          ref={inputRef}
-          type="text"
-          role="combobox"
-          aria-expanded={open}
-          aria-controls={listboxId}
-          aria-autocomplete="list"
-          aria-activedescendant={activeOptionId}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={handleInputKeyDown}
-          placeholder={placeholder}
-          aria-label={placeholder}
-          className="w-full rounded-md bg-transparent text-[15px] text-[var(--orange-text-primary)] placeholder:text-[var(--orange-text-hint)] focus-visible:outline-none"
-        />
-        <kbd className="shrink-0 rounded-md bg-[var(--orange-button-gray-fill)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--orange-text-secondary)]">
-          Esc
-        </kbd>
-      </div>
+      <OrangePortalProvider value={portalEl}>
+        <h2 id={titleId} className="sr-only">
+          {locale.commandPalette.title}
+        </h2>
+        <div className="flex items-center gap-2.5 border-b border-[var(--orange-divider)] px-4 py-3 focus-within:border-[var(--orange-primary)]">
+          <Search
+            className="h-4 w-4 shrink-0 text-[var(--orange-text-secondary)]"
+            aria-hidden="true"
+          />
+          <input
+            ref={inputRef}
+            type="text"
+            role="combobox"
+            aria-expanded={open}
+            aria-controls={listboxId}
+            aria-autocomplete="list"
+            aria-activedescendant={activeOptionId}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onCompositionStart={() => {
+              isComposingRef.current = true;
+            }}
+            onCompositionEnd={() => {
+              isComposingRef.current = false;
+              compositionEndAtRef.current = Date.now();
+            }}
+            onKeyDown={handleInputKeyDown}
+            placeholder={resolvedPlaceholder}
+            aria-label={resolvedPlaceholder}
+            className="w-full rounded-md bg-transparent text-[15px] text-[var(--orange-text-primary)] placeholder:text-[var(--orange-text-hint)] focus-visible:outline-none"
+          />
+          <kbd
+            title={locale.commandPalette.closeHint}
+            className="shrink-0 rounded-md bg-[var(--orange-button-gray-fill)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--orange-text-secondary)]"
+          >
+            Esc
+          </kbd>
+        </div>
 
-      <div id={listboxId} role="listbox" aria-label="命令列表" className="max-h-[340px] overflow-y-auto p-2">
-        {filtered.length === 0 ? (
-          <div className="py-8 text-center text-[13px] text-[var(--orange-text-secondary)]">
-            无匹配命令
-          </div>
-        ) : (
-          filtered.map((item, idx) => {
-            const active = idx === safeActiveIndex;
-            return (
-              <button
-                key={item.id}
-                id={`${listboxId}-opt-${item.id}`}
-                ref={(el) => {
-                  itemRefs.current[idx] = el;
-                }}
-                type="button"
-                role="option"
-                aria-selected={active}
-                onMouseEnter={() => setActiveIndex(idx)}
-                onClick={() => handleSelect(item)}
-                className={cn(
-                  'flex w-full items-center justify-between gap-2 rounded-[12px] px-3 py-2.5 text-left transition-colors',
-                  active
-                    ? 'bg-[var(--orange-primary)]/12 text-[var(--orange-primary)]'
-                    : 'text-[var(--orange-text-primary)] hover:bg-[var(--orange-button-gray-fill)]',
-                )}
-              >
-                <span className="flex min-w-0 items-center gap-2.5">
-                  {item.icon && <span className="shrink-0">{item.icon}</span>}
-                  <span className="truncate text-[14px] font-medium">{item.label}</span>
-                  {item.group && (
-                    <span className="shrink-0 rounded-md bg-[var(--orange-button-gray-fill)] px-1.5 py-0.5 text-[11px] text-[var(--orange-text-secondary)]">
-                      {item.group}
-                    </span>
+        <div
+          id={listboxId}
+          role="listbox"
+          aria-label={locale.commandPalette.title}
+          className="max-h-[340px] overflow-y-auto p-2"
+        >
+          {filtered.length === 0 ? (
+            <div className="py-8 text-center text-[13px] text-[var(--orange-text-secondary)]">
+              {locale.commandPalette.empty}
+            </div>
+          ) : (
+            filtered.map((item, idx) => {
+              const active = idx === safeActiveIndex;
+              return (
+                <button
+                  key={item.id}
+                  id={`${listboxId}-opt-${item.id}`}
+                  ref={(el) => {
+                    itemRefs.current[idx] = el;
+                  }}
+                  type="button"
+                  tabIndex={-1}
+                  role="option"
+                  aria-selected={active}
+                  onMouseEnter={(e) => {
+                    const prev = lastPointerPosRef.current;
+                    lastPointerPosRef.current = { x: e.clientX, y: e.clientY };
+                    if (
+                      lastNavWasKeyboardRef.current &&
+                      (!prev || (prev.x === e.clientX && prev.y === e.clientY))
+                    ) {
+                      return;
+                    }
+                    lastNavWasKeyboardRef.current = false;
+                    setActiveIndex(idx);
+                  }}
+                  onMouseMove={(e) => {
+                    const prev = lastPointerPosRef.current;
+                    if (prev && prev.x === e.clientX && prev.y === e.clientY) {
+                      return;
+                    }
+                    lastPointerPosRef.current = { x: e.clientX, y: e.clientY };
+                    lastNavWasKeyboardRef.current = false;
+                    if (activeIndex !== idx) {
+                      setActiveIndex(idx);
+                    }
+                  }}
+                  onClick={() => handleSelect(item)}
+                  className={cn(
+                    'flex w-full items-center justify-between gap-2 rounded-[12px] px-3 py-2.5 text-left transition-colors',
+                    active
+                      ? 'bg-[var(--orange-primary)]/12 text-[var(--orange-primary)]'
+                      : 'text-[var(--orange-text-primary)] hover:bg-[var(--orange-button-gray-fill)]',
                   )}
-                </span>
-                {item.shortcut && (
-                  <kbd className="shrink-0 rounded-md bg-[var(--orange-button-gray-fill)] px-1.5 py-0.5 text-[11px] text-[var(--orange-text-secondary)]">
-                    {formatShortcut(item.shortcut, runtime.os)}
-                  </kbd>
-                )}
-              </button>
-            );
-          })
-        )}
-      </div>
+                >
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    {item.icon && <span className="shrink-0">{item.icon}</span>}
+                    <span className="truncate text-[14px] font-medium">{item.label}</span>
+                    {item.group && (
+                      <span className="shrink-0 rounded-md bg-[var(--orange-button-gray-fill)] px-1.5 py-0.5 text-[11px] text-[var(--orange-text-secondary)]">
+                        {item.group}
+                      </span>
+                    )}
+                  </span>
+                  {item.shortcut && (
+                    <kbd className="shrink-0 rounded-md bg-[var(--orange-button-gray-fill)] px-1.5 py-0.5 text-[11px] text-[var(--orange-text-secondary)]">
+                      {formatShortcut(item.shortcut, runtime.os)}
+                    </kbd>
+                  )}
+                </button>
+              );
+            })
+          )}
+        </div>
+      </OrangePortalProvider>
     </dialog>
   );
 }

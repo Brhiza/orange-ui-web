@@ -298,7 +298,7 @@ export const OrangeLabeledSlider = /*#__PURE__*/ React.forwardRef<HTMLDivElement
             ref={inputRef}
             type="text"
             inputMode="decimal"
-            aria-label={`输入${label}数值`}
+            aria-label={locale.slider.inputLabel(label)}
             value={draft}
             onChange={(e) => {
               dirtyRef.current = true;
@@ -345,8 +345,8 @@ export const OrangeLabeledSlider = /*#__PURE__*/ React.forwardRef<HTMLDivElement
             ref={valuePillRef as React.RefObject<HTMLButtonElement>}
             type="button"
             onClick={openEditor}
-            title="点击输入数值，悬停滚轮微调（按住 Shift 更精细）"
-            aria-label={`${label}当前值 ${display}，点击输入`}
+            title={locale.slider.hintWheel}
+            aria-label={locale.slider.valueTrigger(label, display)}
             className={cn(
               'cursor-ns-resize rounded px-1 py-0.5 text-right text-[11px] font-medium tabular-nums whitespace-nowrap transition-colors hover:bg-[var(--orange-button-gray-fill)]',
               isModified ? 'text-[var(--orange-primary)]' : 'text-[var(--orange-text-primary)]',
@@ -420,7 +420,7 @@ export const OrangeLabeledSlider = /*#__PURE__*/ React.forwardRef<HTMLDivElement
                   type="button"
                   onClick={reset}
                   title={locale.forms.resetValue}
-                  aria-label={`复位${label}`}
+                  aria-label={locale.slider.resetLabel(label)}
                   className="orange-press-toolbar rounded-full p-0.5 text-[var(--orange-text-tertiary)] hover:text-[var(--orange-primary)] transition-colors"
                 >
                   <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
@@ -453,7 +453,7 @@ export const OrangeLabeledSlider = /*#__PURE__*/ React.forwardRef<HTMLDivElement
                 type="button"
                 onClick={reset}
                 title={locale.forms.resetValue}
-                aria-label={`复位${label}`}
+                aria-label={locale.slider.resetLabel(label)}
                 className="orange-press-toolbar rounded-full p-0.5 text-[var(--orange-text-tertiary)] hover:text-[var(--orange-primary)] transition-colors"
               >
                 <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />

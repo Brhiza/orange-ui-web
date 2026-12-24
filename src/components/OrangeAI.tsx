@@ -3,6 +3,7 @@ import { AlertCircle, AlertTriangle, ArrowUp, CheckCircle2, Info, Square } from 
 import { cn } from './cn.js';
 import { OrangeGlassSurface } from '../glass/OrangeGlassSurface.js';
 import { useOrangeLocale } from '../theme/OrangeLocaleContext.js';
+import { useOrangeWindow } from '../theme/useOrangeWindow.js';
 
 export interface OrangeComposerBarProps {
   value: string;
@@ -11,6 +12,8 @@ export interface OrangeComposerBarProps {
   onStop?: () => void;
   isGenerating?: boolean;
   placeholder?: string;
+  /** 输入框上方快捷操作槽位（如提示词胶囊、模型切换）。 */
+  quickActions?: React.ReactNode;
   leadingActions?: React.ReactNode;
   trailingActions?: React.ReactNode;
   footerHint?: React.ReactNode;
@@ -22,7 +25,7 @@ export interface OrangeComposerBarProps {
 }
 
 /**
- * AI 对话底部悬浮输入栏（自动增高 + 中文输入法 `isComposing` 与 80ms 保护窗口 + 防连击提交 + 发送/停止流式生成）。
+ * AI 对话底部悬浮输入栏（自动增高 + 折叠屏动态最大高度 + 中文输入法 `isComposing` 与 80ms 保护窗口 + 防连击提交 + 发送/停止流式生成）。
  */
 export const OrangeComposerBar = /*#__PURE__*/ React.forwardRef<HTMLTextAreaElement, OrangeComposerBarProps>(
   (
@@ -33,18 +36,24 @@ export const OrangeComposerBar = /*#__PURE__*/ React.forwardRef<HTMLTextAreaElem
       onStop,
       isGenerating = false,
       placeholder,
+      quickActions,
       leadingActions,
       trailingActions,
       footerHint,
       disabled = false,
       maxLength,
       onPaste,
-      'aria-label': ariaLabel = '对话输入框',
+      'aria-label': ariaLabel,
       className,
     },
     ref,
   ) => {
     const locale = useOrangeLocale();
+    const win = useOrangeWindow();
+    const maxHeightPx = win.posture === 'tabletop' ? 180 : win.isCompactHeight ? 96 : 128;
+    const maxHeightRef = useRef(maxHeightPx);
+    maxHeightRef.current = maxHeightPx;
+
     const textareaRef = useRef<HTMLTextAreaElement | null>(null);
     const isComposingRef = useRef(false);
     const compositionEndAtRef = useRef(0);
@@ -62,13 +71,13 @@ export const OrangeComposerBar = /*#__PURE__*/ React.forwardRef<HTMLTextAreaElem
       const el = textareaRef.current;
       if (!el) return;
       el.style.height = 'auto';
-      el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
+      el.style.height = `${Math.min(el.scrollHeight, maxHeightRef.current)}px`;
     };
 
     useLayoutEffect(() => {
       lastSubmitAtRef.current = 0;
       resizeTextarea();
-    }, [value]);
+    }, [value, maxHeightPx]);
 
     useLayoutEffect(() => {
       const el = textareaRef.current;
@@ -115,6 +124,11 @@ export const OrangeComposerBar = /*#__PURE__*/ React.forwardRef<HTMLTextAreaElem
           className,
         )}
       >
+        {quickActions && (
+          <div className="orange-no-scrollbar mb-1.5 flex items-center gap-1.5 overflow-x-auto px-1">
+            {quickActions}
+          </div>
+        )}
         <div className="flex items-end gap-2">
           {leadingActions && <div className="flex shrink-0 items-center pb-0.5">{leadingActions}</div>}
           <textarea
@@ -134,8 +148,9 @@ export const OrangeComposerBar = /*#__PURE__*/ React.forwardRef<HTMLTextAreaElem
             }}
             onKeyDown={handleKeyDown}
             placeholder={placeholder ?? locale.ai.inputPlaceholder}
-            aria-label={ariaLabel}
-            className="max-h-[128px] min-h-[36px] w-full min-w-0 resize-none bg-transparent px-1.5 py-1.5 text-[14px] leading-[1.5] text-[var(--orange-text-primary)] placeholder:text-[var(--orange-text-hint)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45"
+            aria-label={ariaLabel ?? locale.ai.inputLabel}
+            style={{ maxHeight: `${maxHeightPx}px` }}
+            className="min-h-[36px] w-full min-w-0 resize-none bg-transparent px-1.5 py-1.5 text-[14px] leading-[1.5] text-[var(--orange-text-primary)] placeholder:text-[var(--orange-text-hint)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45"
           />
           {trailingActions && <div className="flex shrink-0 items-center pb-0.5">{trailingActions}</div>}
           {isGenerating && onStop ? (

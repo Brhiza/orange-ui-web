@@ -216,10 +216,12 @@ export function OrangeDonutChart({
   size = 136,
   strokeWidth = 14,
   onSelect,
-  'aria-label': ariaLabel = '环形占比图',
+  'aria-label': ariaLabel,
   className,
 }: OrangeDonutChartProps) {
+  const locale = useOrangeLocale();
   const [activeId, setActiveId] = useState<string | null>(null);
+  const resolvedAriaLabel = ariaLabel ?? locale.charts.donutChartLabel;
   const safeSize = Number.isFinite(size) && size > 16 ? size : 136;
   const safeStrokeInput = Number.isFinite(strokeWidth) ? strokeWidth : 14;
   const safeStroke = Math.min(Math.max(2, safeStrokeInput), safeSize / 3);
@@ -244,7 +246,7 @@ export function OrangeDonutChart({
   return (
     <div
       role="figure"
-      aria-label={ariaLabel}
+      aria-label={resolvedAriaLabel}
       className={cn(
         'flex flex-wrap items-center gap-5 rounded-[var(--orange-radius-card)] border border-[var(--orange-card-border)] bg-[var(--orange-card-surface)] p-4',
         className,
@@ -501,7 +503,7 @@ export function OrangeHeatmapGrid({
                 key={cell.id}
                 type="button"
                 title={titleText}
-                aria-label={cell.label ? `${cell.label} ${val}` : `数值 ${val}`}
+                aria-label={cell.label ? `${cell.label} ${val}` : `${locale.charts.heatmapLabel} ${val}`}
                 onClick={() => onCellClick(cell)}
                 className={cn(
                   'aspect-square w-full rounded-[4px] transition-transform hover:scale-110',
@@ -521,11 +523,11 @@ export function OrangeHeatmapGrid({
       </div>
       {showLegend && (
         <div className="flex items-center justify-end gap-1.5 text-[11px] text-[var(--orange-text-tertiary)]">
-          <span>低</span>
+          <span className="tabular-nums">0</span>
           {([0, 1, 2, 3, 4] as const).map((lv) => (
             <span key={lv} className={cn('h-3 w-3 rounded-[3px]', HEATMAP_OPACITY[lv])} />
           ))}
-          <span>高</span>
+          <span className="tabular-nums">{rawMax}</span>
         </div>
       )}
     </div>

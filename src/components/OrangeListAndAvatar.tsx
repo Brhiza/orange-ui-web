@@ -91,104 +91,133 @@ export interface OrangeListItemProps {
   className?: string;
 }
 
-export function OrangeListItem({
-  title,
-  overline,
-  subtitle,
-  metaText,
-  leading,
-  trailing,
-  badgeCount,
-  selected = false,
-  showChevron = false,
-  disabled = false,
-  onClick,
-  className,
-}: OrangeListItemProps) {
-  const interactive = Boolean(onClick) && !disabled;
+export const OrangeListItem = /*#__PURE__*/ React.forwardRef<HTMLElement, OrangeListItemProps>(
+  (
+    {
+      title,
+      overline,
+      subtitle,
+      metaText,
+      leading,
+      trailing,
+      badgeCount,
+      selected = false,
+      showChevron = false,
+      disabled = false,
+      onClick,
+      className,
+    },
+    ref,
+  ) => {
+    const interactive = Boolean(onClick) && !disabled;
 
-  const baseClass = cn(
-    'flex min-h-[var(--orange-list-min-h)] w-full items-center justify-between gap-3 rounded-[var(--orange-radius-card)] px-[var(--orange-card-pad-x)] py-[var(--orange-card-pad-y)] text-left transition-colors',
-    selected ? 'bg-[var(--orange-primary)]/10' : 'bg-[var(--orange-card-surface)]',
-    interactive && 'orange-press-card cursor-pointer hover:bg-[var(--orange-card-hover)]',
-    disabled && 'opacity-45',
-    className,
-  );
+    const baseClass = cn(
+      'flex min-h-[var(--orange-list-min-h)] w-full items-center justify-between gap-3 rounded-[var(--orange-radius-card)] px-[var(--orange-card-pad-x)] py-[var(--orange-card-pad-y)] text-left transition-colors',
+      selected ? 'bg-[var(--orange-primary)]/10' : 'bg-[var(--orange-card-surface)]',
+      interactive && 'orange-press-card cursor-pointer hover:bg-[var(--orange-card-hover)]',
+      disabled && 'opacity-45',
+      className,
+    );
 
-  const labelBlock = (
-    <div className="min-w-0 flex-1">
-      {overline && (
-        <div className="truncate text-[11px] font-medium text-[var(--orange-text-tertiary)]">
-          {overline}
-        </div>
-      )}
-      <div
-        className={cn(
-          'truncate text-[15px] font-medium leading-[21px]',
-          selected ? 'text-[var(--orange-primary)]' : 'text-[var(--orange-text-primary)]',
+    const labelBlock = (
+      <div className="min-w-0 flex-1">
+        {overline && (
+          <div className="truncate text-[11px] font-medium text-[var(--orange-text-tertiary)]">
+            {overline}
+          </div>
         )}
-      >
-        {title}
-      </div>
-      {subtitle && (
-        <div className="mt-0.5 truncate text-[12px] leading-[17px] text-[var(--orange-text-secondary)]">
-          {subtitle}
-        </div>
-      )}
-    </div>
-  );
-
-  // Use stretched-link button so leading avatars, gaps, and chevron stay clickable without nested interactive elements
-  if (onClick && (trailing || leading)) {
-    return (
-      <div
-        aria-current={selected ? 'true' : undefined}
-        aria-disabled={disabled || undefined}
-        className={cn('relative', baseClass)}
-      >
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          {leading && (
-            <div className="pointer-events-none relative z-10 shrink-0 [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_input]:pointer-events-auto [&_label]:pointer-events-auto [&_select]:pointer-events-auto">
-              {leading}
-            </div>
+        <div
+          className={cn(
+            'truncate text-[15px] font-medium leading-[21px]',
+            selected ? 'text-[var(--orange-primary)]' : 'text-[var(--orange-text-primary)]',
           )}
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={onClick}
-            className="min-w-0 flex-1 rounded-lg text-left after:absolute after:inset-0 after:rounded-[var(--orange-radius-card)] after:content-[''] focus-visible:outline-offset-[-2px] disabled:cursor-not-allowed"
-          >
-            {labelBlock}
-          </button>
+        >
+          {title}
         </div>
-        <div className="pointer-events-none flex shrink-0 items-center gap-2">
-          {metaText && (
-            <span className="text-[12px] tabular-nums text-[var(--orange-text-tertiary)]">
-              {metaText}
-            </span>
-          )}
-          {badgeCount !== undefined && badgeCount > 0 && <OrangeBadge count={badgeCount} />}
-          {trailing && (
-            <div className="relative z-10 [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_input]:pointer-events-auto [&_label]:pointer-events-auto [&_select]:pointer-events-auto">
-              {trailing}
-            </div>
-          )}
-          {showChevron && <ChevronRight className="h-4 w-4 text-[var(--orange-text-tertiary)]" aria-hidden="true" />}
-        </div>
+        {subtitle && (
+          <div className="mt-0.5 truncate text-[12px] leading-[17px] text-[var(--orange-text-secondary)]">
+            {subtitle}
+          </div>
+        )}
       </div>
     );
-  }
 
-  if (onClick) {
+    // Use stretched-link button so leading avatars, gaps, and chevron stay clickable without nested interactive elements
+    if (onClick && (trailing || leading)) {
+      return (
+        <div
+          ref={ref as React.Ref<HTMLDivElement>}
+          aria-current={selected ? 'true' : undefined}
+          aria-disabled={disabled || undefined}
+          className={cn('relative', baseClass)}
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            {leading && (
+              <div className="pointer-events-none relative z-10 shrink-0 [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_input]:pointer-events-auto [&_label]:pointer-events-auto [&_select]:pointer-events-auto">
+                {leading}
+              </div>
+            )}
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={onClick}
+              className="min-w-0 flex-1 rounded-lg text-left after:absolute after:inset-0 after:rounded-[var(--orange-radius-card)] after:content-[''] focus-visible:outline-offset-[-2px] disabled:cursor-not-allowed"
+            >
+              {labelBlock}
+            </button>
+          </div>
+          <div className="pointer-events-none flex shrink-0 items-center gap-2">
+            {metaText && (
+              <span className="text-[12px] tabular-nums text-[var(--orange-text-tertiary)]">
+                {metaText}
+              </span>
+            )}
+            {badgeCount !== undefined && badgeCount > 0 && <OrangeBadge count={badgeCount} />}
+            {trailing && (
+              <div className="relative z-10 [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_input]:pointer-events-auto [&_label]:pointer-events-auto [&_select]:pointer-events-auto">
+                {trailing}
+              </div>
+            )}
+            {showChevron && <ChevronRight className="h-4 w-4 text-[var(--orange-text-tertiary)]" aria-hidden="true" />}
+          </div>
+        </div>
+      );
+    }
+
+    if (onClick) {
+      return (
+        <button
+          ref={ref as React.Ref<HTMLButtonElement>}
+          type="button"
+          disabled={disabled}
+          aria-current={selected ? 'true' : undefined}
+          onClick={onClick}
+          className={cn(baseClass, 'disabled:cursor-not-allowed')}
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-3">{labelBlock}</div>
+          <div className="flex shrink-0 items-center gap-2">
+            {metaText && (
+              <span className="text-[12px] tabular-nums text-[var(--orange-text-tertiary)]">
+                {metaText}
+              </span>
+            )}
+            {badgeCount !== undefined && badgeCount > 0 && <OrangeBadge count={badgeCount} />}
+            {showChevron && <ChevronRight className="h-4 w-4 text-[var(--orange-text-tertiary)]" aria-hidden="true" />}
+          </div>
+        </button>
+      );
+    }
+
     return (
-      <button
-        type="button"
-        disabled={disabled}
+      <div
+        ref={ref as React.Ref<HTMLDivElement>}
         aria-current={selected ? 'true' : undefined}
-        onClick={onClick}
-        className={cn(baseClass, 'disabled:cursor-not-allowed')}
+        className={baseClass}
       >
-        <div className="flex min-w-0 flex-1 items-center gap-3">{labelBlock}</div>
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          {leading && <div className="shrink-0">{leading}</div>}
+          {labelBlock}
+        </div>
         <div className="flex shrink-0 items-center gap-2">
           {metaText && (
             <span className="text-[12px] tabular-nums text-[var(--orange-text-tertiary)]">
@@ -196,31 +225,14 @@ export function OrangeListItem({
             </span>
           )}
           {badgeCount !== undefined && badgeCount > 0 && <OrangeBadge count={badgeCount} />}
+          {trailing}
           {showChevron && <ChevronRight className="h-4 w-4 text-[var(--orange-text-tertiary)]" aria-hidden="true" />}
         </div>
-      </button>
+      </div>
     );
-  }
-
-  return (
-    <div aria-current={selected ? 'true' : undefined} className={baseClass}>
-      <div className="flex min-w-0 flex-1 items-center gap-3">
-        {leading && <div className="shrink-0">{leading}</div>}
-        {labelBlock}
-      </div>
-      <div className="flex shrink-0 items-center gap-2">
-        {metaText && (
-          <span className="text-[12px] tabular-nums text-[var(--orange-text-tertiary)]">
-            {metaText}
-          </span>
-        )}
-        {badgeCount !== undefined && badgeCount > 0 && <OrangeBadge count={badgeCount} />}
-        {trailing}
-        {showChevron && <ChevronRight className="h-4 w-4 text-[var(--orange-text-tertiary)]" aria-hidden="true" />}
-      </div>
-    </div>
-  );
-}
+  },
+);
+OrangeListItem.displayName = 'OrangeListItem';
 
 const AVATAR_SIZE: Record<'sm' | 'md' | 'lg', number> = {
   sm: 30,

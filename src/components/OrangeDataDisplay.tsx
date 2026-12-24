@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronLeft, ChevronRight, Copy } from 'lucide-react';
 import { cn } from './cn.js';
+import { OrangeCheckbox } from './OrangeControls.js';
 import { OrangeEmptyState, OrangeSkeletonCard } from './OrangeFeedback.js';
+import { useControllableState } from './useControllableState.js';
 import { useScrollEdgeFade } from './useScrollEdgeFade.js';
 import { useOrangeWindow } from '../theme/useOrangeWindow.js';
 import { useOrangeLocale } from '../theme/OrangeLocaleContext.js';
@@ -46,11 +48,18 @@ export interface OrangeColumnDef<T> {
   align?: 'left' | 'right' | 'center';
   sortable?: boolean;
   hideOnMobile?: boolean;
+  /** 列宽档位优先级：1 核心常显，2 展开屏/平板（>=520px）显示，3 桌面宽屏（>=900px）显示；旧 `hideOnMobile: true` 默认等价 2。 */
+  priority?: 1 | 2 | 3;
   width?: string;
   maxWidth?: string;
   wrap?: boolean;
   sortValue?: (row: T) => string | number | null | undefined;
   render?: (row: T) => React.ReactNode;
+}
+
+function resolveColumnPriority<T>(col: OrangeColumnDef<T>): 1 | 2 | 3 {
+  if (col.priority !== undefined) return col.priority;
+  return col.hideOnMobile ? 2 : 1;
 }
 
 export function compareSortValues(
@@ -85,6 +94,8 @@ export interface OrangeDataTableProps<T> {
   rowKey: (row: T, index: number) => string;
   label?: string;
   mobileMode?: 'cards' | 'scroll';
+  /** 横向溢出或窄于桌面档位时吸顶首列（若开启勾选列则同步吸顶勾选列）。 */
+  stickyFirstColumn?: boolean;
   onRowClick?: (row: T) => void;
   emptyTitle?: string;
   loading?: boolean;
@@ -92,6 +103,21 @@ export interface OrangeDataTableProps<T> {
   defaultPageSize?: number;
   pageSizeOptions?: number[];
   defaultSort?: { key: string; dir: 'asc' | 'desc' };
+  /** 后端排序模式：开启后跳过客户端排序，交由 `onSortChange` 处理。 */
+  manualSort?: boolean;
+  sort?: { key: string; dir: 'asc' | 'desc' } | null;
+  onSortChange?: (sort: { key: string; dir: 'asc' | 'desc' } | null) => void;
+  /** 后端分页模式：开启后直接使用传入 `data` 与 `totalItems`，交由 `onPageChange` 切换。 */
+  manualPagination?: boolean;
+  page?: number;
+  pageSize?: number;
+  totalItems?: number;
+  onPageChange?: (page: number) => void;
+  /** 启用行勾选与当前页全选/半选。 */
+  selectable?: boolean;
+  selectedRowKeys?: string[];
+  defaultSelectedRowKeys?: string[];
+  onSelectedRowKeysChange?: (keys: string[]) => void;
   maxHeight?: string | number;
   className?: string;
 }
@@ -119,34 +145,95 @@ export function paginateItems<T>(items: T[], page: number, pageSize: number): Pa
   };
 }
 
-export function OrangeDataTable<T>({
-  data,
-  columns,
-  rowKey,
-  label = '数据表格',
-  mobileMode = 'cards',
-  onRowClick,
-  emptyTitle,
-  loading = false,
-  pagination = true,
-  defaultPageSize = 20,
-  pageSizeOptions = [20, 50, 100],
-  defaultSort,
-  maxHeight,
-  className,
-}: OrangeDataTableProps<T>) {
+function OrangeDataTableInner<T>(
+  {
+    data,
+    columns,
+    rowKey,
+    label,
+    mobileMode = 'cards',
+    stickyFirstColumn = false,
+    onRowClick,
+    emptyTitle,
+    loading = false,
+    pagination = true,
+    defaultPageSize = 20,
+    pageSizeOptions = [20, 50, 100],
+    defaultSort,
+    manualSort = false,
+    sort: controlledSort,
+    onSortChange,
+    manualPagination = false,
+    page: controlledPage,
+    pageSize: controlledPageSize,
+    totalItems,
+    onPageChange,
+    selectable = false,
+    selectedRowKeys,
+    defaultSelectedRowKeys,
+    onSelectedRowKeysChange,
+    maxHeight,
+    className,
+  }: OrangeDataTableProps<T>,
+  ref: React.ForwardedRef<HTMLDivElement>,
+) {
   const locale = useOrangeLocale();
-  const win = useOrangeWindow();
-  const [sortState, setSortState] = useState<{ key: string; dir: 'asc' | 'desc' } | null>(defaultSort ?? null);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(defaultPageSize);
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const tableScrollRef = useRef<HTMLDivElement | null>(null);
+  const win = useOrangeWindow(undefined, wrapperRef);
+  const [hasHorizontalOverflow, setHasHorizontalOverflow] = useState(false);
+
+  const setWrapperRef = (el: HTMLDivElement | null) => {
+    wrapperRef.current = el;
+    if (typeof ref === 'function') ref(el);
+    else if (ref) ref.current = el;
+  };
+
+  const [sortState, setSortState] = useControllableState<{ key: string; dir: 'asc' | 'desc' } | null>({
+    value: controlledSort,
+    defaultValue: defaultSort ?? null,
+    onChange: onSortChange,
+  });
+  const [currentPage, setCurrentPage] = useControllableState<number>({
+    value: controlledPage,
+    defaultValue: 1,
+    onChange: onPageChange,
+  });
+  const [internalPageSize, setInternalPageSize] = useState(defaultPageSize);
+  const [selectedKeys, setSelectedKeys] = useControllableState<string[]>({
+    value: selectedRowKeys,
+    defaultValue: defaultSelectedRowKeys ?? [],
+    onChange: onSelectedRowKeysChange,
+  });
+
+  const effectivePageSize =
+    Math.max(
+      1,
+      Math.floor(
+        Number.isFinite(controlledPageSize ?? internalPageSize)
+          ? (controlledPageSize ?? internalPageSize)
+          : 20,
+      ) || 20,
+    );
+  const resolvedLabel = label ?? locale.dataTable.tableLabel;
+  const isSortControlled = controlledSort !== undefined;
 
   const defaultSortKey = defaultSort?.key ?? '';
   const defaultSortDir = defaultSort?.dir ?? '';
+  const didMountSortRef = useRef(false);
   useEffect(() => {
-    setSortState(defaultSortKey && defaultSortDir ? { key: defaultSortKey, dir: defaultSortDir as 'asc' | 'desc' } : null);
-    setPage(1);
-  }, [defaultSortKey, defaultSortDir]);
+    if (!didMountSortRef.current) {
+      didMountSortRef.current = true;
+      return;
+    }
+    if (isSortControlled) return;
+    setSortState(
+      defaultSortKey && defaultSortDir
+        ? { key: defaultSortKey, dir: defaultSortDir as 'asc' | 'desc' }
+        : null,
+    );
+    setCurrentPage(1);
+  }, [defaultSortKey, defaultSortDir, isSortControlled, setSortState, setCurrentPage]);
 
   const sortKey = sortState?.key ?? '';
   const sortDir = sortState?.dir ?? 'asc';
@@ -155,7 +242,7 @@ export function OrangeDataTable<T>({
 
   // Schwartzian transform: pre-extract sort values once per row and avoid re-sorting on fresh `columns` literals
   const sortedData = useMemo(() => {
-    if (!sortKey) return data;
+    if (manualSort || !sortKey) return data;
     const decorated = data.map((row) => ({
       row,
       val: activeSortValueFn
@@ -164,30 +251,96 @@ export function OrangeDataTable<T>({
     }));
     decorated.sort((a, b) => compareSortValues(a.val, b.val, sortDir));
     return decorated.map((item) => item.row);
-  }, [data, sortKey, sortDir, activeSortValueFn]);
+  }, [manualSort, data, sortKey, sortDir, activeSortValueFn]);
 
   const paged = useMemo(() => {
     if (!pagination) {
+      const total =
+        totalItems !== undefined && Number.isFinite(totalItems)
+          ? Math.max(0, Math.floor(totalItems))
+          : sortedData.length;
       return {
         page: 1,
         pageSize: sortedData.length || 1,
-        total: sortedData.length,
+        total,
         totalPages: 1,
         items: sortedData,
       };
     }
-    return paginateItems(sortedData, page, pageSize);
-  }, [pagination, sortedData, page, pageSize]);
+    if (manualPagination) {
+      const total =
+        totalItems !== undefined && Number.isFinite(totalItems)
+          ? Math.max(0, Math.floor(totalItems))
+          : sortedData.length;
+      const totalPages = Math.max(1, Math.ceil(total / effectivePageSize));
+      const safePage = Math.min(
+        Math.max(1, Math.floor(Number.isFinite(currentPage) ? currentPage : 1) || 1),
+        totalPages,
+      );
+      return {
+        page: safePage,
+        pageSize: effectivePageSize,
+        total,
+        totalPages,
+        items: sortedData,
+      };
+    }
+    return paginateItems(sortedData, currentPage, effectivePageSize);
+  }, [pagination, manualPagination, sortedData, currentPage, effectivePageSize, totalItems]);
 
   // Reset stale out-of-range page whenever data shrinks
   useEffect(() => {
-    if (page > paged.totalPages) {
-      setPage(paged.totalPages);
+    if (manualPagination && totalItems === undefined) return;
+    if (currentPage > paged.totalPages) {
+      setCurrentPage(paged.totalPages);
     }
-  }, [page, paged.totalPages]);
+  }, [manualPagination, totalItems, currentPage, paged.totalPages, setCurrentPage]);
+
+  const isCompactContainer = win.width < 520;
+  const isMediumContainer = win.width >= 520 && win.width < 900;
+  const isCardMode = mobileMode === 'cards' && isCompactContainer;
+
+  const visibleColumns = useMemo(() => {
+    if (isCardMode) {
+      const core = columns.filter((c) => resolveColumnPriority(c) === 1);
+      return core.length > 0 ? core : columns;
+    }
+    if (isCompactContainer || isMediumContainer) {
+      const filtered = columns.filter((c) => resolveColumnPriority(c) < 3);
+      return filtered.length > 0 ? filtered : columns;
+    }
+    return columns;
+  }, [columns, isCardMode, isCompactContainer, isMediumContainer]);
+
+  const hiddenColumnCount = Math.max(0, columns.length - visibleColumns.length);
+
+  const isEmpty = data.length === 0;
+
+  // Measure horizontal scroll overflow only when stickyFirstColumn is requested
+  useEffect(() => {
+    if (!stickyFirstColumn || isCardMode || loading || isEmpty) {
+      setHasHorizontalOverflow(false);
+      return;
+    }
+    const el = tableScrollRef.current;
+    if (!el) return;
+    const measure = () => {
+      const next = el.scrollWidth > el.clientWidth + 1;
+      setHasHorizontalOverflow((prev) => (prev === next ? prev : next));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    const tableEl = el.firstElementChild;
+    if (tableEl) ro.observe(tableEl);
+    return () => ro.disconnect();
+  }, [stickyFirstColumn, isCardMode, loading, isEmpty, visibleColumns.length, paged.items.length, win.width]);
+
+  const selectedSet = useMemo(() => new Set(selectedKeys), [selectedKeys]);
 
   const toggleSort = (key: string) => {
-    setPage(1);
+    setCurrentPage(1);
     setSortState((prev) => {
       if (!prev || prev.key !== key) return { key, dir: 'asc' };
       if (defaultSort && key === defaultSort.key) {
@@ -200,34 +353,90 @@ export function OrangeDataTable<T>({
 
   if (loading) {
     return (
-      <div className={cn('flex flex-col gap-2.5', className)} aria-busy="true">
+      <div ref={setWrapperRef} className={cn('flex flex-col gap-2.5', className)} aria-busy="true">
         <OrangeSkeletonCard lines={4} />
       </div>
     );
   }
 
   if (data.length === 0) {
-    return <OrangeEmptyState title={emptyTitle ?? locale.dataTable.empty} className={className} />;
+    return (
+      <div ref={setWrapperRef} className={cn('w-full min-w-0', className)}>
+        <OrangeEmptyState title={emptyTitle ?? locale.dataTable.empty} />
+      </div>
+    );
   }
 
   const sortableCols = columns.filter((c) => c.sortable);
   const sortChangedFromDefault = Boolean(
     sortState && (sortState.key !== defaultSort?.key || sortState.dir !== defaultSort?.dir),
   );
-  const minOptionSize = pageSizeOptions.length > 0 ? Math.min(...pageSizeOptions) : pageSize;
+  const minOptionSize = pageSizeOptions.length > 0 ? Math.min(...pageSizeOptions) : effectivePageSize;
   const showPageButtons = pagination && paged.totalPages > 1;
-  const showPageSizeSwitch = pagination && sortedData.length > minOptionSize;
-  const showFooterBar = showPageButtons || showPageSizeSwitch || Boolean(activeSortCol);
+  const showPageSizeSwitch =
+    pagination && !manualPagination && controlledPageSize === undefined && sortedData.length > minOptionSize;
+  const showSelectedHint = selectable && selectedKeys.length > 0;
+  const showFooterBar =
+    showPageButtons ||
+    showPageSizeSwitch ||
+    Boolean(activeSortCol) ||
+    hiddenColumnCount > 0 ||
+    showSelectedHint;
   const globalOffset = (paged.page - 1) * paged.pageSize;
+
+  const pageEntries = paged.items.map((row, idx) => ({
+    row,
+    key: rowKey(row, globalOffset + idx),
+  }));
+  const pageKeys = pageEntries.map((entry) => entry.key);
+  const selectedOnPageCount = selectable ? pageKeys.filter((k) => selectedSet.has(k)).length : 0;
+  const headerCheckState: boolean | 'indeterminate' =
+    pageKeys.length > 0 && selectedOnPageCount === pageKeys.length
+      ? true
+      : selectedOnPageCount > 0
+        ? 'indeterminate'
+        : false;
+
+  const toggleRowSelection = (key: string, checked: boolean) => {
+    setSelectedKeys((prev) => {
+      const has = prev.includes(key);
+      if (checked && !has) return [...prev, key];
+      if (!checked && has) return prev.filter((k) => k !== key);
+      return prev;
+    });
+  };
+
+  const toggleSelectAllOnPage = (checked: boolean) => {
+    setSelectedKeys((prev) => {
+      if (checked) {
+        const next = new Set(prev);
+        for (const k of pageKeys) next.add(k);
+        return Array.from(next);
+      }
+      const pageKeySet = new Set(pageKeys);
+      return prev.filter((k) => !pageKeySet.has(k));
+    });
+  };
+
+  const shouldStickFirstCol = Boolean(stickyFirstColumn) && (hasHorizontalOverflow || win.width < 900);
+  const stickyShadowCls = 'shadow-[4px_0_8px_-2px_rgba(0,0,0,0.08)]';
 
   const paginationBar = showFooterBar ? (
     <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[12px] text-[var(--orange-text-secondary)]">
       <div className="flex flex-wrap items-center gap-2">
         <span className="tabular-nums">
-          {showPageButtons
-            ? locale.pagination.summary(paged.total, paged.page, paged.totalPages)
-            : `共 ${paged.total} 条`}
+          {locale.pagination.summary(paged.total, paged.page, paged.totalPages)}
         </span>
+        {showSelectedHint && (
+          <span className="inline-flex items-center rounded-full bg-[var(--orange-primary)]/12 px-2 py-0.5 text-[11px] font-medium tabular-nums text-[var(--orange-primary)]">
+            {locale.dataTable.selectedRows(selectedKeys.length)}
+          </span>
+        )}
+        {hiddenColumnCount > 0 && (
+          <span className="inline-flex items-center rounded-full bg-[var(--orange-button-gray-fill)] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[var(--orange-text-secondary)]">
+            {locale.dataTable.hiddenColumnsHint(hiddenColumnCount)}
+          </span>
+        )}
         {activeSortCol && sortState && (
           <span className="inline-flex items-center gap-1 rounded-full bg-[var(--orange-primary)]/10 px-2 py-0.5 text-[11px] font-medium text-[var(--orange-primary)]">
             {sortState.dir === 'asc'
@@ -238,7 +447,7 @@ export function OrangeDataTable<T>({
                 type="button"
                 onClick={() => {
                   setSortState(defaultSort ?? null);
-                  setPage(1);
+                  setCurrentPage(1);
                 }}
                 className="ml-0.5 underline hover:opacity-80"
               >
@@ -248,84 +457,97 @@ export function OrangeDataTable<T>({
           </span>
         )}
         {showPageSizeSwitch && (
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1" role="group" aria-label={locale.pagination.navLabel}>
             {pageSizeOptions.map((sizeOpt) => (
               <button
                 key={sizeOpt}
                 type="button"
                 onClick={() => {
-                  setPageSize(sizeOpt);
-                  setPage(1);
+                  setInternalPageSize(sizeOpt);
+                  setCurrentPage(1);
                 }}
                 className={cn(
                   'rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums transition-colors',
-                  pageSize === sizeOpt
+                  effectivePageSize === sizeOpt
                     ? 'bg-[var(--orange-primary)]/14 text-[var(--orange-primary)]'
                     : 'bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-secondary)] hover:text-[var(--orange-text-primary)]',
                 )}
               >
-                {sizeOpt}条/页
+                {sizeOpt}
               </button>
             ))}
           </div>
         )}
       </div>
       {showPageButtons && (
-        <OrangePagination page={paged.page} totalPages={paged.totalPages} onPageChange={setPage} />
+        <OrangePagination page={paged.page} totalPages={paged.totalPages} onPageChange={setCurrentPage} />
       )}
     </div>
   ) : null;
 
-  if (mobileMode === 'cards' && win.formFactor === 'phone') {
-    const visibleCols = columns.filter((c) => !c.hideOnMobile);
+  if (isCardMode) {
     const defaultSelectVal = defaultSort ? `${defaultSort.key}:${defaultSort.dir}` : '';
     return (
-      <div className={cn('flex w-full min-w-0 flex-col gap-2.5', className)}>
-        {sortableCols.length > 0 && (
-          <div className="flex items-center justify-end gap-1.5">
-            <select
-              aria-label={locale.dataTable.sortLabel}
-              value={sortState ? `${sortState.key}:${sortState.dir}` : ''}
-              onChange={(e) => {
-                const raw = e.target.value;
-                setPage(1);
-                if (!raw) {
-                  setSortState(defaultSort ?? null);
-                  return;
-                }
-                const sep = raw.lastIndexOf(':');
-                if (sep <= 0) {
-                  setSortState(defaultSort ?? null);
-                  return;
-                }
-                const key = raw.slice(0, sep);
-                const dir = raw.slice(sep + 1);
-                setSortState({ key, dir: dir === 'desc' ? 'desc' : 'asc' });
-              }}
-              className="h-8 rounded-full border border-[var(--orange-divider)] bg-[var(--orange-card-surface)] px-3 text-[12px] text-[var(--orange-text-primary)]"
-            >
-              {!defaultSelectVal && <option value="">{locale.dataTable.sortDefault}</option>}
-              {sortableCols.flatMap((col) => [
-                <option key={`${col.key}:asc`} value={`${col.key}:asc`}>
-                  {col.header} ↑
-                </option>,
-                <option key={`${col.key}:desc`} value={`${col.key}:desc`}>
-                  {col.header} ↓
-                </option>,
-              ])}
-            </select>
+      <div ref={setWrapperRef} className={cn('flex w-full min-w-0 flex-col gap-2.5', className)}>
+        {(selectable || sortableCols.length > 0) && (
+          <div className="flex items-center justify-between gap-2 px-1">
+            {selectable ? (
+              <OrangeCheckbox
+                checked={headerCheckState}
+                onCheckedChange={toggleSelectAllOnPage}
+                label={locale.common.selectAll}
+                aria-label={locale.dataTable.selectAllRows}
+              />
+            ) : (
+              <span />
+            )}
+            {sortableCols.length > 0 && (
+              <select
+                aria-label={locale.dataTable.sortLabel}
+                value={sortState ? `${sortState.key}:${sortState.dir}` : ''}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setCurrentPage(1);
+                  if (!raw) {
+                    setSortState(defaultSort ?? null);
+                    return;
+                  }
+                  const sep = raw.lastIndexOf(':');
+                  if (sep <= 0) {
+                    setSortState(defaultSort ?? null);
+                    return;
+                  }
+                  const key = raw.slice(0, sep);
+                  const dir = raw.slice(sep + 1);
+                  setSortState({ key, dir: dir === 'desc' ? 'desc' : 'asc' });
+                }}
+                className="h-8 rounded-full border border-[var(--orange-divider)] bg-[var(--orange-card-surface)] px-3 text-[12px] text-[var(--orange-text-primary)]"
+              >
+                {!defaultSelectVal && <option value="">{locale.dataTable.sortDefault}</option>}
+                {sortableCols.flatMap((col) => [
+                  <option key={`${col.key}:asc`} value={`${col.key}:asc`}>
+                    {col.header} ↑
+                  </option>,
+                  <option key={`${col.key}:desc`} value={`${col.key}:desc`}>
+                    {col.header} ↓
+                  </option>,
+                ])}
+              </select>
+            )}
           </div>
         )}
-        {paged.items.map((row, idx) => {
-          const firstCol = visibleCols[0];
+        {pageEntries.map(({ row, key }) => {
+          const firstCol = visibleColumns[0];
           const cardLabel = firstCol
             ? String((row as Record<string, unknown>)[firstCol.key] ?? firstCol.header)
-            : label;
+            : resolvedLabel;
+          const isSelected = selectable && selectedSet.has(key);
           return (
             <div
-              key={rowKey(row, globalOffset + idx)}
+              key={key}
               className={cn(
-                'relative flex w-full flex-col gap-1.5 rounded-[var(--orange-radius-card)] border border-[var(--orange-card-border)] bg-[var(--orange-card-surface)] p-3.5 text-left',
+                'relative flex w-full flex-col gap-1.5 rounded-[var(--orange-radius-card)] border bg-[var(--orange-card-surface)] p-3.5 text-left',
+                isSelected ? 'border-[var(--orange-primary)]/60 bg-[var(--orange-primary)]/5' : 'border-[var(--orange-card-border)]',
                 onRowClick && 'orange-press-card cursor-pointer',
               )}
             >
@@ -337,7 +559,16 @@ export function OrangeDataTable<T>({
                   className="absolute inset-0 cursor-pointer rounded-[var(--orange-radius-card)] focus-visible:outline-offset-[-2px]"
                 />
               )}
-              {visibleCols.map((col) => (
+              {selectable && (
+                <div className="pointer-events-auto relative z-20 mb-0.5 flex items-center justify-between">
+                  <OrangeCheckbox
+                    checked={isSelected}
+                    onCheckedChange={(checked) => toggleRowSelection(key, checked)}
+                    aria-label={locale.dataTable.selectRow(cardLabel)}
+                  />
+                </div>
+              )}
+              {visibleColumns.map((col) => (
                 <div
                   key={col.key}
                   className={cn(
@@ -363,18 +594,35 @@ export function OrangeDataTable<T>({
   }
 
   return (
-    <div className={cn('flex w-full min-w-0 flex-col gap-2.5', className)}>
+    <div ref={setWrapperRef} className={cn('flex w-full min-w-0 flex-col gap-2.5', className)}>
       <div
+        ref={tableScrollRef}
         tabIndex={0}
         role="region"
-        aria-label={label}
+        aria-label={resolvedLabel}
         style={maxHeight !== undefined ? { maxHeight } : undefined}
         className="orange-table-wrapper w-full min-w-0 overflow-x-auto rounded-[var(--orange-radius-card)] border border-[var(--orange-card-border)] bg-[var(--orange-card-surface)]"
       >
         <table className="w-full border-separate border-spacing-0 text-left text-[13px] tabular-nums">
           <thead className="sticky top-0 z-10 bg-[var(--orange-card-surface)]">
             <tr className="text-[12px] text-[var(--orange-text-secondary)]">
-              {columns.map((col) => {
+              {selectable && (
+                <th
+                  scope="col"
+                  className={cn(
+                    'w-10 border-b border-[var(--orange-divider)] bg-[var(--orange-card-surface)] px-3 py-[var(--orange-table-cell-y)]',
+                    shouldStickFirstCol && 'sticky left-0 z-20',
+                  )}
+                >
+                  <OrangeCheckbox
+                    checked={headerCheckState}
+                    onCheckedChange={toggleSelectAllOnPage}
+                    aria-label={locale.dataTable.selectAllRows}
+                  />
+                </th>
+              )}
+              {visibleColumns.map((col, colIdx) => {
+                const isFirstDataCol = colIdx === 0;
                 const active = sortState?.key === col.key;
                 const ariaSort = active
                   ? sortState.dir === 'asc'
@@ -394,9 +642,10 @@ export function OrangeDataTable<T>({
                         : undefined
                     }
                     className={cn(
-                      'whitespace-nowrap border-b border-[var(--orange-divider)] px-[var(--orange-table-cell-x)] py-[var(--orange-table-cell-y)] font-medium',
+                      'whitespace-nowrap border-b border-[var(--orange-divider)] bg-[var(--orange-card-surface)] px-[var(--orange-table-cell-x)] py-[var(--orange-table-cell-y)] font-medium',
                       col.align === 'right' && 'text-right',
                       col.align === 'center' && 'text-center',
+                      shouldStickFirstCol && isFirstDataCol && cn('sticky z-20', selectable ? 'left-10' : 'left-0', stickyShadowCls),
                     )}
                   >
                     {col.sortable ? (
@@ -428,55 +677,92 @@ export function OrangeDataTable<T>({
             </tr>
           </thead>
           <tbody>
-            {paged.items.map((row, idx) => (
-              <tr
-                key={rowKey(row, globalOffset + idx)}
-                tabIndex={onRowClick ? 0 : undefined}
-                onClick={onRowClick ? () => onRowClick(row) : undefined}
-                onKeyDown={
-                  onRowClick
-                    ? (e) => {
-                        if (e.target !== e.currentTarget) return;
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          onRowClick(row);
+            {pageEntries.map(({ row, key }) => {
+              const firstCol = visibleColumns[0];
+              const rowLabel = firstCol
+                ? String((row as Record<string, unknown>)[firstCol.key] ?? firstCol.header)
+                : resolvedLabel;
+              const isSelected = selectable && selectedSet.has(key);
+              return (
+                <tr
+                  key={key}
+                  tabIndex={onRowClick ? 0 : undefined}
+                  aria-selected={selectable ? isSelected : undefined}
+                  onClick={onRowClick ? () => onRowClick(row) : undefined}
+                  onKeyDown={
+                    onRowClick
+                      ? (e) => {
+                          if (e.target !== e.currentTarget) return;
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            onRowClick(row);
+                          }
                         }
-                      }
-                    : undefined
-                }
-                className={cn(
-                  'group transition-colors',
-                  onRowClick && 'cursor-pointer hover:bg-[var(--orange-button-gray-fill)]',
-                )}
-              >
-                {columns.map((col) => {
-                  const rawText = col.render
-                    ? undefined
-                    : String((row as Record<string, unknown>)[col.key] ?? '');
-                  return (
+                      : undefined
+                  }
+                  className={cn(
+                    'group transition-colors',
+                    onRowClick && 'cursor-pointer hover:bg-[var(--orange-button-gray-fill)]',
+                    isSelected && 'bg-[var(--orange-primary)]/6',
+                  )}
+                >
+                  {selectable && (
                     <td
-                      key={col.key}
-                      title={!col.wrap && rawText ? rawText : undefined}
-                      style={
-                        col.width || col.maxWidth
-                          ? { width: col.width, maxWidth: col.maxWidth }
-                          : undefined
-                      }
+                      onClick={(e) => e.stopPropagation()}
                       className={cn(
-                        'border-b border-[var(--orange-divider)] px-[var(--orange-table-cell-x)] py-[var(--orange-table-cell-y)] text-[var(--orange-text-primary)] group-last:border-b-0',
-                        col.wrap
-                          ? 'whitespace-normal break-words'
-                          : cn('truncate whitespace-nowrap', !col.width && !col.maxWidth && 'max-w-[260px]'),
-                        col.align === 'right' && 'text-right',
-                        col.align === 'center' && 'text-center',
+                        'w-10 border-b border-[var(--orange-divider)] px-3 py-[var(--orange-table-cell-y)] group-last:border-b-0',
+                        shouldStickFirstCol &&
+                          cn(
+                            'sticky left-0 z-[5] bg-[var(--orange-card-surface)]',
+                            onRowClick && 'group-hover:bg-[var(--orange-card-hover)]',
+                          ),
                       )}
                     >
-                      {col.render ? col.render(row) : rawText}
+                      <OrangeCheckbox
+                        checked={isSelected}
+                        onCheckedChange={(checked) => toggleRowSelection(key, checked)}
+                        aria-label={locale.dataTable.selectRow(rowLabel)}
+                      />
                     </td>
-                  );
-                })}
-              </tr>
-            ))}
+                  )}
+                  {visibleColumns.map((col, colIdx) => {
+                    const isFirstDataCol = colIdx === 0;
+                    const rawText = col.render
+                      ? undefined
+                      : String((row as Record<string, unknown>)[col.key] ?? '');
+                    return (
+                      <td
+                        key={col.key}
+                        title={!col.wrap && rawText ? rawText : undefined}
+                        style={
+                          col.width || col.maxWidth
+                            ? { width: col.width, maxWidth: col.maxWidth }
+                            : undefined
+                        }
+                        className={cn(
+                          'border-b border-[var(--orange-divider)] px-[var(--orange-table-cell-x)] py-[var(--orange-table-cell-y)] text-[var(--orange-text-primary)] group-last:border-b-0',
+                          col.wrap
+                            ? 'whitespace-normal break-words'
+                            : cn('truncate whitespace-nowrap', !col.width && !col.maxWidth && 'max-w-[260px]'),
+                          col.align === 'right' && 'text-right',
+                          col.align === 'center' && 'text-center',
+                          shouldStickFirstCol &&
+                            isFirstDataCol &&
+                            cn(
+                              'sticky z-[5] bg-[var(--orange-card-surface)]',
+                              selectable ? 'left-10' : 'left-0',
+                              stickyShadowCls,
+                              onRowClick && 'group-hover:bg-[var(--orange-card-hover)]',
+                            ),
+                        )}
+                      >
+                        {col.render ? col.render(row) : rawText}
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -484,6 +770,11 @@ export function OrangeDataTable<T>({
     </div>
   );
 }
+
+export const OrangeDataTable = /*#__PURE__*/ React.forwardRef(OrangeDataTableInner) as <T>(
+  props: OrangeDataTableProps<T> & { ref?: React.ForwardedRef<HTMLDivElement> },
+) => React.ReactElement | null;
+(OrangeDataTable as { displayName?: string }).displayName = 'OrangeDataTable';
 
 export interface OrangeKeyValueRowProps {
   label: string;
@@ -698,83 +989,118 @@ export interface OrangeFilterOption {
 
 export interface OrangeFilterBarProps {
   options: OrangeFilterOption[];
-  selectedIds: string[];
-  onChange: (ids: string[]) => void;
+  selectedIds?: string[];
+  defaultSelectedIds?: string[];
+  onChange?: (ids: string[]) => void;
   multiple?: boolean;
   allowDeselect?: boolean;
   'aria-label'?: string;
   className?: string;
 }
 
-export function OrangeFilterBar({
-  options,
-  selectedIds,
-  onChange,
-  multiple = false,
-  allowDeselect = false,
-  'aria-label': ariaLabel,
-  className,
-}: OrangeFilterBarProps) {
-  const locale = useOrangeLocale();
-  const filterRef = useRef<HTMLDivElement | null>(null);
-  const fade = useScrollEdgeFade(filterRef, [options.length]);
+export const OrangeFilterBar = /*#__PURE__*/ React.forwardRef<HTMLDivElement, OrangeFilterBarProps>(
+  (
+    {
+      options,
+      selectedIds: controlledSelectedIds,
+      defaultSelectedIds,
+      onChange,
+      multiple = false,
+      allowDeselect = false,
+      'aria-label': ariaLabel,
+      className,
+    },
+    ref,
+  ) => {
+    const locale = useOrangeLocale();
+    const filterRef = useRef<HTMLDivElement | null>(null);
+    const fade = useScrollEdgeFade(filterRef, [options.length]);
+    const [selectedIds, setSelectedIds] = useControllableState<string[]>({
+      value: controlledSelectedIds,
+      defaultValue: defaultSelectedIds ?? [],
+      onChange,
+    });
 
-  const toggle = (id: string) => {
-    const exists = selectedIds.includes(id);
-    if (!multiple) {
-      if (exists) {
-        if (allowDeselect) onChange([]);
+    const setMergedRef = (el: HTMLDivElement | null) => {
+      filterRef.current = el;
+      if (typeof ref === 'function') ref(el);
+      else if (ref) ref.current = el;
+    };
+
+    const toggle = (id: string) => {
+      const exists = selectedIds.includes(id);
+      if (!multiple) {
+        if (exists) {
+          if (allowDeselect) setSelectedIds([]);
+          return;
+        }
+        setSelectedIds([id]);
         return;
       }
-      onChange([id]);
-      return;
-    }
-    onChange(exists ? selectedIds.filter((item) => item !== id) : [...selectedIds, id]);
-  };
+      setSelectedIds(exists ? selectedIds.filter((item) => item !== id) : [...selectedIds, id]);
+    };
 
-  return (
-    <div
-      ref={filterRef}
-      style={fade.style}
-      role="group"
-      aria-label={ariaLabel ?? locale.filterBar.label}
-      className={cn('orange-no-scrollbar flex items-center gap-2 overflow-x-auto', className)}
-    >
-      {options.map((opt) => {
-        const active = selectedIds.includes(opt.id);
-        return (
-          <button
-            key={opt.id}
-            type="button"
-            disabled={opt.disabled}
-            aria-pressed={active}
-            onClick={() => toggle(opt.id)}
-            className={cn(
-              'orange-press-button inline-flex h-[var(--orange-control-h-sm)] shrink-0 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium disabled:pointer-events-none disabled:opacity-45',
-              active
-                ? 'bg-[var(--orange-primary)] text-[var(--orange-on-primary)]'
-                : 'bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-primary)] hover:bg-[var(--orange-button-gray-hover)]',
-            )}
-          >
-            <span>{opt.label}</span>
-            {opt.count !== undefined && (
-              <span className={cn('tabular-nums', active ? 'opacity-85' : 'text-[var(--orange-text-secondary)]')}>
-                {opt.count}
-              </span>
-            )}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
+    return (
+      <div
+        ref={setMergedRef}
+        style={fade.style}
+        role="group"
+        aria-label={ariaLabel ?? locale.filterBar.label}
+        className={cn('orange-no-scrollbar flex items-center gap-2 overflow-x-auto', className)}
+      >
+        {options.map((opt) => {
+          const active = selectedIds.includes(opt.id);
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              disabled={opt.disabled}
+              aria-pressed={active}
+              onClick={() => toggle(opt.id)}
+              className={cn(
+                'orange-press-button inline-flex h-[var(--orange-control-h-sm)] shrink-0 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium disabled:pointer-events-none disabled:opacity-45',
+                active
+                  ? 'bg-[var(--orange-primary)] text-[var(--orange-on-primary)]'
+                  : 'bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-primary)] hover:bg-[var(--orange-button-gray-hover)]',
+              )}
+            >
+              <span>{opt.label}</span>
+              {opt.count !== undefined && (
+                <span className={cn('tabular-nums', active ? 'opacity-85' : 'text-[var(--orange-text-secondary)]')}>
+                  {opt.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    );
+  },
+);
+OrangeFilterBar.displayName = 'OrangeFilterBar';
 
 export type OrangePaginationToken = number | 'ellipsis';
 
-export function buildPaginationItems(page: number, totalPages: number): OrangePaginationToken[] {
+export function buildPaginationItems(
+  page: number,
+  totalPages: number,
+  maxSlots: 5 | 7 = 7,
+): OrangePaginationToken[] {
   const safeTotal = Number.isFinite(totalPages) ? Math.max(1, Math.floor(totalPages)) : 1;
   const safePage = Number.isFinite(page) ? Math.min(safeTotal, Math.max(1, Math.floor(page))) : 1;
   if (safeTotal <= 1) return [1];
+  if (maxSlots === 5) {
+    if (safeTotal <= 5) {
+      return Array.from({ length: safeTotal }, (_, i) => i + 1);
+    }
+    if (safePage <= 3) {
+      return [1, 2, 3, 'ellipsis', safeTotal];
+    }
+    if (safePage >= safeTotal - 2) {
+      return [1, 'ellipsis', safeTotal - 2, safeTotal - 1, safeTotal];
+    }
+    return [1, 'ellipsis', safePage, 'ellipsis', safeTotal];
+  }
   if (safeTotal <= 7) {
     return Array.from({ length: safeTotal }, (_, i) => i + 1);
   }
@@ -795,66 +1121,69 @@ export interface OrangePaginationProps {
   className?: string;
 }
 
-export function OrangePagination({
-  page,
-  totalPages,
-  onPageChange,
-  className,
-}: OrangePaginationProps) {
-  const locale = useOrangeLocale();
-  const safeTotal = Number.isFinite(totalPages) ? Math.max(1, Math.floor(totalPages)) : 1;
-  const safePage = Number.isFinite(page) ? Math.min(safeTotal, Math.max(1, Math.floor(page))) : 1;
-  const tokens = buildPaginationItems(safePage, safeTotal);
+export const OrangePagination = /*#__PURE__*/ React.forwardRef<HTMLElement, OrangePaginationProps>(
+  ({ page, totalPages, onPageChange, className }, ref) => {
+    const locale = useOrangeLocale();
+    const win = useOrangeWindow();
+    const safeTotal = Number.isFinite(totalPages) ? Math.max(1, Math.floor(totalPages)) : 1;
+    const safePage = Number.isFinite(page) ? Math.min(safeTotal, Math.max(1, Math.floor(page))) : 1;
+    const tokens = buildPaginationItems(safePage, safeTotal, win.width < 480 ? 5 : 7);
 
-  return (
-    <nav aria-label={locale.pagination.navLabel} className={cn('flex items-center gap-1', className)}>
-      <button
-        type="button"
-        aria-label={locale.pagination.prev}
-        disabled={safePage <= 1}
-        onClick={() => onPageChange(Math.max(1, safePage - 1))}
-        className="orange-press-button flex h-[var(--orange-control-h-sm)] w-[var(--orange-control-h-sm)] shrink-0 items-center justify-center rounded-full bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-primary)] disabled:opacity-40"
+    return (
+      <nav
+        ref={ref}
+        aria-label={locale.pagination.navLabel}
+        className={cn('flex items-center gap-1', className)}
       >
-        <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-      </button>
-      {tokens.map((tok, i) =>
-        tok === 'ellipsis' ? (
-          <span
-            key={`e-${i}`}
-            aria-hidden="true"
-            className="inline-flex h-[var(--orange-control-h-sm)] w-[var(--orange-control-h-sm)] shrink-0 items-center justify-center text-[12px] text-[var(--orange-text-secondary)]"
-          >
-            …
-          </span>
-        ) : (
-          <button
-            key={tok}
-            type="button"
-            aria-label={locale.pagination.pageAria(tok)}
-            aria-current={tok === safePage ? 'page' : undefined}
-            onClick={() => {
-              if (tok !== safePage) onPageChange(tok);
-            }}
-            className={cn(
-              'orange-press-button flex h-[var(--orange-control-h-sm)] min-w-[var(--orange-control-h-sm)] shrink-0 items-center justify-center rounded-full px-2 text-[13px] font-medium tabular-nums',
-              tok === safePage
-                ? 'bg-[var(--orange-primary)] text-[var(--orange-on-primary)]'
-                : 'text-[var(--orange-text-primary)] hover:bg-[var(--orange-button-gray-fill)]',
-            )}
-          >
-            {tok}
-          </button>
-        ),
-      )}
-      <button
-        type="button"
-        aria-label={locale.pagination.next}
-        disabled={safePage >= safeTotal}
-        onClick={() => onPageChange(Math.min(safeTotal, safePage + 1))}
-        className="orange-press-button flex h-[var(--orange-control-h-sm)] w-[var(--orange-control-h-sm)] shrink-0 items-center justify-center rounded-full bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-primary)] disabled:opacity-40"
-      >
-        <ChevronRight className="h-4 w-4" aria-hidden="true" />
-      </button>
-    </nav>
-  );
-}
+        <button
+          type="button"
+          aria-label={locale.pagination.prev}
+          disabled={safePage <= 1}
+          onClick={() => onPageChange(Math.max(1, safePage - 1))}
+          className="orange-press-button flex h-[var(--orange-control-h-sm)] w-[var(--orange-control-h-sm)] shrink-0 items-center justify-center rounded-full bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-primary)] disabled:opacity-40"
+        >
+          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+        </button>
+        {tokens.map((tok, i) =>
+          tok === 'ellipsis' ? (
+            <span
+              key={`e-${i}`}
+              aria-hidden="true"
+              className="inline-flex h-[var(--orange-control-h-sm)] w-[var(--orange-control-h-sm)] shrink-0 items-center justify-center text-[12px] text-[var(--orange-text-secondary)]"
+            >
+              …
+            </span>
+          ) : (
+            <button
+              key={tok}
+              type="button"
+              aria-label={locale.pagination.pageAria(tok)}
+              aria-current={tok === safePage ? 'page' : undefined}
+              onClick={() => {
+                if (tok !== safePage) onPageChange(tok);
+              }}
+              className={cn(
+                'orange-press-button flex h-[var(--orange-control-h-sm)] min-w-[var(--orange-control-h-sm)] shrink-0 items-center justify-center rounded-full px-2 text-[13px] font-medium tabular-nums',
+                tok === safePage
+                  ? 'bg-[var(--orange-primary)] text-[var(--orange-on-primary)]'
+                  : 'text-[var(--orange-text-primary)] hover:bg-[var(--orange-button-gray-fill)]',
+              )}
+            >
+              {tok}
+            </button>
+          ),
+        )}
+        <button
+          type="button"
+          aria-label={locale.pagination.next}
+          disabled={safePage >= safeTotal}
+          onClick={() => onPageChange(Math.min(safeTotal, safePage + 1))}
+          className="orange-press-button flex h-[var(--orange-control-h-sm)] w-[var(--orange-control-h-sm)] shrink-0 items-center justify-center rounded-full bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-primary)] disabled:opacity-40"
+        >
+          <ChevronRight className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </nav>
+    );
+  },
+);
+OrangePagination.displayName = 'OrangePagination';

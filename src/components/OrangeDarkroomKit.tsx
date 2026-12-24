@@ -193,72 +193,80 @@ export interface OrangeSplitButtonProps {
 /**
  * OriginOS 7 分裂胶囊操作按钮（左侧主操作 + 分割竖线 + 右侧选项下拉触发区）。
  */
-export function OrangeSplitButton({
-  text,
-  onPrimaryClick,
-  onSecondaryClick,
-  leadingIcon,
-  loading = false,
-  loadingText,
-  disabled = false,
-  keepSecondaryEnabledWhileLoading = true,
-  size = 'sm',
-  shape = 'rounded',
-  primaryTitle,
-  secondaryTitle,
-  secondaryLabel = '更多选项',
-  secondaryIcon,
-  className,
-}: OrangeSplitButtonProps) {
-  const primaryActive = !disabled && !loading;
-  const secondaryActive = !disabled && (!loading || keepSecondaryEnabledWhileLoading);
-  const display = loading ? (loadingText ?? text) : text;
-  const radiusCls = shape === 'pill' ? 'rounded-full' : size === 'sm' ? 'rounded-[10px]' : 'rounded-[12px]';
-  const hCls =
-    size === 'sm'
-      ? cn('h-[var(--orange-control-h-sm)] text-[12px]', radiusCls)
-      : cn('h-[var(--orange-control-h-md)] text-[14px]', radiusCls);
+export const OrangeSplitButton = /*#__PURE__*/ React.forwardRef<HTMLDivElement, OrangeSplitButtonProps>(
+  (
+    {
+      text,
+      onPrimaryClick,
+      onSecondaryClick,
+      leadingIcon,
+      loading = false,
+      loadingText,
+      disabled = false,
+      keepSecondaryEnabledWhileLoading = true,
+      size = 'sm',
+      shape = 'rounded',
+      primaryTitle,
+      secondaryTitle,
+      secondaryLabel,
+      secondaryIcon,
+      className,
+    },
+    ref,
+  ) => {
+    const locale = useOrangeLocale();
+    const primaryActive = !disabled && !loading;
+    const secondaryActive = !disabled && (!loading || keepSecondaryEnabledWhileLoading);
+    const display = loading ? (loadingText ?? text) : text;
+    const radiusCls = shape === 'pill' ? 'rounded-full' : size === 'sm' ? 'rounded-[10px]' : 'rounded-[12px]';
+    const hCls =
+      size === 'sm'
+        ? cn('h-[var(--orange-control-h-sm)] text-[12px]', radiusCls)
+        : cn('h-[var(--orange-control-h-md)] text-[14px]', radiusCls);
 
-  return (
-    <div
-      className={cn(
-        'inline-flex shrink-0 items-center overflow-hidden select-none font-semibold',
-        primaryActive && 'orange-press-button',
-        hCls,
-        !disabled
-          ? 'bg-[var(--orange-primary)] text-[var(--orange-on-primary)]'
-          : 'bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-tertiary)]',
-        className,
-      )}
-    >
-      <button
-        type="button"
-        disabled={!primaryActive}
-        title={primaryTitle}
-        aria-busy={loading || undefined}
-        onClick={onPrimaryClick}
-        className="inline-flex h-full items-center gap-1.5 pl-3 pr-2.5 whitespace-nowrap transition-colors hover:bg-black/10 disabled:pointer-events-none disabled:opacity-75"
+    return (
+      <div
+        ref={ref}
+        className={cn(
+          'inline-flex shrink-0 items-center overflow-hidden select-none font-semibold',
+          primaryActive && 'orange-press-button',
+          hCls,
+          !disabled
+            ? 'bg-[var(--orange-primary)] text-[var(--orange-on-primary)]'
+            : 'bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-tertiary)]',
+          className,
+        )}
       >
-        {loading ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" /> : leadingIcon}
-        <span>{display}</span>
-      </button>
-      <span
-        aria-hidden="true"
-        className={cn('h-3.5 w-px shrink-0', !disabled ? 'bg-current/25' : 'bg-current/15')}
-      />
-      <button
-        type="button"
-        disabled={!secondaryActive}
-        title={secondaryTitle}
-        aria-label={secondaryLabel}
-        onClick={onSecondaryClick}
-        className="inline-flex h-full items-center justify-center pl-1.5 pr-2 transition-colors hover:bg-black/10 disabled:pointer-events-none disabled:opacity-60"
-      >
-        {secondaryIcon ?? <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />}
-      </button>
-    </div>
-  );
-}
+        <button
+          type="button"
+          disabled={!primaryActive}
+          title={primaryTitle}
+          aria-busy={loading || undefined}
+          onClick={onPrimaryClick}
+          className="inline-flex h-full items-center gap-1.5 pl-3 pr-2.5 whitespace-nowrap transition-colors hover:bg-black/10 disabled:pointer-events-none disabled:opacity-75"
+        >
+          {loading ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" /> : leadingIcon}
+          <span>{display}</span>
+        </button>
+        <span
+          aria-hidden="true"
+          className={cn('h-3.5 w-px shrink-0', !disabled ? 'bg-current/25' : 'bg-current/15')}
+        />
+        <button
+          type="button"
+          disabled={!secondaryActive}
+          title={secondaryTitle}
+          aria-label={secondaryLabel ?? locale.common.moreOptions}
+          onClick={onSecondaryClick}
+          className="inline-flex h-full items-center justify-center pl-1.5 pr-2 transition-colors hover:bg-black/10 disabled:pointer-events-none disabled:opacity-60"
+        >
+          {secondaryIcon ?? <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />}
+        </button>
+      </div>
+    );
+  },
+);
+OrangeSplitButton.displayName = 'OrangeSplitButton';
 
 export interface OrangeHudPillProps extends React.HTMLAttributes<HTMLElement> {
   children: React.ReactNode;

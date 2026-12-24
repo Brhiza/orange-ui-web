@@ -127,17 +127,22 @@ const TreeItemRow = /*#__PURE__*/ React.memo(function TreeItemRow({
   );
 });
 
-export function OrangeTreeView({
-  nodes,
-  selectedId,
-  onSelect,
-  defaultExpandedIds = [],
-  expandedIds: controlledExpandedIds,
-  onExpandedIdsChange,
-  'aria-label': ariaLabel = '树形目录',
-  className,
-}: OrangeTreeViewProps) {
-  const [uncontrolledExpanded, setUncontrolledExpanded] = useState<Set<string>>(
+export const OrangeTreeView = /*#__PURE__*/ React.forwardRef<HTMLDivElement, OrangeTreeViewProps>(
+  (
+    {
+      nodes,
+      selectedId,
+      onSelect,
+      defaultExpandedIds = [],
+      expandedIds: controlledExpandedIds,
+      onExpandedIdsChange,
+      'aria-label': ariaLabel,
+      className,
+    },
+    ref,
+  ) => {
+    const locale = useOrangeLocale();
+    const [uncontrolledExpanded, setUncontrolledExpanded] = useState<Set<string>>(
     () => new Set(defaultExpandedIds),
   );
   const controlledExpandedSet = useMemo(
@@ -287,12 +292,19 @@ export function OrangeTreeView({
       );
     });
 
-  return (
-    <div role="tree" aria-label={ariaLabel} className={cn('flex flex-col gap-0.5', className)}>
-      {renderBranch(nodes, 0, new Set())}
-    </div>
-  );
-}
+    return (
+      <div
+        ref={ref}
+        role="tree"
+        aria-label={ariaLabel ?? locale.tree.treeLabel}
+        className={cn('flex flex-col gap-0.5', className)}
+      >
+        {renderBranch(nodes, 0, new Set())}
+      </div>
+    );
+  },
+);
+OrangeTreeView.displayName = 'OrangeTreeView';
 
 export interface OrangeAccordionItem {
   id: string;

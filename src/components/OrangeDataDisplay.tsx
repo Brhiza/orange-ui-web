@@ -62,10 +62,17 @@ function resolveColumnPriority<T>(col: OrangeColumnDef<T>): 1 | 2 | 3 {
   return col.hideOnMobile ? 2 : 1;
 }
 
+export type OrangeSortDirection = 'asc' | 'desc';
+
+export interface OrangeSortState {
+  key: string;
+  dir: OrangeSortDirection;
+}
+
 export function compareSortValues(
   va: string | number | null | undefined,
   vb: string | number | null | undefined,
-  dir: 'asc' | 'desc',
+  dir: OrangeSortDirection,
 ): number {
   const isEmpty = (v: string | number | null | undefined) => {
     if (v === null || v === undefined) return true;
@@ -102,11 +109,11 @@ export interface OrangeDataTableProps<T> {
   pagination?: boolean;
   defaultPageSize?: number;
   pageSizeOptions?: number[];
-  defaultSort?: { key: string; dir: 'asc' | 'desc' };
+  defaultSort?: OrangeSortState;
   /** 后端排序模式：开启后跳过客户端排序，交由 `onSortChange` 处理。 */
   manualSort?: boolean;
-  sort?: { key: string; dir: 'asc' | 'desc' } | null;
-  onSortChange?: (sort: { key: string; dir: 'asc' | 'desc' } | null) => void;
+  sort?: OrangeSortState | null;
+  onSortChange?: (sort: OrangeSortState | null) => void;
   /** 后端分页模式：开启后直接使用传入 `data` 与 `totalItems`，交由 `onPageChange` 切换。 */
   manualPagination?: boolean;
   page?: number;
@@ -189,7 +196,7 @@ function OrangeDataTableInner<T>(
     else if (ref) ref.current = el;
   };
 
-  const [sortState, setSortState] = useControllableState<{ key: string; dir: 'asc' | 'desc' } | null>({
+  const [sortState, setSortState] = useControllableState<OrangeSortState | null>({
     value: controlledSort,
     defaultValue: defaultSort ?? null,
     onChange: onSortChange,
@@ -229,7 +236,7 @@ function OrangeDataTableInner<T>(
     if (isSortControlled) return;
     setSortState(
       defaultSortKey && defaultSortDir
-        ? { key: defaultSortKey, dir: defaultSortDir as 'asc' | 'desc' }
+        ? { key: defaultSortKey, dir: defaultSortDir as OrangeSortDirection }
         : null,
     );
     setCurrentPage(1);
@@ -290,27 +297,27 @@ function OrangeDataTableInner<T>(
 
   // Reset stale out-of-range page whenever data shrinks
   useEffect(() => {
-    if (manualPagination && totalItems === undefined) return;
+    if (loading || (manualPagination && !totalItems)) return;
     if (currentPage > paged.totalPages) {
       setCurrentPage(paged.totalPages);
     }
-  }, [manualPagination, totalItems, currentPage, paged.totalPages, setCurrentPage]);
+  }, [loading, manualPagination, totalItems, currentPage, paged.totalPages, setCurrentPage]);
 
   const isCompactContainer = win.width < 520;
   const isMediumContainer = win.width >= 520 && win.width < 900;
   const isCardMode = mobileMode === 'cards' && isCompactContainer;
 
   const visibleColumns = useMemo(() => {
-    if (isCardMode) {
+    if (isCompactContainer) {
       const core = columns.filter((c) => resolveColumnPriority(c) === 1);
       return core.length > 0 ? core : columns;
     }
-    if (isCompactContainer || isMediumContainer) {
+    if (isMediumContainer) {
       const filtered = columns.filter((c) => resolveColumnPriority(c) < 3);
       return filtered.length > 0 ? filtered : columns;
     }
     return columns;
-  }, [columns, isCardMode, isCompactContainer, isMediumContainer]);
+  }, [columns, isCompactContainer, isMediumContainer]);
 
   const hiddenColumnCount = Math.max(0, columns.length - visibleColumns.length);
 
@@ -375,7 +382,7 @@ function OrangeDataTableInner<T>(
   const showPageButtons = pagination && paged.totalPages > 1;
   const showPageSizeSwitch =
     pagination && !manualPagination && controlledPageSize === undefined && sortedData.length > minOptionSize;
-  const showSelectedHint = selectable && selectedKeys.length > 0;
+  const showSelectedHint = selectable && selectedSet.size > 0;
   const showFooterBar =
     showPageButtons ||
     showPageSizeSwitch ||
@@ -420,6 +427,7 @@ function OrangeDataTableInner<T>(
 
   const shouldStickFirstCol = Boolean(stickyFirstColumn) && (hasHorizontalOverflow || win.width < 900);
   const stickyShadowCls = 'shadow-[4px_0_8px_-2px_rgba(0,0,0,0.08)]';
+  const selectedBgCls = 'bg-[color-mix(in_srgb,var(--orange-primary)_6%,var(--orange-card-surface))]';
 
   const paginationBar = showFooterBar ? (
     <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[12px] text-[var(--orange-text-secondary)]">
@@ -429,7 +437,7 @@ function OrangeDataTableInner<T>(
         </span>
         {showSelectedHint && (
           <span className="inline-flex items-center rounded-full bg-[var(--orange-primary)]/12 px-2 py-0.5 text-[11px] font-medium tabular-nums text-[var(--orange-primary)]">
-            {locale.dataTable.selectedRows(selectedKeys.length)}
+            {locale.dataTable.selectedRows(selectedSet.size)}
           </span>
         )}
         {hiddenColumnCount > 0 && (
@@ -610,7 +618,7 @@ function OrangeDataTableInner<T>(
                 <th
                   scope="col"
                   className={cn(
-                    'w-10 border-b border-[var(--orange-divider)] bg-[var(--orange-card-surface)] px-3 py-[var(--orange-table-cell-y)]',
+                    'w-12 min-w-12 max-w-12 border-b border-[var(--orange-divider)] bg-[var(--orange-card-surface)] px-3 py-[var(--orange-table-cell-y)]',
                     shouldStickFirstCol && 'sticky left-0 z-20',
                   )}
                 >
@@ -645,7 +653,7 @@ function OrangeDataTableInner<T>(
                       'whitespace-nowrap border-b border-[var(--orange-divider)] bg-[var(--orange-card-surface)] px-[var(--orange-table-cell-x)] py-[var(--orange-table-cell-y)] font-medium',
                       col.align === 'right' && 'text-right',
                       col.align === 'center' && 'text-center',
-                      shouldStickFirstCol && isFirstDataCol && cn('sticky z-20', selectable ? 'left-10' : 'left-0', stickyShadowCls),
+                      shouldStickFirstCol && isFirstDataCol && cn('sticky z-20', selectable ? 'left-12' : 'left-0', stickyShadowCls),
                     )}
                   >
                     {col.sortable ? (
@@ -702,18 +710,19 @@ function OrangeDataTableInner<T>(
                   }
                   className={cn(
                     'group transition-colors',
-                    onRowClick && 'cursor-pointer hover:bg-[var(--orange-button-gray-fill)]',
-                    isSelected && 'bg-[var(--orange-primary)]/6',
+                    isSelected ? selectedBgCls : 'bg-[var(--orange-card-surface)]',
+                    onRowClick && 'cursor-pointer hover:bg-[var(--orange-card-hover)]',
                   )}
                 >
                   {selectable && (
                     <td
                       onClick={(e) => e.stopPropagation()}
                       className={cn(
-                        'w-10 border-b border-[var(--orange-divider)] px-3 py-[var(--orange-table-cell-y)] group-last:border-b-0',
+                        'w-12 min-w-12 max-w-12 border-b border-[var(--orange-divider)] px-3 py-[var(--orange-table-cell-y)] group-last:border-b-0',
                         shouldStickFirstCol &&
                           cn(
-                            'sticky left-0 z-[5] bg-[var(--orange-card-surface)]',
+                            'sticky left-0 z-[5] transition-colors',
+                            isSelected ? selectedBgCls : 'bg-[var(--orange-card-surface)]',
                             onRowClick && 'group-hover:bg-[var(--orange-card-hover)]',
                           ),
                       )}
@@ -749,8 +758,9 @@ function OrangeDataTableInner<T>(
                           shouldStickFirstCol &&
                             isFirstDataCol &&
                             cn(
-                              'sticky z-[5] bg-[var(--orange-card-surface)]',
-                              selectable ? 'left-10' : 'left-0',
+                              'sticky z-[5] transition-colors',
+                              isSelected ? selectedBgCls : 'bg-[var(--orange-card-surface)]',
+                              selectable ? 'left-12' : 'left-0',
                               stickyShadowCls,
                               onRowClick && 'group-hover:bg-[var(--orange-card-hover)]',
                             ),

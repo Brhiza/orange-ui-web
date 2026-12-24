@@ -1,7 +1,8 @@
-import React, { useCallback, useId, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { cn } from './cn.js';
 import { OrangePortalProvider } from './OrangePortalContext.js';
+import { useOrangeLocale } from '../theme/OrangeLocaleContext.js';
 import { useModalDialogSync } from './useModalDialogSync.js';
 
 export type OrangeDialogSize = 'sm' | 'md' | 'lg' | 'xl';
@@ -31,7 +32,7 @@ export interface OrangeDialogProps {
 /**
  * 原生 `<dialog>` 弹窗（支持 sm/md/lg/xl、安全区适配、固定头尾滚动内容区、弹簧进出场动效）。
  */
-export const OrangeDialog = React.forwardRef<HTMLDialogElement, OrangeDialogProps>(
+export const OrangeDialog = /*#__PURE__*/ React.forwardRef<HTMLDialogElement, OrangeDialogProps>(
   (
     {
       open,
@@ -49,6 +50,7 @@ export const OrangeDialog = React.forwardRef<HTMLDialogElement, OrangeDialogProp
     },
     forwardedRef,
   ) => {
+    const locale = useOrangeLocale();
     const dialogRef = useRef<HTMLDialogElement | null>(null);
     const [portalEl, setPortalEl] = useState<HTMLDialogElement | null>(null);
     const titleId = useId();
@@ -90,7 +92,7 @@ export const OrangeDialog = React.forwardRef<HTMLDialogElement, OrangeDialogProp
         <OrangePortalProvider value={portalEl}>
           {shouldRenderBody && (
             <>
-              <div className="flex shrink-0 items-start justify-between gap-3 px-4 pt-4 pb-3 sm:px-6 sm:pt-5">
+              <div className="flex shrink-0 items-start justify-between gap-3 rounded-t-[inherit] px-4 pt-4 pb-3 sm:px-6 sm:pt-5">
                 <div className="min-w-0 flex-1">
                   <h2
                     id={titleId}
@@ -110,7 +112,7 @@ export const OrangeDialog = React.forwardRef<HTMLDialogElement, OrangeDialogProp
                 {showCloseButton && (
                   <button
                     type="button"
-                    aria-label="关闭"
+                    aria-label={locale.dialog.close}
                     onClick={() => onOpenChange(false)}
                     className="orange-hit-expand orange-press-toolbar flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-secondary)] hover:text-[var(--orange-text-primary)]"
                   >
@@ -118,11 +120,16 @@ export const OrangeDialog = React.forwardRef<HTMLDialogElement, OrangeDialogProp
                   </button>
                 )}
               </div>
-              <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 text-[15px] leading-[22px] text-[var(--orange-text-secondary)] sm:px-6 sm:pb-5">
+              <div
+                className={cn(
+                  'min-h-0 flex-1 overflow-y-auto px-4 pb-4 text-[15px] leading-[22px] text-[var(--orange-text-secondary)] sm:px-6 sm:pb-5',
+                  !footer && 'rounded-b-[inherit]',
+                )}
+              >
                 {children}
               </div>
               {footer && (
-                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--orange-divider)] px-4 py-3.5 sm:gap-2.5 sm:px-6 sm:py-4">
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 rounded-b-[inherit] border-t border-[var(--orange-divider)] px-4 py-3.5 sm:gap-2.5 sm:px-6 sm:py-4">
                   {footer}
                 </div>
               )}
@@ -153,7 +160,7 @@ export interface OrangeSheetProps {
 /**
  * 底部操作面板（支持顶部拖条真实下拉关闭与弹性回弹）/ 右侧抽屉面板（支持 `--orange-sheet-w` 与安全区适配）。
  */
-export const OrangeSheet = React.forwardRef<HTMLDialogElement, OrangeSheetProps>(
+export const OrangeSheet = /*#__PURE__*/ React.forwardRef<HTMLDialogElement, OrangeSheetProps>(
   (
     {
       open,
@@ -171,6 +178,7 @@ export const OrangeSheet = React.forwardRef<HTMLDialogElement, OrangeSheetProps>
     },
     forwardedRef,
   ) => {
+    const locale = useOrangeLocale();
     const dialogRef = useRef<HTMLDialogElement | null>(null);
     const [portalEl, setPortalEl] = useState<HTMLDialogElement | null>(null);
     const titleId = useId();
@@ -181,6 +189,25 @@ export const OrangeSheet = React.forwardRef<HTMLDialogElement, OrangeSheetProps>
       active: false,
       dy: 0,
     });
+    const closeTransformTimerRef = useRef<number | null>(null);
+
+    const clearCloseTransformTimer = useCallback(() => {
+      if (closeTransformTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(closeTransformTimerRef.current);
+        closeTransformTimerRef.current = null;
+      }
+    }, []);
+
+    useEffect(() => {
+      if (open) {
+        clearCloseTransformTimer();
+        if (dialogRef.current && !dragStateRef.current.active) {
+          dialogRef.current.style.transition = '';
+          dialogRef.current.style.transform = '';
+        }
+      }
+      return clearCloseTransformTimer;
+    }, [open, clearCloseTransformTimer]);
 
     const setDialogRef = useCallback(
       (el: HTMLDialogElement | null) => {
@@ -200,8 +227,10 @@ export const OrangeSheet = React.forwardRef<HTMLDialogElement, OrangeSheetProps>
     });
 
     const handleDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!lightDismiss) return;
       if (side !== 'bottom' || (e.pointerType === 'mouse' && e.button !== 0)) return;
-      if (e.target instanceof HTMLElement && e.target.closest('button')) return;
+      if (e.target instanceof Element && e.target.closest('button, a, input, textarea, select, [data-no-drag]')) return;
+      clearCloseTransformTimer();
       dragStateRef.current = { startY: e.clientY, startTime: performance.now(), active: true, dy: 0 };
       try {
         e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -227,12 +256,25 @@ export const OrangeSheet = React.forwardRef<HTMLDialogElement, OrangeSheetProps>
       const elapsed = Math.max(1, performance.now() - startTime);
       const velocity = dy / elapsed;
       const dialog = dialogRef.current;
-      if (dialog) {
+      const shouldClose = dy > 80 || (dy > 32 && velocity > 0.45);
+      if (shouldClose) {
+        if (dialog) {
+          dialog.style.transition = '';
+        }
+        onOpenChange(false);
+        // Keep dragged transform until close transition ends to avoid snapping back to y=0
+        clearCloseTransformTimer();
+        if (typeof window !== 'undefined') {
+          closeTransformTimerRef.current = window.setTimeout(() => {
+            closeTransformTimerRef.current = null;
+            if (dialogRef.current && !dragStateRef.current.active) {
+              dialogRef.current.style.transform = '';
+            }
+          }, 280);
+        }
+      } else if (dialog) {
         dialog.style.transition = '';
         dialog.style.transform = '';
-      }
-      if (dy > 80 || (dy > 32 && velocity > 0.45)) {
-        onOpenChange(false);
       }
     };
 
@@ -264,6 +306,12 @@ export const OrangeSheet = React.forwardRef<HTMLDialogElement, OrangeSheetProps>
         aria-describedby={description ? descId : undefined}
         onClose={handleClose}
         onCancel={handleCancel}
+        onTransitionEnd={(e) => {
+          if (e.target === dialogRef.current && e.propertyName === 'transform' && !open && !dragStateRef.current.active) {
+            clearCloseTransformTimer();
+            dialogRef.current.style.transform = '';
+          }
+        }}
         style={{ ...safeAreaStyle, ...style }}
         {...({ closedby: lightDismiss ? 'any' : 'closerequest' } as Record<string, string>)}
         className={cn('orange-sheet open:flex flex-col overflow-visible', placementClass, className)}
@@ -276,7 +324,7 @@ export const OrangeSheet = React.forwardRef<HTMLDialogElement, OrangeSheetProps>
                 onPointerMove={handleDragMove}
                 onPointerUp={handleDragEnd}
                 onPointerCancel={handleDragEnd}
-                className={cn('shrink-0', side === 'bottom' && 'cursor-grab touch-none active:cursor-grabbing')}
+                className={cn('shrink-0 rounded-t-[inherit]', side === 'bottom' && lightDismiss && 'cursor-grab touch-none active:cursor-grabbing')}
               >
                 {side === 'bottom' && (
                   <div
@@ -304,7 +352,7 @@ export const OrangeSheet = React.forwardRef<HTMLDialogElement, OrangeSheetProps>
                   {showCloseButton && (
                     <button
                       type="button"
-                      aria-label="关闭面板"
+                      aria-label={locale.dialog.closeSheet}
                       onClick={() => onOpenChange(false)}
                       className="orange-hit-expand orange-press-toolbar flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-secondary)]"
                     >
@@ -313,9 +361,11 @@ export const OrangeSheet = React.forwardRef<HTMLDialogElement, OrangeSheetProps>
                   )}
                 </div>
               </div>
-              <div className="mt-3 min-h-0 flex-1 overflow-y-auto">{children}</div>
+              <div className={cn('mt-3 min-h-0 flex-1 overflow-y-auto', !footer && 'rounded-b-[inherit]')}>
+                {children}
+              </div>
               {footer && (
-                <div className="mt-3 flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--orange-divider)] pt-3">
+                <div className="mt-3 flex shrink-0 flex-wrap items-center justify-end gap-2 rounded-b-[inherit] border-t border-[var(--orange-divider)] pt-3">
                   {footer}
                 </div>
               )}

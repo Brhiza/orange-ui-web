@@ -5,7 +5,7 @@ export interface OrangeCardProps extends React.HTMLAttributes<HTMLDivElement> {
   clickable?: boolean;
 }
 
-export const OrangeCard = React.forwardRef<HTMLDivElement, OrangeCardProps>(
+export const OrangeCard = /*#__PURE__*/ React.forwardRef<HTMLDivElement, OrangeCardProps>(
   ({ clickable = false, className, children, onClick, onKeyDown, role, tabIndex, ...props }, ref) => {
     const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
       onKeyDown?.(e);
@@ -49,97 +49,107 @@ export interface OrangeMetricCardProps extends React.HTMLAttributes<HTMLDivEleme
   clickable?: boolean;
 }
 
-export function OrangeMetricCard({
-  label,
-  value,
-  delta,
-  trend = 'neutral',
-  icon,
-  clickable = false,
-  className,
-  ...props
-}: OrangeMetricCardProps) {
-  const deltaClass =
-    trend === 'up'
-      ? 'bg-[var(--orange-success)]/14 text-[var(--orange-success)]'
-      : trend === 'down'
-        ? 'bg-[var(--orange-destructive)]/14 text-[var(--orange-destructive)]'
-        : 'bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-secondary)]';
+export const OrangeMetricCard = /*#__PURE__*/ React.forwardRef<HTMLDivElement, OrangeMetricCardProps>(
+  (
+    {
+      label,
+      value,
+      delta,
+      trend = 'neutral',
+      icon,
+      clickable = false,
+      className,
+      ...props
+    },
+    ref,
+  ) => {
+    const deltaClass =
+      trend === 'up'
+        ? 'bg-[var(--orange-success)]/14 text-[var(--orange-success)]'
+        : trend === 'down'
+          ? 'bg-[var(--orange-destructive)]/14 text-[var(--orange-destructive)]'
+          : 'bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-secondary)]';
 
-  return (
-    <OrangeCard clickable={clickable} className={cn('flex flex-col gap-2', className)} {...props}>
-      <div className="flex items-center justify-between gap-2">
-        <span className="min-w-0 truncate text-[12px] font-medium text-[var(--orange-text-secondary)]">
-          {label}
-        </span>
-        {icon && <span className="shrink-0 text-[var(--orange-primary)]">{icon}</span>}
-      </div>
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[24px] font-semibold leading-tight tracking-tight tabular-nums text-[var(--orange-text-primary)]">
-          {value}
-        </span>
-        {delta && (
-          <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums', deltaClass)}>
-            {delta}
+    return (
+      <OrangeCard ref={ref} clickable={clickable} className={cn('flex flex-col gap-2', className)} {...props}>
+        <div className="flex items-center justify-between gap-2">
+          <span className="min-w-0 truncate text-[12px] font-medium text-[var(--orange-text-secondary)]">
+            {label}
           </span>
-        )}
-      </div>
-    </OrangeCard>
-  );
-}
+          {icon && <span className="shrink-0 text-[var(--orange-primary)]">{icon}</span>}
+        </div>
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-[24px] font-semibold leading-tight tracking-tight tabular-nums text-[var(--orange-text-primary)]">
+            {value}
+          </span>
+          {delta && (
+            <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums', deltaClass)}>
+              {delta}
+            </span>
+          )}
+        </div>
+      </OrangeCard>
+    );
+  },
+);
+OrangeMetricCard.displayName = 'OrangeMetricCard';
 
-export interface OrangeDividerProps {
+export interface OrangeDividerProps extends React.HTMLAttributes<HTMLDivElement> {
   orientation?: 'horizontal' | 'vertical';
-  className?: string;
 }
 
-export function OrangeDivider({ orientation = 'horizontal', className }: OrangeDividerProps) {
-  return (
-    <div
-      role="separator"
-      aria-orientation={orientation}
-      className={cn(
-        'shrink-0 bg-[var(--orange-divider)]',
-        orientation === 'vertical' ? 'w-px self-stretch min-h-[14px]' : 'h-px w-full',
-        className,
-      )}
-    />
-  );
-}
+export const OrangeDivider = /*#__PURE__*/ React.forwardRef<HTMLDivElement, OrangeDividerProps>(
+  ({ orientation = 'horizontal', className, ...props }, ref) => {
+    return (
+      <div
+        ref={ref}
+        role="separator"
+        aria-orientation={orientation}
+        className={cn(
+          'shrink-0 bg-[var(--orange-divider)]',
+          orientation === 'vertical' ? 'w-px self-stretch min-h-[14px]' : 'h-px w-full',
+          className,
+        )}
+        {...props}
+      />
+    );
+  },
+);
+OrangeDivider.displayName = 'OrangeDivider';
 
-export interface OrangeBadgeProps {
+export interface OrangeBadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
   count?: number;
   max?: number;
   showZero?: boolean;
   dot?: boolean;
-  className?: string;
 }
 
-export function OrangeBadge({
-  count,
-  max = 99,
-  showZero = false,
-  dot = false,
-  className,
-}: OrangeBadgeProps) {
-  if (dot) {
+export const OrangeBadge = /*#__PURE__*/ React.forwardRef<HTMLSpanElement, OrangeBadgeProps>(
+  ({ count, max = 99, showZero = false, dot = false, className, ...props }, ref) => {
+    if (dot) {
+      return (
+        <span
+          ref={ref}
+          aria-hidden="true"
+          className={cn('inline-block h-2 w-2 shrink-0 rounded-full bg-[var(--orange-badge)]', className)}
+          {...props}
+        />
+      );
+    }
+    if (count === undefined || (!showZero && count <= 0) || count < 0) return null;
+    const display = count > max ? `${max}+` : String(count);
     return (
       <span
-        aria-hidden="true"
-        className={cn('inline-block h-2 w-2 shrink-0 rounded-full bg-[var(--orange-badge)]', className)}
-      />
+        ref={ref}
+        className={cn(
+          'inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-[var(--orange-badge)] px-1.5 text-[10px] font-semibold leading-none tabular-nums text-white',
+          className,
+        )}
+        {...props}
+      >
+        {display}
+      </span>
     );
-  }
-  if (count === undefined || (!showZero && count <= 0) || count < 0) return null;
-  const display = count > max ? `${max}+` : String(count);
-  return (
-    <span
-      className={cn(
-        'inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-[var(--orange-badge)] px-1.5 text-[10px] font-semibold leading-none tabular-nums text-white',
-        className,
-      )}
-    >
-      {display}
-    </span>
-  );
-}
+  },
+);
+OrangeBadge.displayName = 'OrangeBadge';

@@ -23,7 +23,7 @@ export interface OrangeSwitchProps {
 /**
  * OriginOS 7 环形拇指开关（无框低饱和轨道 + 实底圆拇指 + 2.5px 变色描边环 + 按下微拉伸）。
  */
-export const OrangeSwitch = React.forwardRef<HTMLButtonElement, OrangeSwitchProps>(
+export const OrangeSwitch = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, OrangeSwitchProps>(
   (
     {
       checked,
@@ -42,9 +42,6 @@ export const OrangeSwitch = React.forwardRef<HTMLButtonElement, OrangeSwitchProp
     const autoId = React.useId();
     const controlId = label ? (id ?? autoId) : id;
     const isSm = size === 'sm';
-    const [uncontrolled, setUncontrolled] = React.useState(defaultChecked ?? false);
-    const isChecked = checked ?? uncontrolled;
-    const tx = isChecked ? (isSm ? '16px' : '22px') : isSm ? '2px' : '3px';
 
     const control = (
       <SwitchPrimitive.Root
@@ -53,30 +50,25 @@ export const OrangeSwitch = React.forwardRef<HTMLButtonElement, OrangeSwitchProp
         checked={checked}
         defaultChecked={defaultChecked}
         aria-label={ariaLabel ?? label}
-        onCheckedChange={(next) => {
-          if (checked === undefined) setUncontrolled(next);
-          onCheckedChange?.(next);
-        }}
+        onCheckedChange={onCheckedChange}
         disabled={disabled}
         className={cn(
-          'orange-hit-expand relative inline-flex shrink-0 cursor-pointer items-center rounded-full transition-colors',
+          'group orange-hit-expand relative inline-flex shrink-0 cursor-pointer items-center rounded-full transition-colors',
           'disabled:cursor-not-allowed disabled:opacity-45',
           isSm ? 'h-[20px] w-[36px]' : 'h-[28px] w-[50px]',
-          isChecked
-            ? 'bg-[var(--orange-switch-track-on)]'
-            : 'bg-[var(--orange-switch-track-off)]',
+          'bg-[var(--orange-switch-track-off)] data-[state=checked]:bg-[var(--orange-switch-track-on)]',
           !label && className,
         )}
         {...props}
       >
         <SwitchPrimitive.Thumb
-          style={{ '--orange-switch-tx': `translateX(${tx})`, transform: `translateX(${tx})` } as React.CSSProperties}
           className={cn(
             'orange-switch-thumb pointer-events-none block rounded-full border-[2.5px] bg-[var(--orange-switch-thumb)] shadow-sm',
-            isSm ? 'h-[16px] w-[16px]' : 'h-[22px] w-[22px]',
-            isChecked
-              ? 'border-[var(--orange-switch-ring-on)]'
-              : 'border-[var(--orange-switch-ring-off)]',
+            isSm
+              ? 'h-[16px] w-[16px] [--orange-switch-tx:translateX(2px)] data-[state=checked]:[--orange-switch-tx:translateX(18px)]'
+              : 'h-[22px] w-[22px] [--orange-switch-tx:translateX(3px)] data-[state=checked]:[--orange-switch-tx:translateX(25px)]',
+            '[transform:var(--orange-switch-tx)] group-active:group-[:not(:disabled)]:[transform:var(--orange-switch-tx)_scaleX(1.14)]',
+            'border-[var(--orange-switch-ring-off)] data-[state=checked]:border-[var(--orange-switch-ring-on)]',
           )}
         />
       </SwitchPrimitive.Root>
@@ -149,7 +141,7 @@ const SLIDER_NAV_KEYS = new Set([
 /**
  * OriginOS 7 滑块（支持标准 `8px` 与紧凑暗房模式、双向中点展开、指针零点磁吸、键盘无障碍步进、离散刻度点与松手提交）。
  */
-export const OrangeSlider = React.forwardRef<HTMLSpanElement, OrangeSliderProps>(
+export const OrangeSlider = /*#__PURE__*/ React.forwardRef<HTMLSpanElement, OrangeSliderProps>(
   (
     {
       value,
@@ -184,8 +176,9 @@ export const OrangeSlider = React.forwardRef<HTMLSpanElement, OrangeSliderProps>
     if (showStepTicks && step > 0) {
       const count = Math.floor(span / step);
       if (count >= 2 && count <= 12) {
-        for (let i = 1; i < count; i += 1) {
-          tickPcts.push((i / count) * 100);
+        for (let i = 1; i <= count; i += 1) {
+          const pct = ((i * step) / span) * 100;
+          if (pct < 100 - 1e-4) tickPcts.push(pct);
         }
       }
     }
@@ -224,7 +217,7 @@ export const OrangeSlider = React.forwardRef<HTMLSpanElement, OrangeSliderProps>
         disabled={disabled}
         className={cn(
           'relative flex w-full touch-none select-none items-center cursor-pointer',
-          compact ? 'min-h-[max(24px,var(--orange-target-min))] md:min-h-[20px]' : 'min-h-[max(28px,var(--orange-target-min))]',
+          compact ? 'min-h-[max(24px,var(--orange-target-min))] [@media(pointer:fine)]:min-h-[20px]' : 'min-h-[max(28px,var(--orange-target-min))]',
           disabled && 'opacity-45 cursor-not-allowed',
           className,
         )}
@@ -277,7 +270,7 @@ export const OrangeSlider = React.forwardRef<HTMLSpanElement, OrangeSliderProps>
           className={cn(
             'block rounded-full transition-transform hover:scale-105 active:scale-[1.14]',
             compact
-              ? 'h-5 w-5 md:h-3.5 md:w-3.5 border-2 border-[var(--orange-primary)] bg-[var(--orange-card-surface)] shadow-sm'
+              ? 'h-5 w-5 [@media(pointer:fine)]:h-3.5 [@media(pointer:fine)]:w-3.5 border-2 border-[var(--orange-primary)] bg-[var(--orange-card-surface)] shadow-sm'
               : 'h-[22px] w-[22px] border-2 border-[var(--orange-primary)] bg-[var(--orange-slider-thumb)] shadow-[0_2px_8px_rgba(0,0,0,0.22)]',
           )}
         />
@@ -300,7 +293,7 @@ export interface OrangeCheckboxProps {
   className?: string;
 }
 
-export const OrangeCheckbox = React.forwardRef<HTMLButtonElement, OrangeCheckboxProps>(
+export const OrangeCheckbox = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, OrangeCheckboxProps>(
   (
     {
       checked,
@@ -372,15 +365,14 @@ export interface OrangeSegmentedTabOption {
   disabled?: boolean;
 }
 
-export interface OrangeSegmentedTabsProps {
+export interface OrangeSegmentedTabsProps
+  extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onChange'> {
   value: string;
   onValueChange: (value: string) => void;
   options: OrangeSegmentedTabOption[];
   size?: 'xs' | 'sm' | 'md';
   accentSelected?: boolean;
   fullWidth?: boolean;
-  'aria-label'?: string;
-  className?: string;
 }
 
 const SEG_LIST_SIZE: Record<'xs' | 'sm' | 'md', string> = {
@@ -398,7 +390,7 @@ const SEG_TRIGGER_SIZE: Record<'xs' | 'sm' | 'md', string> = {
 /**
  * 分段胶囊页签（弹簧滑动指示胶囊 + 统一密度高度栅格 + 完整方向键漫游）。
  */
-export const OrangeSegmentedTabs = React.forwardRef<HTMLDivElement, OrangeSegmentedTabsProps>(
+export const OrangeSegmentedTabs = /*#__PURE__*/ React.forwardRef<HTMLDivElement, OrangeSegmentedTabsProps>(
   (
     {
       value,
@@ -409,6 +401,7 @@ export const OrangeSegmentedTabs = React.forwardRef<HTMLDivElement, OrangeSegmen
       fullWidth = true,
       'aria-label': ariaLabel = '分段切换',
       className,
+      ...props
     },
     ref,
   ) => {
@@ -419,6 +412,9 @@ export const OrangeSegmentedTabs = React.forwardRef<HTMLDivElement, OrangeSegmen
     const activeIdx = options.findIndex((opt) => opt.value === value);
     const hasSelected = activeIdx >= 0 && !options[activeIdx]?.disabled;
     const firstEnabledIndex = options.findIndex((opt) => !opt.disabled);
+    const optionsFingerprint = options
+      .map((opt) => `${opt.value}\0${opt.label}\0${opt.disabled ? 1 : 0}\0${opt.modifiedDot ? 1 : 0}`)
+      .join('\n');
 
     const setMergedRef = (el: HTMLDivElement | null) => {
       listRef.current = el;
@@ -454,13 +450,15 @@ export const OrangeSegmentedTabs = React.forwardRef<HTMLDivElement, OrangeSegmen
       };
       const ro = new ResizeObserver(scheduleUpdate);
       ro.observe(listRef.current);
+      const activeBtn = activeIdx >= 0 ? btnRefs.current[activeIdx] : null;
+      if (activeBtn) ro.observe(activeBtn);
       return () => {
         ro.disconnect();
         if (rafId !== null && typeof cancelAnimationFrame === 'function') {
           cancelAnimationFrame(rafId);
         }
       };
-    }, [activeIdx, options.length, size]);
+    }, [activeIdx, optionsFingerprint, size, fullWidth]);
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
       const enabledIndices = options
@@ -492,11 +490,12 @@ export const OrangeSegmentedTabs = React.forwardRef<HTMLDivElement, OrangeSegmen
         role="tablist"
         aria-label={ariaLabel}
         className={cn(
-          'relative inline-flex items-center overflow-hidden rounded-full bg-[var(--orange-input-surface)]',
+          'relative inline-flex items-center rounded-full bg-[var(--orange-input-surface)]',
           fullWidth ? 'w-full' : 'w-auto',
           SEG_LIST_SIZE[size],
           className,
         )}
+        {...props}
       >
         {indicator && indicator.width > 0 && (
           <span

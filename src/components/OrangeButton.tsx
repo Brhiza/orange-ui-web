@@ -14,7 +14,7 @@ const VARIANT_CLASSES: Record<OrangeButtonVariant, string> = {
   tonal:
     'bg-[var(--orange-primary)]/14 text-[var(--orange-primary)] hover:bg-[var(--orange-primary)]/20',
   destructive:
-    'bg-[var(--orange-destructive)] text-white hover:brightness-105',
+    'bg-[var(--orange-destructive)] text-[var(--orange-on-destructive)] hover:brightness-105',
   ghost:
     'bg-transparent text-[var(--orange-text-primary)] hover:bg-[var(--orange-button-gray-fill)]',
   outlined:
@@ -22,8 +22,8 @@ const VARIANT_CLASSES: Record<OrangeButtonVariant, string> = {
 };
 
 const SIZE_CLASSES: Record<OrangeButtonSize, string> = {
-  xs: 'h-[var(--orange-control-h-xs)] px-2.5 text-[12px] rounded-[9px]',
-  sm: 'h-[var(--orange-control-h-sm)] px-[var(--orange-control-px-sm)] text-[13px] rounded-[10px]',
+  xs: 'orange-hit-expand h-[var(--orange-control-h-xs)] px-2.5 text-[12px] rounded-[9px]',
+  sm: 'orange-hit-expand h-[var(--orange-control-h-sm)] px-[var(--orange-control-px-sm)] text-[13px] rounded-[10px]',
   md: 'h-[var(--orange-control-h-md)] px-4 text-[15px] rounded-[12px]',
   lg: 'h-[var(--orange-control-h-lg)] px-5 text-[15px] rounded-[14px]',
 };
@@ -35,7 +35,7 @@ export interface OrangeButtonProps extends React.ButtonHTMLAttributes<HTMLButton
   fullWidth?: boolean;
 }
 
-export const OrangeButton = React.forwardRef<HTMLButtonElement, OrangeButtonProps>(
+export const OrangeButton = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, OrangeButtonProps>(
   (
     {
       variant = 'primary',
@@ -89,18 +89,19 @@ const ICON_BTN_SIZE: Record<'xs' | 'sm' | 'md', string> = {
   md: 'h-[var(--orange-control-h-md)] w-[var(--orange-control-h-md)]',
 };
 
-export const OrangeIconButton = React.forwardRef<HTMLButtonElement, OrangeIconButtonProps>(
+export const OrangeIconButton = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, OrangeIconButtonProps>(
   (
     {
       variant = 'secondary',
       size = 'md',
-      selected = false,
+      selected,
       loading = false,
       badgeColor,
       disabled,
       className,
       type = 'button',
       children,
+      'aria-pressed': ariaPressed,
       ...props
     },
     ref,
@@ -112,7 +113,7 @@ export const OrangeIconButton = React.forwardRef<HTMLButtonElement, OrangeIconBu
         type={type}
         disabled={disabled || loading}
         aria-busy={loading || undefined}
-        aria-pressed={props['aria-pressed'] ?? (selected ? true : undefined)}
+        aria-pressed={ariaPressed ?? (selected !== undefined ? selected : undefined)}
         className={cn(
           'orange-press-toolbar relative inline-flex shrink-0 items-center justify-center rounded-full select-none',
           'disabled:pointer-events-none disabled:opacity-45',
@@ -144,7 +145,7 @@ export interface OrangeHotCornerButtonProps extends React.ButtonHTMLAttributes<H
 /**
  * Duo 右下角 54px 圆形热区按钮。
  */
-export const OrangeHotCornerButton = React.forwardRef<HTMLButtonElement, OrangeHotCornerButtonProps>(
+export const OrangeHotCornerButton = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, OrangeHotCornerButtonProps>(
   ({ emphasized = false, className, type = 'button', children, ...props }, ref) => {
     if (emphasized) {
       return (

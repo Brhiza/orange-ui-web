@@ -4,6 +4,12 @@ import { cn } from './cn.js';
 import { OrangeEmptyState, OrangeSkeletonCard } from './OrangeFeedback.js';
 import { useScrollEdgeFade } from './useScrollEdgeFade.js';
 import { useOrangeWindow } from '../theme/useOrangeWindow.js';
+import { useOrangeLocale } from '../theme/OrangeLocaleContext.js';
+
+const NATURAL_COLLATOR =
+  typeof Intl !== 'undefined' && typeof Intl.Collator === 'function'
+    ? new Intl.Collator('zh-CN', { numeric: true })
+    : null;
 
 async function copyTextWithFallback(text: string): Promise<boolean> {
   if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
@@ -15,8 +21,8 @@ async function copyTextWithFallback(text: string): Promise<boolean> {
     }
   }
   if (typeof document === 'undefined') return false;
+  const textarea = document.createElement('textarea');
   try {
-    const textarea = document.createElement('textarea');
     textarea.value = text;
     textarea.setAttribute('readonly', '');
     textarea.style.position = 'fixed';
@@ -24,11 +30,13 @@ async function copyTextWithFallback(text: string): Promise<boolean> {
     textarea.style.opacity = '0';
     document.body.appendChild(textarea);
     textarea.select();
-    const ok = document.execCommand('copy');
-    document.body.removeChild(textarea);
-    return ok;
+    return document.execCommand('copy');
   } catch {
     return false;
+  } finally {
+    if (textarea.parentNode) {
+      textarea.parentNode.removeChild(textarea);
+    }
   }
 }
 
@@ -65,7 +73,9 @@ export function compareSortValues(
   const cmp =
     typeof va === 'number' && typeof vb === 'number'
       ? va - vb
-      : String(va).localeCompare(String(vb), 'zh-CN', { numeric: true });
+      : NATURAL_COLLATOR
+        ? NATURAL_COLLATOR.compare(String(va), String(vb))
+        : String(va).localeCompare(String(vb), 'zh-CN', { numeric: true });
   return dir === 'desc' ? -cmp : cmp;
 }
 
@@ -116,7 +126,7 @@ export function OrangeDataTable<T>({
   label = '数据表格',
   mobileMode = 'cards',
   onRowClick,
-  emptyTitle = '暂无数据',
+  emptyTitle,
   loading = false,
   pagination = true,
   defaultPageSize = 20,
@@ -125,6 +135,7 @@ export function OrangeDataTable<T>({
   maxHeight,
   className,
 }: OrangeDataTableProps<T>) {
+  const locale = useOrangeLocale();
   const win = useOrangeWindow();
   const [sortState, setSortState] = useState<{ key: string; dir: 'asc' | 'desc' } | null>(defaultSort ?? null);
   const [page, setPage] = useState(1);
@@ -137,20 +148,23 @@ export function OrangeDataTable<T>({
     setPage(1);
   }, [defaultSortKey, defaultSortDir]);
 
+  const sortKey = sortState?.key ?? '';
+  const sortDir = sortState?.dir ?? 'asc';
+  const activeSortCol = sortKey ? columns.find((c) => c.key === sortKey) : undefined;
+  const activeSortValueFn = activeSortCol?.sortValue;
+
+  // Schwartzian transform: pre-extract sort values once per row and avoid re-sorting on fresh `columns` literals
   const sortedData = useMemo(() => {
-    if (!sortState) return data;
-    const col = columns.find((c) => c.key === sortState.key);
-    if (!col) return data;
-    return [...data].sort((a, b) => {
-      const va = col.sortValue
-        ? col.sortValue(a)
-        : ((a as Record<string, unknown>)[col.key] as string | number | null | undefined);
-      const vb = col.sortValue
-        ? col.sortValue(b)
-        : ((b as Record<string, unknown>)[col.key] as string | number | null | undefined);
-      return compareSortValues(va, vb, sortState.dir);
-    });
-  }, [data, columns, sortState]);
+    if (!sortKey) return data;
+    const decorated = data.map((row) => ({
+      row,
+      val: activeSortValueFn
+        ? activeSortValueFn(row)
+        : ((row as Record<string, unknown>)[sortKey] as string | number | null | undefined),
+    }));
+    decorated.sort((a, b) => compareSortValues(a.val, b.val, sortDir));
+    return decorated.map((item) => item.row);
+  }, [data, sortKey, sortDir, activeSortValueFn]);
 
   const paged = useMemo(() => {
     if (!pagination) {
@@ -193,11 +207,10 @@ export function OrangeDataTable<T>({
   }
 
   if (data.length === 0) {
-    return <OrangeEmptyState title={emptyTitle} className={className} />;
+    return <OrangeEmptyState title={emptyTitle ?? locale.dataTable.empty} className={className} />;
   }
 
   const sortableCols = columns.filter((c) => c.sortable);
-  const activeSortCol = sortState ? columns.find((c) => c.key === sortState.key) : undefined;
   const sortChangedFromDefault = Boolean(
     sortState && (sortState.key !== defaultSort?.key || sortState.dir !== defaultSort?.dir),
   );
@@ -212,12 +225,14 @@ export function OrangeDataTable<T>({
       <div className="flex flex-wrap items-center gap-2">
         <span className="tabular-nums">
           {showPageButtons
-            ? `共 ${paged.total} 条 · 第 ${paged.page}/${paged.totalPages} 页`
+            ? locale.pagination.summary(paged.total, paged.page, paged.totalPages)
             : `共 ${paged.total} 条`}
         </span>
         {activeSortCol && sortState && (
           <span className="inline-flex items-center gap-1 rounded-full bg-[var(--orange-primary)]/10 px-2 py-0.5 text-[11px] font-medium text-[var(--orange-primary)]">
-            按{activeSortCol.header}{sortState.dir === 'asc' ? '升序' : '降序'}
+            {sortState.dir === 'asc'
+              ? locale.dataTable.sortAsc(activeSortCol.header)
+              : locale.dataTable.sortDesc(activeSortCol.header)}
             {sortChangedFromDefault && (
               <button
                 type="button"
@@ -227,7 +242,7 @@ export function OrangeDataTable<T>({
                 }}
                 className="ml-0.5 underline hover:opacity-80"
               >
-                重置
+                {locale.common.reset}
               </button>
             )}
           </span>
@@ -263,26 +278,33 @@ export function OrangeDataTable<T>({
 
   if (mobileMode === 'cards' && win.formFactor === 'phone') {
     const visibleCols = columns.filter((c) => !c.hideOnMobile);
+    const defaultSelectVal = defaultSort ? `${defaultSort.key}:${defaultSort.dir}` : '';
     return (
       <div className={cn('flex w-full min-w-0 flex-col gap-2.5', className)}>
         {sortableCols.length > 0 && (
           <div className="flex items-center justify-end gap-1.5">
             <select
-              aria-label="排序字段"
+              aria-label={locale.dataTable.sortLabel}
               value={sortState ? `${sortState.key}:${sortState.dir}` : ''}
               onChange={(e) => {
                 const raw = e.target.value;
                 setPage(1);
                 if (!raw) {
-                  setSortState(null);
+                  setSortState(defaultSort ?? null);
                   return;
                 }
-                const [key, dir] = raw.split(':');
+                const sep = raw.lastIndexOf(':');
+                if (sep <= 0) {
+                  setSortState(defaultSort ?? null);
+                  return;
+                }
+                const key = raw.slice(0, sep);
+                const dir = raw.slice(sep + 1);
                 setSortState({ key, dir: dir === 'desc' ? 'desc' : 'asc' });
               }}
               className="h-8 rounded-full border border-[var(--orange-divider)] bg-[var(--orange-card-surface)] px-3 text-[12px] text-[var(--orange-text-primary)]"
             >
-              <option value="">默认排序</option>
+              {!defaultSelectVal && <option value="">{locale.dataTable.sortDefault}</option>}
               {sortableCols.flatMap((col) => [
                 <option key={`${col.key}:asc`} value={`${col.key}:asc`}>
                   {col.header} ↑
@@ -295,18 +317,35 @@ export function OrangeDataTable<T>({
           </div>
         )}
         {paged.items.map((row, idx) => {
-          const Tag = onRowClick ? 'button' : 'div';
+          const firstCol = visibleCols[0];
+          const cardLabel = firstCol
+            ? String((row as Record<string, unknown>)[firstCol.key] ?? firstCol.header)
+            : label;
           return (
-            <Tag
+            <div
               key={rowKey(row, globalOffset + idx)}
-              {...(onRowClick ? { type: 'button' as const, onClick: () => onRowClick(row) } : {})}
               className={cn(
-                'flex w-full flex-col gap-1.5 rounded-[var(--orange-radius-card)] border border-[var(--orange-card-border)] bg-[var(--orange-card-surface)] p-3.5 text-left',
+                'relative flex w-full flex-col gap-1.5 rounded-[var(--orange-radius-card)] border border-[var(--orange-card-border)] bg-[var(--orange-card-surface)] p-3.5 text-left',
                 onRowClick && 'orange-press-card cursor-pointer',
               )}
             >
+              {onRowClick && (
+                <button
+                  type="button"
+                  aria-label={cardLabel}
+                  onClick={() => onRowClick(row)}
+                  className="absolute inset-0 cursor-pointer rounded-[var(--orange-radius-card)] focus-visible:outline-offset-[-2px]"
+                />
+              )}
               {visibleCols.map((col) => (
-                <div key={col.key} className="flex items-center justify-between gap-3 text-[13px]">
+                <div
+                  key={col.key}
+                  className={cn(
+                    'flex items-center justify-between gap-3 text-[13px]',
+                    onRowClick &&
+                      'pointer-events-none relative z-10 [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_input]:pointer-events-auto [&_select]:pointer-events-auto [&_textarea]:pointer-events-auto',
+                  )}
+                >
                   <span className="shrink-0 text-[var(--orange-text-secondary)]">{col.header}</span>
                   <span className="min-w-0 truncate font-medium text-[var(--orange-text-primary)]">
                     {col.render
@@ -315,7 +354,7 @@ export function OrangeDataTable<T>({
                   </span>
                 </div>
               ))}
-            </Tag>
+            </div>
           );
         })}
         {paginationBar}
@@ -347,6 +386,7 @@ export function OrangeDataTable<T>({
                 return (
                   <th
                     key={col.key}
+                    scope="col"
                     aria-sort={ariaSort}
                     style={
                       col.width || col.maxWidth
@@ -426,7 +466,7 @@ export function OrangeDataTable<T>({
                         'border-b border-[var(--orange-divider)] px-[var(--orange-table-cell-x)] py-[var(--orange-table-cell-y)] text-[var(--orange-text-primary)] group-last:border-b-0',
                         col.wrap
                           ? 'whitespace-normal break-words'
-                          : 'max-w-[260px] truncate whitespace-nowrap',
+                          : cn('truncate whitespace-nowrap', !col.width && !col.maxWidth && 'max-w-[260px]'),
                         col.align === 'right' && 'text-right',
                         col.align === 'center' && 'text-center',
                       )}
@@ -455,74 +495,75 @@ export interface OrangeKeyValueRowProps {
   className?: string;
 }
 
-export function OrangeKeyValueRow({
-  label,
-  value,
-  copyValue,
-  monospace = false,
-  copyable = false,
-  onCopied,
-  className,
-}: OrangeKeyValueRowProps) {
-  const [copied, setCopied] = useState(false);
-  const timerRef = useRef<number | null>(null);
-  const textToCopy = copyValue ?? (typeof value === 'string' || typeof value === 'number' ? String(value) : '');
+export const OrangeKeyValueRow = /*#__PURE__*/ React.forwardRef<HTMLDivElement, OrangeKeyValueRowProps>(
+  ({ label, value, copyValue, monospace = false, copyable = false, onCopied, className }, ref) => {
+    const locale = useOrangeLocale();
+    const [copied, setCopied] = useState(false);
+    const timerRef = useRef<number | null>(null);
+    const mountedRef = useRef(true);
+    const textToCopy =
+      copyValue ?? (typeof value === 'string' || typeof value === 'number' ? String(value) : '');
 
-  useEffect(() => {
-    return () => {
+    useEffect(() => {
+      mountedRef.current = true;
+      return () => {
+        mountedRef.current = false;
+        if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      };
+    }, []);
+
+    const handleCopy = async () => {
+      if (!textToCopy) return;
+      const ok = await copyTextWithFallback(textToCopy);
+      if (!ok || !mountedRef.current) return;
+      setCopied(true);
+      onCopied?.(textToCopy);
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      timerRef.current = window.setTimeout(() => {
+        timerRef.current = null;
+        if (mountedRef.current) setCopied(false);
+      }, 1500);
     };
-  }, []);
 
-  const handleCopy = async () => {
-    if (!textToCopy) return;
-    const ok = await copyTextWithFallback(textToCopy);
-    if (!ok) return;
-    setCopied(true);
-    onCopied?.(textToCopy);
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(() => {
-      timerRef.current = null;
-      setCopied(false);
-    }, 1500);
-  };
-
-  return (
-    <div
-      className={cn(
-        'flex min-h-[var(--orange-list-min-h)] items-center justify-between gap-4 border-b border-[var(--orange-divider)] py-2 last:border-b-0',
-        className,
-      )}
-    >
-      <span className="shrink-0 text-[13px] text-[var(--orange-text-secondary)]">{label}</span>
-      <div className="flex min-w-0 items-center gap-2">
-        <span
-          title={typeof value === 'string' ? value : undefined}
-          className={cn(
-            'truncate text-[13px] font-medium text-[var(--orange-text-primary)]',
-            monospace && 'font-mono',
-          )}
-        >
-          {value}
-        </span>
-        {copyable && textToCopy && (
-          <button
-            type="button"
-            aria-label={`复制 ${label}`}
-            onClick={handleCopy}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--orange-text-secondary)] hover:bg-[var(--orange-button-gray-fill)] hover:text-[var(--orange-text-primary)]"
-          >
-            {copied ? (
-              <Check className="h-3.5 w-3.5 text-[var(--orange-success)]" aria-hidden="true" />
-            ) : (
-              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-          </button>
+    return (
+      <div
+        ref={ref}
+        className={cn(
+          'flex min-h-[var(--orange-list-min-h)] items-center justify-between gap-4 border-b border-[var(--orange-divider)] py-2 last:border-b-0',
+          className,
         )}
+      >
+        <span className="shrink-0 text-[13px] text-[var(--orange-text-secondary)]">{label}</span>
+        <div className="flex min-w-0 items-center gap-2">
+          <span
+            title={typeof value === 'string' ? value : undefined}
+            className={cn(
+              'truncate text-[13px] font-medium text-[var(--orange-text-primary)]',
+              monospace && 'font-mono',
+            )}
+          >
+            {value}
+          </span>
+          {copyable && textToCopy && (
+            <button
+              type="button"
+              aria-label={`${locale.common.copy} ${label}`}
+              onClick={handleCopy}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--orange-text-secondary)] hover:bg-[var(--orange-button-gray-fill)] hover:text-[var(--orange-text-primary)]"
+            >
+              {copied ? (
+                <Check className="h-3.5 w-3.5 text-[var(--orange-success)]" aria-hidden="true" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+            </button>
+          )}
+        </div>
       </div>
-    </div>
-  );
-}
+    );
+  },
+);
+OrangeKeyValueRow.displayName = 'OrangeKeyValueRow';
 
 export interface OrangeCodeBlockProps {
   code: string;
@@ -534,86 +575,119 @@ export interface OrangeCodeBlockProps {
   className?: string;
 }
 
-export function OrangeCodeBlock({
-  code,
-  language = 'text',
-  showLineNumbers = false,
-  maxHeight = 280,
-  copyable = true,
-  onCopied,
-  className,
-}: OrangeCodeBlockProps) {
-  const [copied, setCopied] = useState(false);
-  const timerRef = useRef<number | null>(null);
-  const lines = code.split('\n');
+export const OrangeCodeBlock = /*#__PURE__*/ React.forwardRef<HTMLDivElement, OrangeCodeBlockProps>(
+  (
+    {
+      code,
+      language = 'text',
+      showLineNumbers = false,
+      maxHeight = 280,
+      copyable = true,
+      onCopied,
+      className,
+    },
+    ref,
+  ) => {
+    const locale = useOrangeLocale();
+    const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+    const timerRef = useRef<number | null>(null);
+    const mountedRef = useRef(true);
+    const lines = useMemo(() => (showLineNumbers ? code.split('\n') : []), [code, showLineNumbers]);
+    const lineNumWidth = `${Math.max(2, String(lines.length).length)}ch`;
 
-  useEffect(() => {
-    return () => {
+    useEffect(() => {
+      mountedRef.current = true;
+      return () => {
+        mountedRef.current = false;
+        if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      };
+    }, []);
+
+    const handleCopy = async () => {
+      const ok = await copyTextWithFallback(code);
+      if (!mountedRef.current) return;
+      if (ok) {
+        setCopyState('copied');
+        onCopied?.(code);
+      } else {
+        setCopyState('failed');
+      }
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      timerRef.current = window.setTimeout(() => {
+        timerRef.current = null;
+        if (mountedRef.current) setCopyState('idle');
+      }, 1500);
     };
-  }, []);
 
-  const handleCopy = async () => {
-    const ok = await copyTextWithFallback(code);
-    if (!ok) return;
-    setCopied(true);
-    onCopied?.(code);
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(() => {
-      timerRef.current = null;
-      setCopied(false);
-    }, 1500);
-  };
-
-  return (
-    <div
-      className={cn(
-        'overflow-hidden rounded-[var(--orange-radius-card)] border border-[var(--orange-divider)] bg-[var(--orange-card-surface)]',
-        className,
-      )}
-    >
-      <div className="flex items-center justify-between border-b border-[var(--orange-divider)] px-3.5 py-2 text-[11px] font-medium uppercase tracking-wider text-[var(--orange-text-secondary)]">
-        <span>{language}</span>
-        {copyable && (
-          <button
-            type="button"
-            onClick={handleCopy}
-            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 normal-case text-[var(--orange-text-primary)] hover:bg-[var(--orange-button-gray-fill)]"
-          >
-            {copied ? (
-              <>
-                <Check className="h-3 w-3 text-[var(--orange-success)]" aria-hidden="true" />
-                <span>已复制</span>
-              </>
-            ) : (
-              <>
-                <Copy className="h-3 w-3" aria-hidden="true" />
-                <span>复制</span>
-              </>
-            )}
-          </button>
+    return (
+      <div
+        ref={ref}
+        className={cn(
+          'overflow-hidden rounded-[var(--orange-radius-card)] border border-[var(--orange-divider)] bg-[var(--orange-card-surface)]',
+          className,
         )}
-      </div>
-      <pre
-        style={{ maxHeight: typeof maxHeight === 'number' ? `${maxHeight}px` : maxHeight }}
-        className="overflow-auto p-3.5 font-mono text-[12px] leading-[1.6] text-[var(--orange-text-primary)]"
       >
-        <code>
-          {showLineNumbers
-            ? lines.map((line, i) => (
-                <div key={i} className="flex gap-3">
-                  <span className="min-w-[2.5ch] shrink-0 select-none text-right tabular-nums text-[var(--orange-text-tertiary)]">
-                    {i + 1}
-                  </span>
-                  <span className="min-w-0 flex-1">{line || ' '}</span>
-                </div>
-              ))
-            : code}
-        </code>
-      </pre>
-    </div>
-  );
-}
+        <div className="flex items-center justify-between border-b border-[var(--orange-divider)] px-3.5 py-2 text-[11px] font-medium uppercase tracking-wider text-[var(--orange-text-secondary)]">
+          <span>{language}</span>
+          {copyable && (
+            <>
+              <span className="sr-only" aria-live="polite">
+                {copyState === 'copied'
+                  ? locale.codeBlock.copiedAnnouncement
+                  : copyState === 'failed'
+                    ? locale.codeBlock.copyFailed
+                    : ''}
+              </span>
+              <button
+                type="button"
+                onClick={handleCopy}
+                className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 normal-case text-[var(--orange-text-primary)] hover:bg-[var(--orange-button-gray-fill)]"
+              >
+                {copyState === 'copied' ? (
+                  <>
+                    <Check className="h-3 w-3 text-[var(--orange-success)]" aria-hidden="true" />
+                    <span>{locale.codeBlock.copied}</span>
+                  </>
+                ) : copyState === 'failed' ? (
+                  <span>{locale.codeBlock.copyFailed}</span>
+                ) : (
+                  <>
+                    <Copy className="h-3 w-3" aria-hidden="true" />
+                    <span>{locale.codeBlock.copy}</span>
+                  </>
+                )}
+              </button>
+            </>
+          )}
+        </div>
+        <pre
+          tabIndex={0}
+          role="region"
+          aria-label={locale.codeBlock.codeRegion}
+          style={{ maxHeight: typeof maxHeight === 'number' ? `${maxHeight}px` : maxHeight }}
+          className="overflow-auto p-3.5 font-mono text-[12px] leading-[1.6] text-[var(--orange-text-primary)]"
+        >
+          <code>
+            {showLineNumbers
+              ? lines.map((line, i) => (
+                  <div key={i} className="flex gap-3">
+                    <span
+                      style={{ minWidth: lineNumWidth }}
+                      className="shrink-0 select-none text-right tabular-nums text-[var(--orange-text-tertiary)]"
+                    >
+                      {i + 1}
+                    </span>
+                    <span className="min-w-0 flex-1">{line || ' '}</span>
+                  </div>
+                ))
+              : code}
+          </code>
+        </pre>
+      </div>
+    );
+  },
+);
+OrangeCodeBlock.displayName = 'OrangeCodeBlock';
 
 export interface OrangeFilterOption {
   id: string;
@@ -638,17 +712,21 @@ export function OrangeFilterBar({
   onChange,
   multiple = false,
   allowDeselect = false,
-  'aria-label': ariaLabel = '筛选条件',
+  'aria-label': ariaLabel,
   className,
 }: OrangeFilterBarProps) {
+  const locale = useOrangeLocale();
   const filterRef = useRef<HTMLDivElement | null>(null);
   const fade = useScrollEdgeFade(filterRef, [options.length]);
 
   const toggle = (id: string) => {
     const exists = selectedIds.includes(id);
     if (!multiple) {
-      if (exists && allowDeselect) onChange([]);
-      else onChange([id]);
+      if (exists) {
+        if (allowDeselect) onChange([]);
+        return;
+      }
+      onChange([id]);
       return;
     }
     onChange(exists ? selectedIds.filter((item) => item !== id) : [...selectedIds, id]);
@@ -659,7 +737,7 @@ export function OrangeFilterBar({
       ref={filterRef}
       style={fade.style}
       role="group"
-      aria-label={ariaLabel}
+      aria-label={ariaLabel ?? locale.filterBar.label}
       className={cn('orange-no-scrollbar flex items-center gap-2 overflow-x-auto', className)}
     >
       {options.map((opt) => {
@@ -700,14 +778,14 @@ export function buildPaginationItems(page: number, totalPages: number): OrangePa
   if (safeTotal <= 7) {
     return Array.from({ length: safeTotal }, (_, i) => i + 1);
   }
-  const items: OrangePaginationToken[] = [1];
-  const left = Math.max(2, safePage - 1);
-  const right = Math.min(safeTotal - 1, safePage + 1);
-  if (left > 2) items.push('ellipsis');
-  for (let p = left; p <= right; p += 1) items.push(p);
-  if (right < safeTotal - 1) items.push('ellipsis');
-  items.push(safeTotal);
-  return items;
+  // Always keep 7 slots so pagination controls never jump horizontally across pages
+  if (safePage <= 4) {
+    return [1, 2, 3, 4, 5, 'ellipsis', safeTotal];
+  }
+  if (safePage >= safeTotal - 3) {
+    return [1, 'ellipsis', safeTotal - 4, safeTotal - 3, safeTotal - 2, safeTotal - 1, safeTotal];
+  }
+  return [1, 'ellipsis', safePage - 1, safePage, safePage + 1, 'ellipsis', safeTotal];
 }
 
 export interface OrangePaginationProps {
@@ -723,18 +801,19 @@ export function OrangePagination({
   onPageChange,
   className,
 }: OrangePaginationProps) {
+  const locale = useOrangeLocale();
   const safeTotal = Number.isFinite(totalPages) ? Math.max(1, Math.floor(totalPages)) : 1;
   const safePage = Number.isFinite(page) ? Math.min(safeTotal, Math.max(1, Math.floor(page))) : 1;
   const tokens = buildPaginationItems(safePage, safeTotal);
 
   return (
-    <nav aria-label="分页" className={cn('flex items-center gap-1', className)}>
+    <nav aria-label={locale.pagination.navLabel} className={cn('flex items-center gap-1', className)}>
       <button
         type="button"
-        aria-label="上一页"
+        aria-label={locale.pagination.prev}
         disabled={safePage <= 1}
         onClick={() => onPageChange(Math.max(1, safePage - 1))}
-        className="orange-press-button flex h-[var(--orange-control-h-sm)] w-[var(--orange-control-h-sm)] items-center justify-center rounded-full bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-primary)] disabled:opacity-40"
+        className="orange-press-button flex h-[var(--orange-control-h-sm)] w-[var(--orange-control-h-sm)] shrink-0 items-center justify-center rounded-full bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-primary)] disabled:opacity-40"
       >
         <ChevronLeft className="h-4 w-4" aria-hidden="true" />
       </button>
@@ -742,7 +821,8 @@ export function OrangePagination({
         tok === 'ellipsis' ? (
           <span
             key={`e-${i}`}
-            className="px-1.5 text-[12px] text-[var(--orange-text-secondary)]"
+            aria-hidden="true"
+            className="inline-flex h-[var(--orange-control-h-sm)] w-[var(--orange-control-h-sm)] shrink-0 items-center justify-center text-[12px] text-[var(--orange-text-secondary)]"
           >
             …
           </span>
@@ -750,12 +830,13 @@ export function OrangePagination({
           <button
             key={tok}
             type="button"
+            aria-label={locale.pagination.pageAria(tok)}
             aria-current={tok === safePage ? 'page' : undefined}
             onClick={() => {
               if (tok !== safePage) onPageChange(tok);
             }}
             className={cn(
-              'orange-press-button flex h-[var(--orange-control-h-sm)] min-w-[var(--orange-control-h-sm)] items-center justify-center rounded-full px-2 text-[13px] font-medium tabular-nums',
+              'orange-press-button flex h-[var(--orange-control-h-sm)] min-w-[var(--orange-control-h-sm)] shrink-0 items-center justify-center rounded-full px-2 text-[13px] font-medium tabular-nums',
               tok === safePage
                 ? 'bg-[var(--orange-primary)] text-[var(--orange-on-primary)]'
                 : 'text-[var(--orange-text-primary)] hover:bg-[var(--orange-button-gray-fill)]',
@@ -767,10 +848,10 @@ export function OrangePagination({
       )}
       <button
         type="button"
-        aria-label="下一页"
+        aria-label={locale.pagination.next}
         disabled={safePage >= safeTotal}
         onClick={() => onPageChange(Math.min(safeTotal, safePage + 1))}
-        className="orange-press-button flex h-[var(--orange-control-h-sm)] w-[var(--orange-control-h-sm)] items-center justify-center rounded-full bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-primary)] disabled:opacity-40"
+        className="orange-press-button flex h-[var(--orange-control-h-sm)] w-[var(--orange-control-h-sm)] shrink-0 items-center justify-center rounded-full bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-primary)] disabled:opacity-40"
       >
         <ChevronRight className="h-4 w-4" aria-hidden="true" />
       </button>

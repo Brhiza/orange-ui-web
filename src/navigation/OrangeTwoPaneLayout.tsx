@@ -1,24 +1,100 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import { createPortal } from 'react-dom';
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { cn } from '../components/cn.js';
 import { OrangeSheet } from '../components/OrangeDialog.js';
+import {
+  OrangePortalProvider,
+  useOrangePortalContainer,
+} from '../components/OrangePortalContext.js';
 import { useControllableState } from '../components/useControllableState.js';
 import { useOrangeLocale } from '../theme/OrangeLocaleContext.js';
 import { useOrangeWindow, type OrangeViewportSegment } from '../theme/useOrangeWindow.js';
+
+export type OrangeTwoPaneActivePane = 'primary' | 'detail';
+export type OrangeTwoPaneSplitBehavior = 'auto' | 'always' | 'hinge-only';
+export type OrangeTwoPaneCompactDetailMode = 'inline' | 'sheet';
+
+export interface OrangeTwoPaneContextValue {
+  isSinglePane: boolean;
+  activePane: OrangeTwoPaneActivePane;
+  setActivePane: (pane: OrangeTwoPaneActivePane) => void;
+  compactDetailMode: OrangeTwoPaneCompactDetailMode;
+  isTabletop: boolean;
+  isBook: boolean;
+  primaryCollapsed: boolean;
+  setPrimaryCollapsed: (collapsed: boolean) => void;
+}
+
+const OrangeTwoPaneContext = createContext<OrangeTwoPaneContextValue | null>(null);
+
+export function useOrangeTwoPaneContext(): OrangeTwoPaneContextValue | null {
+  return useContext(OrangeTwoPaneContext);
+}
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
+const emptySubscribe = () => () => {};
+function useIsClient(): boolean {
+  return useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
+}
+
+function createStablePortalHost(): HTMLDivElement | null {
+  if (typeof document === 'undefined') return null;
+  const el = document.createElement('div');
+  el.style.display = 'contents';
+  return el;
+}
+
+function movePortalHostPreservingScroll(host: HTMLDivElement, target: HTMLElement): void {
+  if (host.parentNode === target) return;
+  const scrollSnapshots: Array<{ el: HTMLElement; top: number; left: number }> = [];
+  if (host.isConnected) {
+    const descendants = host.querySelectorAll<HTMLElement>('*');
+    for (let i = 0; i < descendants.length; i++) {
+      const node = descendants[i];
+      if (node.scrollTop !== 0 || node.scrollLeft !== 0) {
+        scrollSnapshots.push({ el: node, top: node.scrollTop, left: node.scrollLeft });
+      }
+    }
+  }
+  target.appendChild(host);
+  for (let i = 0; i < scrollSnapshots.length; i++) {
+    const snap = scrollSnapshots[i];
+    snap.el.scrollTop = snap.top;
+    snap.el.scrollLeft = snap.left;
+  }
+}
 
 export interface OrangeTwoPaneLayoutProps {
   primary: React.ReactNode;
   detail: React.ReactNode;
   showDetailOnCompact?: boolean;
-  activePane?: 'primary' | 'detail';
-  defaultActivePane?: 'primary' | 'detail';
-  onActivePaneChange?: (pane: 'primary' | 'detail') => void;
-  splitBehavior?: 'auto' | 'always' | 'hinge-only';
+  activePane?: OrangeTwoPaneActivePane;
+  defaultActivePane?: OrangeTwoPaneActivePane;
+  onActivePaneChange?: (pane: OrangeTwoPaneActivePane) => void;
+  onSinglePaneChange?: (isSinglePane: boolean) => void;
+  splitBehavior?: OrangeTwoPaneSplitBehavior;
   minPrimaryWidth?: number;
   minDetailWidth?: number;
   defaultPrimaryWidth?: number;
   maxMasterWidth?: number;
-  compactDetailMode?: 'inline' | 'sheet';
+  compactDetailMode?: OrangeTwoPaneCompactDetailMode;
+  detailSheetTitle?: React.ReactNode;
   collapsiblePrimary?: boolean;
   resizable?: boolean;
   persistKey?: string;
@@ -116,12 +192,14 @@ export function OrangeTwoPaneLayout({
   activePane: controlledActivePane,
   defaultActivePane = 'primary',
   onActivePaneChange,
+  onSinglePaneChange,
   splitBehavior = 'auto',
   minPrimaryWidth = 260,
   minDetailWidth = 380,
   defaultPrimaryWidth,
   maxMasterWidth = 360,
   compactDetailMode = 'inline',
+  detailSheetTitle,
   collapsiblePrimary = false,
   resizable = false,
   persistKey,
@@ -132,7 +210,17 @@ export function OrangeTwoPaneLayout({
   className,
 }: OrangeTwoPaneLayoutProps) {
   const locale = useOrangeLocale();
+  const parentPortalContainer = useOrangePortalContainer();
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const inlineDetailSlotRef = useRef<HTMLDivElement | null>(null);
+  const sheetDetailSlotRef = useRef<HTMLDivElement | null>(null);
+  const [sheetDialogEl, setSheetDialogEl] = useState<HTMLDialogElement | null>(null);
+  const isClient = useIsClient();
+  const detailHostRef = useRef<HTMLDivElement | null>(null);
+  if (isClient && !detailHostRef.current) {
+    detailHostRef.current = createStablePortalHost();
+  }
+  const detailHost = isClient ? detailHostRef.current : null;
   const win = useOrangeWindow(simulatedWidth, useContainerWidth ? containerRef : undefined);
   const [containerBox, setContainerBox] = useState<OrangeContainerBox | null>(null);
   const [primaryCollapsed, setPrimaryCollapsed] = useState(false);
@@ -140,7 +228,14 @@ export function OrangeTwoPaneLayout({
   const [isDragging, setIsDragging] = useState(false);
   const [customSplitFits, setCustomSplitFits] = useState<boolean | null>(null);
   const measuredSpanRef = useRef<number>(0);
+  const pendingWidthRef = useRef<number | null>(null);
   const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
+  const onSinglePaneChangeRef = useRef(onSinglePaneChange);
+  onSinglePaneChangeRef.current = onSinglePaneChange;
+
+  const setSheetDialogRef = useCallback((el: HTMLDialogElement | null) => {
+    setSheetDialogEl(el);
+  }, []);
 
   const safeMaxMaster = Math.max(0, maxMasterWidth);
   const minMaster = Math.min(Math.max(0, minPrimaryWidth), safeMaxMaster);
@@ -158,12 +253,12 @@ export function OrangeTwoPaneLayout({
       return;
     }
     const stored = readPersistedPrimaryWidth(persistKey);
-    if (stored !== null) {
-      setCustomPrimaryWidth(Math.min(Math.max(stored, minMaster), safeMaxMaster));
-    }
+    setCustomPrimaryWidth(
+      stored !== null ? Math.min(Math.max(stored, minMaster), safeMaxMaster) : null,
+    );
   }, [persistKey, minMaster, safeMaxMaster]);
 
-  const controlledPane: 'primary' | 'detail' | undefined =
+  const controlledPane: OrangeTwoPaneActivePane | undefined =
     controlledActivePane !== undefined
       ? controlledActivePane
       : showDetailOnCompact !== undefined
@@ -172,7 +267,7 @@ export function OrangeTwoPaneLayout({
           : 'primary'
         : undefined;
 
-  const [activePane, setActivePane] = useControllableState<'primary' | 'detail'>({
+  const [activePane, setActivePane] = useControllableState<OrangeTwoPaneActivePane>({
     value: controlledPane,
     defaultValue: defaultActivePane,
     onChange: onActivePaneChange,
@@ -186,7 +281,8 @@ export function OrangeTwoPaneLayout({
     (win.posture === 'book' || (win.hinge.isSeparating && win.hinge.orientation === 'vertical'));
   const shouldMeasureBox =
     (!win.isSimulated && (wantsTabletop || wantsBook) && win.segments.length >= 2) ||
-    (!win.isSimulated && useContainerWidth && splitBehavior === 'auto');
+    (!win.isSimulated && useContainerWidth && splitBehavior === 'auto') ||
+    (!win.isSimulated && resizable);
 
   useEffect(() => {
     if (!shouldMeasureBox) return;
@@ -268,10 +364,33 @@ export function OrangeTwoPaneLayout({
     }
   }
 
+  useEffect(() => {
+    onSinglePaneChangeRef.current?.(isSingleCompact);
+  }, [isSingleCompact]);
+
   const guideVisible = showHingeGuide ?? (win.isSimulated && win.hinge.isSeparating);
   const canCollapse = collapsiblePrimary && !isSingleCompact && !isTabletop && !isBook;
   const isCollapsed = canCollapse && primaryCollapsed;
   const isResizeEnabled = resizable && !isSingleCompact && !isTabletop && !isBook && !isCollapsed;
+
+  // Reset drag state if resize handle is hidden or unmounted mid-drag
+  useEffect(() => {
+    if (!isResizeEnabled && (dragRef.current || isDragging)) {
+      dragRef.current = null;
+      setIsDragging(false);
+      if (pendingWidthRef.current !== null && persistKey) {
+        writePersistedPrimaryWidth(persistKey, pendingWidthRef.current);
+      }
+      pendingWidthRef.current = null;
+    }
+  }, [isResizeEnabled, isDragging, persistKey]);
+
+  useEffect(() => {
+    return () => {
+      dragRef.current = null;
+      pendingWidthRef.current = null;
+    };
+  }, []);
 
   const computeMaxAllowedPrimary = useCallback(() => {
     const liveW = measuredSpanRef.current || containerBox?.width || win.width;
@@ -290,15 +409,21 @@ export function OrangeTwoPaneLayout({
   const currentPrimaryPx = clampedCustomWidth ?? Math.min(resolvedDefaultMaster, maxAllowedPrimary);
 
   const commitPrimaryWidth = useCallback(
-    (nextPx: number | null) => {
+    (nextPx: number | null, persist = true) => {
       if (nextPx === null) {
+        pendingWidthRef.current = null;
         setCustomPrimaryWidth(null);
-        if (persistKey) writePersistedPrimaryWidth(persistKey, null);
+        if (persist && persistKey) writePersistedPrimaryWidth(persistKey, null);
         return;
       }
       const clamped = Math.min(Math.max(Math.round(nextPx), minMaster), computeMaxAllowedPrimary());
       setCustomPrimaryWidth(clamped);
-      if (persistKey) writePersistedPrimaryWidth(persistKey, clamped);
+      if (persist) {
+        pendingWidthRef.current = null;
+        if (persistKey) writePersistedPrimaryWidth(persistKey, clamped);
+      } else {
+        pendingWidthRef.current = clamped;
+      }
     },
     [minMaster, computeMaxAllowedPrimary, persistKey],
   );
@@ -307,11 +432,16 @@ export function OrangeTwoPaneLayout({
     if (!isResizeEnabled || (e.pointerType === 'mouse' && e.button !== 0)) return;
     e.preventDefault();
     const containerEl = containerRef.current;
+    const liveContainerW = containerEl?.getBoundingClientRect().width ?? 0;
+    if (liveContainerW > 0) {
+      measuredSpanRef.current = Math.round(liveContainerW);
+    }
     const primaryEl = containerEl?.querySelector<HTMLElement>('[data-orange-pane="primary"]');
     const measuredPrimary = primaryEl?.getBoundingClientRect().width;
     const startW =
       clampedCustomWidth ??
       (measuredPrimary && measuredPrimary > 0 ? Math.round(measuredPrimary) : currentPrimaryPx);
+    pendingWidthRef.current = null;
     dragRef.current = { startX: e.clientX, startWidth: startW };
     setIsDragging(true);
     try {
@@ -325,13 +455,17 @@ export function OrangeTwoPaneLayout({
     const drag = dragRef.current;
     if (!drag) return;
     const next = drag.startWidth + (e.clientX - drag.startX);
-    commitPrimaryWidth(next);
+    commitPrimaryWidth(next, false);
   };
 
   const handleSeparatorPointerEnd = () => {
     if (!dragRef.current) return;
     dragRef.current = null;
     setIsDragging(false);
+    if (pendingWidthRef.current !== null && persistKey) {
+      writePersistedPrimaryWidth(persistKey, pendingWidthRef.current);
+    }
+    pendingWidthRef.current = null;
   };
 
   const handleSeparatorKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -355,9 +489,34 @@ export function OrangeTwoPaneLayout({
   const showDetailInline = !isSingleCompact || (compactDetailMode === 'inline' && activePane === 'detail');
   const showPrimaryInline = !isCollapsed && (!isSingleCompact || compactDetailMode === 'sheet' || activePane === 'primary');
 
+  // Move the single stable portal host between inline slot and OrangeSheet body without unmounting {detail}
+  useIsomorphicLayoutEffect(() => {
+    if (!detailHost) return;
+    const target = detailInSheet ? sheetDetailSlotRef.current : inlineDetailSlotRef.current;
+    if (target) {
+      movePortalHostPreservingScroll(detailHost, target);
+    }
+  }, [detailHost, detailInSheet, compactDetailMode, isSingleCompact]);
+
+  const contextValue = useMemo<OrangeTwoPaneContextValue>(
+    () => ({
+      isSinglePane: isSingleCompact,
+      activePane,
+      setActivePane,
+      compactDetailMode,
+      isTabletop,
+      isBook,
+      primaryCollapsed: isCollapsed,
+      setPrimaryCollapsed,
+    }),
+    [isSingleCompact, activePane, setActivePane, compactDetailMode, isTabletop, isBook, isCollapsed],
+  );
+
   let rootStyle: React.CSSProperties;
   let primaryStyle: React.CSSProperties;
   let hingeStyle: React.CSSProperties | undefined;
+  let separatorStyle: React.CSSProperties | undefined;
+  let collapseSlotStyle: React.CSSProperties | undefined;
   let detailStyle: React.CSSProperties;
 
   if (isTabletop) {
@@ -403,13 +562,21 @@ export function OrangeTwoPaneLayout({
     primaryStyle = { gridColumn: 1, gridRow: 1 };
     hingeStyle = { gridColumn: 2, gridRow: 1 };
     detailStyle = { gridColumn: 3, gridRow: 1 };
-  } else if (isSingleCompact || isCollapsed) {
+  } else if (isSingleCompact) {
     rootStyle = {
       gridTemplateColumns: 'minmax(0, 1fr)',
       gridTemplateRows: 'minmax(0, 1fr)',
     };
     primaryStyle = { gridColumn: 1, gridRow: 1 };
     detailStyle = { gridColumn: 1, gridRow: 1 };
+  } else if (isCollapsed) {
+    rootStyle = {
+      gridTemplateColumns: '36px minmax(0, 1fr)',
+      gridTemplateRows: 'minmax(0, 1fr)',
+    };
+    collapseSlotStyle = { gridColumn: 1, gridRow: 1 };
+    primaryStyle = { gridColumn: 1, gridRow: 1 };
+    detailStyle = { gridColumn: 2, gridRow: 1 };
   } else {
     const masterTrack =
       clampedCustomWidth !== null
@@ -417,136 +584,167 @@ export function OrangeTwoPaneLayout({
         : defaultPrimaryWidth !== undefined
           ? `${resolvedDefaultMaster}px`
           : `clamp(${minMaster}px, 34%, ${safeMaxMaster}px)`;
+    const gridRows = canCollapse ? 'auto minmax(0, 1fr)' : 'minmax(0, 1fr)';
     if (isResizeEnabled) {
       rootStyle = {
         gridTemplateColumns: `${masterTrack} ${SEPARATOR_HIT_PX}px minmax(0, 1fr)`,
-        gridTemplateRows: 'minmax(0, 1fr)',
+        gridTemplateRows: gridRows,
       };
-      primaryStyle = { gridColumn: 1, gridRow: 1 };
-      detailStyle = { gridColumn: 3, gridRow: 1 };
+      collapseSlotStyle = canCollapse ? { gridColumn: 1, gridRow: 1 } : undefined;
+      primaryStyle = { gridColumn: 1, gridRow: canCollapse ? 2 : 1 };
+      separatorStyle = { gridColumn: 2, gridRow: canCollapse ? '1 / -1' : 1 };
+      detailStyle = { gridColumn: 3, gridRow: canCollapse ? '1 / -1' : 1 };
     } else {
       rootStyle = {
         gridTemplateColumns: `${masterTrack} minmax(0, 1fr)`,
-        gridTemplateRows: 'minmax(0, 1fr)',
+        gridTemplateRows: gridRows,
       };
-      primaryStyle = { gridColumn: 1, gridRow: 1 };
-      detailStyle = { gridColumn: 2, gridRow: 1 };
+      collapseSlotStyle = canCollapse ? { gridColumn: 1, gridRow: 1 } : undefined;
+      primaryStyle = { gridColumn: 1, gridRow: canCollapse ? 2 : 1 };
+      detailStyle = { gridColumn: 2, gridRow: canCollapse ? '1 / -1' : 1 };
     }
   }
 
   return (
-    <div
-      ref={containerRef}
-      style={rootStyle}
-      className={cn(
-        'relative grid min-w-0 w-full',
-        isTabletop && 'flex-1 min-h-0',
-        !isTabletop && !isBook && !isSingleCompact && !isCollapsed && !isResizeEnabled && 'gap-3.5',
-        isDragging && 'select-none',
-        className,
-      )}
-    >
+    <OrangeTwoPaneContext.Provider value={contextValue}>
       <div
-        key="primary"
-        data-orange-pane="primary"
-        style={primaryStyle}
+        ref={containerRef}
+        style={rootStyle}
         className={cn(
-          'min-w-0',
-          isTabletop && 'min-h-0 overflow-y-auto',
-          !showPrimaryInline && 'hidden',
+          'relative grid min-w-0 w-full',
+          isTabletop && 'flex-1 min-h-0',
+          isCollapsed && 'gap-2',
+          !isTabletop && !isBook && !isSingleCompact && !isCollapsed && !isResizeEnabled && 'gap-3.5',
+          isDragging && 'select-none',
+          className,
         )}
       >
-        {primary}
-      </div>
-
-      <div
-        key="hinge"
-        aria-hidden="true"
-        style={hingeStyle}
-        className={cn(
-          isTabletop || isBook ? 'flex items-center justify-center' : 'hidden',
-          isTabletop && guideVisible && 'orange-hinge-guide orange-hinge-guide-horizontal',
-          isBook && guideVisible && 'orange-hinge-guide orange-hinge-guide-vertical',
-        )}
-      />
-
-      <div
-        key="separator"
-        role="separator"
-        aria-orientation="vertical"
-        aria-label={locale.layout.resizePane}
-        aria-valuemin={minMaster}
-        aria-valuemax={maxAllowedPrimary}
-        aria-valuenow={currentPrimaryPx}
-        tabIndex={isResizeEnabled ? 0 : -1}
-        onPointerDown={handleSeparatorPointerDown}
-        onPointerMove={handleSeparatorPointerMove}
-        onPointerUp={handleSeparatorPointerEnd}
-        onPointerCancel={handleSeparatorPointerEnd}
-        onDoubleClick={() => commitPrimaryWidth(null)}
-        onKeyDown={handleSeparatorKeyDown}
-        style={isResizeEnabled ? { gridColumn: 2, gridRow: 1 } : undefined}
-        className={cn(
-          isResizeEnabled
-            ? 'group relative flex cursor-col-resize touch-none items-center justify-center focus-visible:outline-none'
-            : 'hidden',
-        )}
-      >
-        <span
-          aria-hidden="true"
+        <div
+          key="collapse-slot"
+          style={collapseSlotStyle}
           className={cn(
-            'h-12 w-[3px] rounded-full transition-colors',
-            isDragging
-              ? 'bg-[var(--orange-primary)]'
-              : 'bg-[var(--orange-divider)] group-hover:bg-[var(--orange-primary)]/70 group-focus-visible:bg-[var(--orange-primary)]',
+            canCollapse
+              ? isCollapsed
+                ? 'flex flex-col items-center pt-1'
+                : 'flex items-center justify-end pb-1.5'
+              : 'hidden',
+          )}
+        >
+          <button
+            key="collapse-toggle"
+            type="button"
+            aria-expanded={!isCollapsed}
+            aria-label={isCollapsed ? locale.layout.expandMaster : locale.layout.collapseMaster}
+            title={isCollapsed ? locale.layout.expandMaster : locale.layout.collapseMaster}
+            onClick={() => setPrimaryCollapsed((prev) => !prev)}
+            className="orange-hit-expand orange-press-toolbar flex h-7 w-7 items-center justify-center rounded-full border border-[var(--orange-divider)] bg-[var(--orange-card-surface)]/92 text-[var(--orange-text-secondary)] shadow-xs backdrop-blur-md hover:text-[var(--orange-text-primary)]"
+          >
+            {isCollapsed ? (
+              <PanelLeftOpen className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <PanelLeftClose className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </button>
+        </div>
+
+        <div
+          key="primary"
+          data-orange-pane="primary"
+          style={primaryStyle}
+          className={cn(
+            'min-w-0',
+            isTabletop && 'min-h-0 overflow-y-auto',
+            !showPrimaryInline && 'hidden',
+          )}
+        >
+          {primary}
+        </div>
+
+        <div
+          key="hinge"
+          aria-hidden="true"
+          style={hingeStyle}
+          className={cn(
+            isTabletop || isBook ? 'flex items-center justify-center' : 'hidden',
+            isTabletop && guideVisible && 'orange-hinge-guide orange-hinge-guide-horizontal',
+            isBook && guideVisible && 'orange-hinge-guide orange-hinge-guide-vertical',
           )}
         />
-      </div>
 
-      {detailInSheet ? (
-        <OrangeSheet
-          key="detail-sheet"
-          open={activePane === 'detail'}
-          onOpenChange={(open) => {
-            if (!open) setActivePane('primary');
-          }}
-          title={locale.layout.inspector}
-          side="right"
+        <div
+          key="separator"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={locale.layout.resizePane}
+          aria-valuemin={minMaster}
+          aria-valuemax={maxAllowedPrimary}
+          aria-valuenow={currentPrimaryPx}
+          tabIndex={isResizeEnabled ? 0 : -1}
+          onPointerDown={handleSeparatorPointerDown}
+          onPointerMove={handleSeparatorPointerMove}
+          onPointerUp={handleSeparatorPointerEnd}
+          onPointerCancel={handleSeparatorPointerEnd}
+          onLostPointerCapture={handleSeparatorPointerEnd}
+          onDoubleClick={() => commitPrimaryWidth(null)}
+          onKeyDown={handleSeparatorKeyDown}
+          style={separatorStyle}
+          className={cn(
+            isResizeEnabled
+              ? 'group relative flex cursor-col-resize touch-none items-center justify-center focus-visible:outline-none'
+              : 'hidden',
+          )}
         >
-          {detail}
-        </OrangeSheet>
-      ) : (
+          <span
+            aria-hidden="true"
+            className={cn(
+              'h-12 w-[3px] rounded-full transition-colors',
+              isDragging
+                ? 'bg-[var(--orange-primary)]'
+                : 'bg-[var(--orange-divider)] group-hover:bg-[var(--orange-primary)]/70 group-focus-visible:bg-[var(--orange-primary)]',
+            )}
+          />
+        </div>
+
         <div
           key="detail"
           data-orange-pane="detail"
+          ref={inlineDetailSlotRef}
           style={detailStyle}
           className={cn(
             'min-w-0',
             isTabletop && 'min-h-0 overflow-y-auto',
-            !showDetailInline && 'hidden',
+            (!showDetailInline || detailInSheet) && 'hidden',
           )}
         >
-          {detail}
+          {!detailHost ? detail : null}
         </div>
-      )}
 
-      {canCollapse && (
-        <button
-          key="collapse-toggle"
-          type="button"
-          aria-expanded={!isCollapsed}
-          aria-label={isCollapsed ? locale.layout.expandMaster : locale.layout.collapseMaster}
-          title={isCollapsed ? locale.layout.expandMaster : locale.layout.collapseMaster}
-          onClick={() => setPrimaryCollapsed((prev) => !prev)}
-          className="orange-hit-expand orange-press-toolbar absolute left-2 top-2 z-10 flex h-7 w-7 items-center justify-center rounded-full border border-[var(--orange-divider)] bg-[var(--orange-card-surface)]/92 text-[var(--orange-text-secondary)] shadow-xs backdrop-blur-md hover:text-[var(--orange-text-primary)]"
-        >
-          {isCollapsed ? (
-            <PanelLeftOpen className="h-3.5 w-3.5" aria-hidden="true" />
-          ) : (
-            <PanelLeftClose className="h-3.5 w-3.5" aria-hidden="true" />
-          )}
-        </button>
-      )}
-    </div>
+        {compactDetailMode === 'sheet' && (
+          <OrangeSheet
+            key="detail-sheet"
+            ref={setSheetDialogRef}
+            open={detailInSheet && activePane === 'detail'}
+            onOpenChange={(open) => {
+              if (!open) setActivePane('primary');
+            }}
+            title={detailSheetTitle ?? locale.layout.inspector}
+            side="auto"
+          >
+            <div ref={sheetDetailSlotRef} data-orange-pane="detail-sheet-body" className="min-w-0" />
+          </OrangeSheet>
+        )}
+
+        {detailHost
+          ? createPortal(
+              <OrangePortalProvider
+                value={detailInSheet ? sheetDialogEl : (parentPortalContainer ?? null)}
+              >
+                {detail}
+              </OrangePortalProvider>,
+              detailHost,
+            )
+          : null}
+      </div>
+    </OrangeTwoPaneContext.Provider>
   );
 }

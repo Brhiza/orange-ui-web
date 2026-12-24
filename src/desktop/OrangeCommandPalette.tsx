@@ -2,7 +2,10 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import { Search } from 'lucide-react';
 import { cn } from '../components/cn.js';
 import { OrangePortalProvider } from '../components/OrangePortalContext.js';
-import { useFoldSafeOverlay } from '../components/useFoldSafeOverlay.js';
+import {
+  useFoldSafeOverlay,
+  type OrangeHingeStrategy,
+} from '../components/useFoldSafeOverlay.js';
 import { useModalDialogSync } from '../components/useModalDialogSync.js';
 import { useOrangeLocale } from '../theme/OrangeLocaleContext.js';
 import { useOrangeHotkeys } from '../theme/useOrangeHotkeys.js';
@@ -23,6 +26,7 @@ export interface OrangeCommandPaletteProps {
   items: OrangeCommandItem[];
   placeholder?: string;
   enableGlobalShortcut?: boolean;
+  hingeStrategy?: OrangeHingeStrategy;
 }
 
 /**
@@ -35,10 +39,11 @@ export function OrangeCommandPalette({
   items,
   placeholder,
   enableGlobalShortcut = true,
+  hingeStrategy = 'auto',
 }: OrangeCommandPaletteProps) {
   const runtime = useOrangeRuntime();
   const locale = useOrangeLocale();
-  const overlayLayout = useFoldSafeOverlay({ strategy: 'auto' });
+  const overlayLayout = useFoldSafeOverlay({ strategy: hingeStrategy, enabled: open });
   const resolvedPlaceholder = placeholder ?? locale.commandPalette.searchPlaceholder;
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [portalEl, setPortalEl] = useState<HTMLDialogElement | null>(null);
@@ -197,12 +202,17 @@ export function OrangeCommandPalette({
   const activeOptionId =
     safeActiveIndex >= 0 ? `${listboxId}-opt-${filtered[safeActiveIndex].id}` : undefined;
 
-  const dialogStyle: React.CSSProperties | undefined = overlayLayout.constrained
-    ? {
-        ...overlayLayout.style,
-        ...(overlayLayout.insetTop > 0 ? { marginTop: '16px' } : {}),
-      }
-    : undefined;
+  const dialogStyle: React.CSSProperties = {
+    '--orange-dialog-max-w': '520px',
+    ...(overlayLayout.constrained
+      ? {
+          ...overlayLayout.style,
+          ...(overlayLayout.insetTop > 0 || overlayLayout.availHeight < 560
+            ? { marginTop: '16px' }
+            : {}),
+        }
+      : {}),
+  } as React.CSSProperties;
 
   return (
     <dialog
@@ -212,7 +222,7 @@ export function OrangeCommandPalette({
       onCancel={handleCancel}
       style={dialogStyle}
       {...({ closedby: 'closerequest' } as Record<string, string>)}
-      className="orange-dialog orange-command-palette w-[min(calc(var(--orange-overlay-avail-w,100vw)-24px),520px)] max-w-[520px] overflow-hidden rounded-[24px]"
+      className="orange-dialog orange-command-palette w-[min(calc(var(--orange-overlay-avail-w,100vw)-24px),520px)] overflow-hidden rounded-[24px]"
     >
       <OrangePortalProvider value={portalEl}>
         <h2 id={titleId} className="sr-only">
@@ -257,7 +267,7 @@ export function OrangeCommandPalette({
           id={listboxId}
           role="listbox"
           aria-label={locale.commandPalette.title}
-          className="max-h-[340px] overflow-y-auto p-2"
+          className="min-h-0 max-h-[340px] flex-1 overflow-y-auto p-2"
         >
           {filtered.length === 0 ? (
             <div className="py-8 text-center text-[13px] text-[var(--orange-text-secondary)]">

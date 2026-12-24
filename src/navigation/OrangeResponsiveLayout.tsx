@@ -1,6 +1,18 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import { createPortal } from 'react-dom';
 import { cn } from '../components/cn.js';
 import { OrangeSheet } from '../components/OrangeDialog.js';
+import {
+  OrangePortalProvider,
+  useOrangePortalContainer,
+} from '../components/OrangePortalContext.js';
 import { resolveFoldOverlayLayout } from '../components/useFoldSafeOverlay.js';
 import { useOrangeLocale } from '../theme/OrangeLocaleContext.js';
 import {
@@ -12,7 +24,48 @@ import {
   OrangeTwoPaneLayout,
   projectHingeToContainer,
   type OrangeContainerBox,
+  type OrangeTwoPaneActivePane,
+  type OrangeTwoPaneCompactDetailMode,
+  type OrangeTwoPaneSplitBehavior,
 } from './OrangeTwoPaneLayout.js';
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
+const emptySubscribe = () => () => {};
+function useIsClient(): boolean {
+  return useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
+}
+
+function createStablePortalHost(): HTMLDivElement | null {
+  if (typeof document === 'undefined') return null;
+  const el = document.createElement('div');
+  el.style.display = 'contents';
+  return el;
+}
+
+function movePortalHostPreservingScroll(host: HTMLDivElement, target: HTMLElement): void {
+  if (host.parentNode === target) return;
+  const scrollSnapshots: Array<{ el: HTMLElement; top: number; left: number }> = [];
+  if (host.isConnected) {
+    const descendants = host.querySelectorAll<HTMLElement>('*');
+    for (let i = 0; i < descendants.length; i++) {
+      const node = descendants[i];
+      if (node.scrollTop !== 0 || node.scrollLeft !== 0) {
+        scrollSnapshots.push({ el: node, top: node.scrollTop, left: node.scrollLeft });
+      }
+    }
+  }
+  target.appendChild(host);
+  for (let i = 0; i < scrollSnapshots.length; i++) {
+    const snap = scrollSnapshots[i];
+    snap.el.scrollTop = snap.top;
+    snap.el.scrollLeft = snap.left;
+  }
+}
 
 export function resolveAdaptiveColumnCount(
   formFactor: OrangeFormFactor,
@@ -223,25 +276,88 @@ export function OrangeCenteredContent({
   avoidHingeOnBook = 'none',
   className,
 }: OrangeCenteredContentProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const win = useOrangeWindow();
+  const [containerBox, setContainerBox] = useState<OrangeContainerBox | null>(null);
+
   const shouldAvoid =
     avoidHingeOnBook !== 'none' && win.posture === 'book' && win.hinge.isSeparating;
-  const overlayLayout = shouldAvoid
-    ? resolveFoldOverlayLayout(win, {
-        strategy: avoidHingeOnBook === 'start' ? 'start-segment' : 'end-segment',
-      })
+  const shouldMeasureBox = shouldAvoid && !win.isSimulated && win.segments.length >= 2;
+
+  useEffect(() => {
+    if (!shouldMeasureBox) return;
+    const el = containerRef.current;
+    if (!el) return;
+
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      const next: OrangeContainerBox = {
+        left: Math.round(r.left),
+        top: Math.round(r.top),
+        width: Math.round(r.width),
+        height: Math.round(r.height),
+      };
+      setContainerBox((prev) =>
+        prev &&
+        prev.left === next.left &&
+        prev.top === next.top &&
+        prev.width === next.width &&
+        prev.height === next.height
+          ? prev
+          : next,
+      );
+    };
+
+    measure();
+    let ro: ResizeObserver | undefined;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(measure);
+      ro.observe(el);
+    }
+    window.addEventListener('resize', measure, { passive: true });
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [shouldMeasureBox, win.width, win.height]);
+
+  const effectiveBox: OrangeContainerBox | null = shouldAvoid
+    ? win.isSimulated
+      ? { left: 0, top: 0, width: win.width, height: win.height }
+      : containerBox
     : null;
 
-  const wrapperStyle: React.CSSProperties | undefined =
-    overlayLayout && overlayLayout.constrained
-      ? {
+  const projectedHinge =
+    shouldAvoid && win.segments.length >= 2
+      ? projectHingeToContainer(win.segments, effectiveBox, 'vertical')
+      : null;
+
+  let wrapperStyle: React.CSSProperties | undefined;
+  if (shouldAvoid) {
+    if (projectedHinge && projectedHinge.intersects && effectiveBox) {
+      wrapperStyle =
+        avoidHingeOnBook === 'start'
+          ? { paddingRight: `${Math.max(0, effectiveBox.width - projectedHinge.startPx)}px` }
+          : { paddingLeft: `${Math.max(0, projectedHinge.startPx + projectedHinge.gapPx)}px` };
+    } else if (!projectedHinge) {
+      const overlayLayout = resolveFoldOverlayLayout(win, {
+        strategy: avoidHingeOnBook === 'start' ? 'start-segment' : 'end-segment',
+      });
+      if (overlayLayout.constrained) {
+        wrapperStyle = {
           paddingLeft: `${overlayLayout.insetLeft}px`,
           paddingRight: `${overlayLayout.insetRight}px`,
-        }
-      : undefined;
+        };
+      }
+    }
+  }
 
   return (
-    <div style={wrapperStyle} className={cn('flex w-full justify-center', className)}>
+    <div
+      ref={containerRef}
+      style={wrapperStyle}
+      className={cn('flex w-full justify-center', className)}
+    >
       <div style={{ maxWidth: `${maxWidth}px` }} className="w-full min-w-0">
         {children}
       </div>
@@ -256,18 +372,34 @@ export interface OrangeThreePaneLayoutProps {
   inspectorTitle?: string;
   inspectorOpen: boolean;
   onInspectorOpenChange?: (open: boolean) => void;
+  minThreePaneWidth?: number;
   maxPrimaryWidth?: number;
   maxInspectorWidth?: number;
   showHingeGuide?: boolean;
   showDetailOnCompact?: boolean;
+  activePane?: OrangeTwoPaneActivePane;
+  defaultActivePane?: OrangeTwoPaneActivePane;
+  onActivePaneChange?: (pane: OrangeTwoPaneActivePane) => void;
+  onSinglePaneChange?: (isSinglePane: boolean) => void;
+  splitBehavior?: OrangeTwoPaneSplitBehavior;
+  minPrimaryWidth?: number;
+  minDetailWidth?: number;
+  defaultPrimaryWidth?: number;
+  compactDetailMode?: OrangeTwoPaneCompactDetailMode;
+  detailSheetTitle?: React.ReactNode;
+  collapsiblePrimary?: boolean;
+  resizable?: boolean;
+  persistKey?: string;
+  tabletopOrder?: 'detail-top' | 'primary-top';
+  useContainerWidth?: boolean;
   simulatedWidth?: number;
   className?: string;
 }
 
 /**
- * 三栏工作台骨架（单一稳定根容器 + 固定 key 槽位，跨 1440px 或开关 inspectorOpen 均不卸载 primary/detail）：
- * - 容器净宽 `>= 1440px`（超宽屏）：左目录 + 中工作区 + 右检查器三栏同屏（收起时隐藏但不卸载检查器）
- * - `< 1440px`：复用 `OrangeTwoPaneLayout`，右侧检查器自动收纳为 `OrangeSheet` 抽屉，并区分用户开关意图与断点自动收起
+ * 三栏工作台骨架（单一稳定根容器 + 稳定 Portal 挂载，跨断点或开关 inspectorOpen 均不卸载 primary/detail/inspector）：
+ * - 容器净宽 `>= minThreePaneWidth`（容器模式默认 `1160px`，兼容 `1440px` 视口扣除 `224px` 侧栏；模拟态默认 `1440px`）进入三栏同屏
+ * - 窄于阈值时复用 `OrangeTwoPaneLayout`，右侧检查器平滑迁移至 `OrangeSheet` 抽屉并保持内部状态不丢失
  */
 export function OrangeThreePaneLayout({
   primary,
@@ -276,25 +408,86 @@ export function OrangeThreePaneLayout({
   inspectorTitle,
   inspectorOpen,
   onInspectorOpenChange,
+  minThreePaneWidth,
   maxPrimaryWidth = 300,
   maxInspectorWidth = 320,
   showHingeGuide,
   showDetailOnCompact = false,
+  activePane,
+  defaultActivePane,
+  onActivePaneChange,
+  onSinglePaneChange,
+  splitBehavior,
+  minPrimaryWidth,
+  minDetailWidth,
+  defaultPrimaryWidth,
+  compactDetailMode,
+  detailSheetTitle,
+  collapsiblePrimary,
+  resizable,
+  persistKey,
+  tabletopOrder,
+  useContainerWidth,
   simulatedWidth,
   className,
 }: OrangeThreePaneLayoutProps) {
   const locale = useOrangeLocale();
+  const parentPortalContainer = useOrangePortalContainer();
   const resolvedInspectorTitle = inspectorTitle ?? locale.layout.inspector;
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const inlineInspectorSlotRef = useRef<HTMLDivElement | null>(null);
+  const sheetInspectorSlotRef = useRef<HTMLDivElement | null>(null);
+  const [sheetDialogEl, setSheetDialogEl] = useState<HTMLDialogElement | null>(null);
+  const isClient = useIsClient();
+  const inspectorHostRef = useRef<HTMLDivElement | null>(null);
+  if (isClient && !inspectorHostRef.current) {
+    inspectorHostRef.current = createStablePortalHost();
+  }
+  const inspectorHost = isClient ? inspectorHostRef.current : null;
   const win = useOrangeWindow(simulatedWidth, rootRef);
-  const [lastThreePane, setLastThreePane] = useState(win.useThreePaneLayout);
+  const resolvedMinThreePane = minThreePaneWidth ?? (win.isSimulated ? 1440 : 1160);
+  const [containerFitsThreePane, setContainerFitsThreePane] = useState<boolean | null>(null);
+
+  const setSheetDialogRef = useCallback((el: HTMLDialogElement | null) => {
+    setSheetDialogEl(el);
+  }, []);
+
+  // Measure root directly because useOrangeWindow buckets jump from 900 -> 1440 without stopping at 1160
+  useEffect(() => {
+    if (win.isSimulated) {
+      setContainerFitsThreePane(null);
+      return;
+    }
+    const el = rootRef.current;
+    if (!el) return;
+
+    const measure = () => {
+      const w = Math.round(el.getBoundingClientRect().width);
+      if (w <= 0) return;
+      const fits = w >= resolvedMinThreePane;
+      setContainerFitsThreePane((prev) => (prev === fits ? prev : fits));
+    };
+
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [win.isSimulated, resolvedMinThreePane]);
+
+  const isThreePane = win.isSimulated
+    ? win.width >= resolvedMinThreePane
+    : containerFitsThreePane !== null
+      ? containerFitsThreePane
+      : win.width >= resolvedMinThreePane;
+
+  const [lastThreePane, setLastThreePane] = useState(isThreePane);
   const autoCollapsedRef = useRef(false);
   const prevInspectorOpenRef = useRef(inspectorOpen);
-  const transitioningFromThreePane = lastThreePane && !win.useThreePaneLayout;
+  const transitioningFromThreePane = lastThreePane && !isThreePane;
 
   useEffect(() => {
     const wasThreePane = lastThreePane;
-    const isThreePane = win.useThreePaneLayout;
 
     if (wasThreePane !== isThreePane) {
       if (wasThreePane && !isThreePane) {
@@ -317,10 +510,21 @@ export function OrangeThreePaneLayout({
     }
 
     prevInspectorOpenRef.current = inspectorOpen;
-  }, [lastThreePane, win.useThreePaneLayout, inspectorOpen, onInspectorOpenChange]);
+  }, [lastThreePane, isThreePane, inspectorOpen, onInspectorOpenChange]);
 
-  const showInlineInspector = win.useThreePaneLayout && inspectorOpen;
-  const sheetOpen = inspectorOpen && !win.useThreePaneLayout && !transitioningFromThreePane;
+  // Migrate the single stable portal host between inline aside and OrangeSheet body without unmounting {inspector}
+  useIsomorphicLayoutEffect(() => {
+    if (!inspectorHost) return;
+    const target = isThreePane
+      ? inlineInspectorSlotRef.current
+      : sheetInspectorSlotRef.current;
+    if (target) {
+      movePortalHostPreservingScroll(inspectorHost, target);
+    }
+  }, [inspectorHost, isThreePane]);
+
+  const showInlineInspector = isThreePane && inspectorOpen;
+  const sheetOpen = inspectorOpen && !isThreePane && !transitioningFromThreePane;
   const safeMaxInspector = Math.max(0, maxInspectorWidth);
   const minInspector = Math.min(260, safeMaxInspector);
 
@@ -341,31 +545,60 @@ export function OrangeThreePaneLayout({
         maxMasterWidth={maxPrimaryWidth}
         showHingeGuide={showHingeGuide}
         showDetailOnCompact={showDetailOnCompact}
+        activePane={activePane}
+        defaultActivePane={defaultActivePane}
+        onActivePaneChange={onActivePaneChange}
+        onSinglePaneChange={onSinglePaneChange}
+        splitBehavior={splitBehavior}
+        minPrimaryWidth={minPrimaryWidth}
+        minDetailWidth={minDetailWidth}
+        defaultPrimaryWidth={defaultPrimaryWidth}
+        compactDetailMode={compactDetailMode}
+        detailSheetTitle={detailSheetTitle}
+        collapsiblePrimary={collapsiblePrimary}
+        resizable={resizable}
+        persistKey={persistKey}
+        tabletopOrder={tabletopOrder}
+        useContainerWidth={useContainerWidth}
         simulatedWidth={simulatedWidth}
       />
-      {win.useThreePaneLayout ? (
-        <aside
-          key="inspector-inline"
-          aria-label={resolvedInspectorTitle}
-          className={cn('min-w-0', !inspectorOpen && 'hidden')}
-        >
-          {inspector}
-        </aside>
-      ) : (
-        <OrangeSheet
-          key="inspector-sheet"
-          open={sheetOpen}
-          onOpenChange={(open) => {
-            if (!open) autoCollapsedRef.current = false;
-            onInspectorOpenChange?.(open);
-          }}
-          title={resolvedInspectorTitle}
-          side="right"
-          style={{ '--orange-sheet-w': `${safeMaxInspector}px` } as React.CSSProperties}
-        >
-          {inspector}
-        </OrangeSheet>
-      )}
+
+      <aside
+        key="inspector-inline"
+        ref={inlineInspectorSlotRef}
+        aria-label={resolvedInspectorTitle}
+        className={cn('min-w-0', !showInlineInspector && 'hidden')}
+      >
+        {!inspectorHost ? inspector : null}
+      </aside>
+
+      <OrangeSheet
+        key="inspector-sheet"
+        ref={setSheetDialogRef}
+        open={sheetOpen}
+        onOpenChange={(open) => {
+          if (!open) autoCollapsedRef.current = false;
+          onInspectorOpenChange?.(open);
+        }}
+        title={resolvedInspectorTitle}
+        side="auto"
+        style={{ '--orange-sheet-w': `${safeMaxInspector}px` } as React.CSSProperties}
+      >
+        <div
+          ref={sheetInspectorSlotRef}
+          data-orange-pane="inspector-sheet-body"
+          className="min-w-0"
+        />
+      </OrangeSheet>
+
+      {inspectorHost
+        ? createPortal(
+            <OrangePortalProvider value={isThreePane ? (parentPortalContainer ?? null) : sheetDialogEl}>
+              {inspector}
+            </OrangePortalProvider>,
+            inspectorHost,
+          )
+        : null}
     </div>
   );
 }

@@ -1,7 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../components/cn.js';
-import { useOrangeWindow } from '../theme/useOrangeWindow.js';
+import {
+  useOrangeFoldSimulationViewport,
+  useOrangeWindow,
+} from '../theme/useOrangeWindow.js';
 import { projectHingeToContainer, type OrangeContainerBox } from './OrangeTwoPaneLayout.js';
+
+export type OrangeFoldStageHeightMode = 'viewport' | 'fill' | 'auto';
 
 export interface OrangeFoldStageLayoutProps {
   stage: React.ReactNode;
@@ -11,9 +16,13 @@ export interface OrangeFoldStageLayoutProps {
   desktopControlsPlacement?: 'bottom' | 'end';
   splitOnBook?: boolean;
   controlsSize?: number;
+  heightMode?: OrangeFoldStageHeightMode;
+  simulatedWidth?: number;
   showHingeGuide?: boolean;
   className?: string;
 }
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 /**
  * 画布 + 操控盘舞台布局（专攻 AI 对话、暗房修图、音视频播放器）：
@@ -30,12 +39,19 @@ export function OrangeFoldStageLayout({
   desktopControlsPlacement = 'end',
   splitOnBook = false,
   controlsSize = 320,
+  heightMode = 'viewport',
+  simulatedWidth,
   showHingeGuide,
   className,
 }: OrangeFoldStageLayoutProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const win = useOrangeWindow(undefined, containerRef);
+  const headerRef = useRef<HTMLDivElement | null>(null);
+  const simViewportRef = useOrangeFoldSimulationViewport();
+  const win = useOrangeWindow(simulatedWidth, containerRef);
+  const viewportWin = useOrangeWindow(simulatedWidth);
   const [containerBox, setContainerBox] = useState<OrangeContainerBox | null>(null);
+  const [simTopOffset, setSimTopOffset] = useState<number>(0);
+  const [headerHeight, setHeaderHeight] = useState<number>(0);
 
   const wantsTabletop =
     win.posture === 'tabletop' ||
@@ -45,7 +61,8 @@ export function OrangeFoldStageLayout({
     !wantsTabletop &&
     (win.posture === 'book' || (win.hinge.isSeparating && win.hinge.orientation === 'vertical'));
   const shouldMeasureBox =
-    !win.isSimulated && (wantsTabletop || wantsBookSplit) && win.segments.length >= 2;
+    (!win.isSimulated && (wantsTabletop || wantsBookSplit)) ||
+    (win.isSimulated && wantsTabletop && simViewportRef !== null);
 
   useEffect(() => {
     if (!shouldMeasureBox) return;
@@ -54,6 +71,12 @@ export function OrangeFoldStageLayout({
 
     const measure = () => {
       const r = el.getBoundingClientRect();
+      if (win.isSimulated && simViewportRef?.current) {
+        const simR = simViewportRef.current.getBoundingClientRect();
+        const scaleY = simR.height > 0 ? simR.height / Math.max(1, win.height) : 1;
+        const nextOffset = Math.max(0, Math.round((r.top - simR.top) / Math.max(0.01, scaleY)));
+        setSimTopOffset((prev) => (prev === nextOffset ? prev : nextOffset));
+      }
       const next: OrangeContainerBox = {
         left: Math.round(r.left),
         top: Math.round(r.top),
@@ -82,7 +105,7 @@ export function OrangeFoldStageLayout({
       ro?.disconnect();
       window.removeEventListener('resize', measure);
     };
-  }, [shouldMeasureBox, win.width, win.height]);
+  }, [shouldMeasureBox, win.isSimulated, win.width, win.height, simViewportRef]);
 
   const effectiveBox: OrangeContainerBox | null =
     wantsTabletop || wantsBookSplit
@@ -102,8 +125,31 @@ export function OrangeFoldStageLayout({
 
   const isTabletop = wantsTabletop && (projectedHinge === null || projectedHinge.intersects);
   const isBookSplit = wantsBookSplit && (projectedHinge === null || projectedHinge.intersects);
+  const hasHeader = Boolean(header);
 
-  const placement: 'bottom' | 'end' = win.usePermanentSidebar
+  // Measure only the header element (never container height) to prevent ResizeObserver feedback drift
+  useIsomorphicLayoutEffect(() => {
+    if (!isTabletop || !hasHeader) {
+      setHeaderHeight((prev) => (prev === 0 ? prev : 0));
+      return;
+    }
+    const headerEl = headerRef.current;
+    if (!headerEl) return;
+    const measureHeader = () => {
+      const next = Math.max(0, Math.round(headerEl.getBoundingClientRect().height));
+      setHeaderHeight((prev) => (prev === next ? prev : next));
+    };
+    measureHeader();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measureHeader);
+    ro.observe(headerEl);
+    return () => ro.disconnect();
+  }, [isTabletop, hasHeader]);
+
+  // Honor desktopControlsPlacement="end" inside narrow centered containers on real desktop viewports
+  const isDesktopLayout =
+    win.usePermanentSidebar || (viewportWin.usePermanentSidebar && win.width >= 640);
+  const placement: 'bottom' | 'end' = isDesktopLayout
     ? desktopControlsPlacement
     : win.isFoldInner
       ? flatControlsPlacement
@@ -111,7 +157,6 @@ export function OrangeFoldStageLayout({
   const isSideControls = !isTabletop && !isBookSplit && placement === 'end';
   const safeControlsSize = Math.max(200, Math.round(controlsSize));
   const guideVisible = showHingeGuide ?? (win.isSimulated && win.hinge.isSeparating);
-  const hasHeader = Boolean(header);
 
   let rootStyle: React.CSSProperties;
   let headerStyle: React.CSSProperties;
@@ -124,22 +169,41 @@ export function OrangeFoldStageLayout({
       projectedHinge && projectedHinge.intersects
         ? projectedHinge.gapPx
         : Math.max(win.hinge.height, 16);
-    if (projectedHinge && projectedHinge.intersects && effectiveBox && effectiveBox.height > 0) {
-      const bottomPx = Math.max(
-        0,
-        effectiveBox.height - (projectedHinge.startPx + projectedHinge.gapPx),
-      );
+    if (heightMode === 'auto') {
       rootStyle = {
         gridTemplateColumns: 'minmax(0, 1fr)',
-        gridTemplateRows: `${hasHeader ? 'auto ' : ''}minmax(0, 1fr) ${gap}px ${bottomPx}px`,
+        gridTemplateRows: `${hasHeader ? 'auto ' : ''}auto ${gap}px auto`,
+      };
+    } else if (
+      heightMode === 'fill' &&
+      !win.isSimulated &&
+      projectedHinge &&
+      projectedHinge.intersects
+    ) {
+      const stagePx = Math.max(0, projectedHinge.startPx - headerHeight);
+      rootStyle = {
+        gridTemplateColumns: 'minmax(0, 1fr)',
+        gridTemplateRows: `${hasHeader ? 'auto ' : ''}${stagePx}px ${gap}px minmax(0, 1fr)`,
       };
     } else {
-      const ratio = Math.min(Math.max(win.hinge.primaryRatio || 0.5, 0.3), 0.7);
-      const topFr = Math.round(ratio * 100);
-      const bottomFr = Math.max(1, 100 - topFr);
+      const topOffset = win.isSimulated ? simTopOffset : Math.max(0, containerBox?.top ?? 0);
+      const availH = Math.max(1, win.height - topOffset);
+      let stageFr: number;
+      let controlsFr: number;
+      if (!win.isSimulated && projectedHinge && projectedHinge.intersects) {
+        stageFr = Math.max(1, Math.round(projectedHinge.startPx - headerHeight));
+        controlsFr = Math.max(1, Math.round(availH - (projectedHinge.startPx + gap)));
+      } else {
+        const ratio = Math.min(Math.max(win.hinge.primaryRatio || 0.5, 0.3), 0.7);
+        stageFr = Math.max(1, Math.round(ratio * 100));
+        controlsFr = Math.max(1, 100 - stageFr);
+      }
       rootStyle = {
         gridTemplateColumns: 'minmax(0, 1fr)',
-        gridTemplateRows: `${hasHeader ? 'auto ' : ''}${topFr}fr ${gap}px ${bottomFr}fr`,
+        gridTemplateRows: `${hasHeader ? 'auto ' : ''}minmax(0, ${stageFr}fr) ${gap}px minmax(0, ${controlsFr}fr)`,
+        ...(heightMode === 'viewport' && !win.isSimulated && containerBox
+          ? { maxHeight: `calc(100dvh - ${Math.max(0, containerBox.top)}px)` }
+          : {}),
       };
     }
     const offset = hasHeader ? 1 : 0;
@@ -193,13 +257,16 @@ export function OrangeFoldStageLayout({
       ref={containerRef}
       style={rootStyle}
       className={cn(
-        'relative grid flex-1 min-h-0 min-w-0 w-full',
+        'relative grid min-w-0 w-full',
+        heightMode === 'fill' && 'h-full flex-1 min-h-0',
+        heightMode === 'viewport' && 'flex-1 min-h-0',
         !isTabletop && !isBookSplit && 'gap-3',
         className,
       )}
     >
       <div
         key="header"
+        ref={headerRef}
         style={headerStyle}
         className={cn('min-w-0 shrink-0', !hasHeader && 'hidden')}
       >

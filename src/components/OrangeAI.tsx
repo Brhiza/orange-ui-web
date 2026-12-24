@@ -195,56 +195,59 @@ export interface OrangeChatBubbleProps {
   className?: string;
 }
 
-export function OrangeChatBubble({
-  role,
-  children,
-  sender,
-  timestamp,
-  actions,
-  className,
-}: OrangeChatBubbleProps) {
-  if (role === 'system') {
+export const OrangeChatBubble = /*#__PURE__*/ React.forwardRef<HTMLDivElement, OrangeChatBubbleProps>(
+  ({ role, children, sender, timestamp, actions, className }, ref) => {
+    if (role === 'system') {
+      return (
+        <div
+          ref={ref}
+          className={cn('mx-auto my-1 break-words text-center text-[12px] text-[var(--orange-text-secondary)]', className)}
+        >
+          {children}
+        </div>
+      );
+    }
+
+    const isUser = role === 'user';
     return (
-      <div className={cn('mx-auto my-1 break-words text-center text-[12px] text-[var(--orange-text-secondary)]', className)}>
-        {children}
+      <div
+        ref={ref}
+        className={cn('flex min-w-0 flex-col gap-1', isUser ? 'items-end' : 'items-start', className)}
+      >
+        {(sender || timestamp) && (
+          <div className="flex items-center gap-2 px-1 text-[11px] text-[var(--orange-text-secondary)]">
+            {sender && <span className="font-medium">{sender}</span>}
+            {timestamp && <span className="tabular-nums">{timestamp}</span>}
+          </div>
+        )}
+        <div
+          className={cn(
+            'min-w-0 max-w-[min(86%,640px)] overflow-hidden break-words rounded-[18px] px-4 py-2.5 text-[14px] leading-[1.6] [&_img]:max-w-full [&_pre]:overflow-x-auto',
+            isUser
+              ? 'rounded-br-[6px] bg-[var(--orange-primary)] text-[var(--orange-on-primary)]'
+              : 'rounded-bl-[6px] border border-[var(--orange-card-border)] bg-[var(--orange-card-surface)] text-[var(--orange-text-primary)]',
+          )}
+        >
+          {children}
+        </div>
+        {actions && <div className="flex items-center gap-1 px-1">{actions}</div>}
       </div>
     );
+  },
+);
+OrangeChatBubble.displayName = 'OrangeChatBubble';
+
+export const OrangeTypingIndicator = /*#__PURE__*/ React.forwardRef<
+  HTMLDivElement,
+  {
+    label?: string;
+    className?: string;
   }
-
-  const isUser = role === 'user';
-  return (
-    <div className={cn('flex min-w-0 flex-col gap-1', isUser ? 'items-end' : 'items-start', className)}>
-      {(sender || timestamp) && (
-        <div className="flex items-center gap-2 px-1 text-[11px] text-[var(--orange-text-secondary)]">
-          {sender && <span className="font-medium">{sender}</span>}
-          {timestamp && <span className="tabular-nums">{timestamp}</span>}
-        </div>
-      )}
-      <div
-        className={cn(
-          'min-w-0 max-w-[min(86%,640px)] overflow-hidden break-words rounded-[18px] px-4 py-2.5 text-[14px] leading-[1.6] [&_img]:max-w-full [&_pre]:overflow-x-auto',
-          isUser
-            ? 'rounded-br-[6px] bg-[var(--orange-primary)] text-[var(--orange-on-primary)]'
-            : 'rounded-bl-[6px] border border-[var(--orange-card-border)] bg-[var(--orange-card-surface)] text-[var(--orange-text-primary)]',
-        )}
-      >
-        {children}
-      </div>
-      {actions && <div className="flex items-center gap-1 px-1">{actions}</div>}
-    </div>
-  );
-}
-
-export function OrangeTypingIndicator({
-  label,
-  className,
-}: {
-  label?: string;
-  className?: string;
-}) {
+>(({ label, className }, ref) => {
   const locale = useOrangeLocale();
   return (
     <div
+      ref={ref}
       role="status"
       className={cn(
         'inline-flex items-center gap-2 rounded-full bg-[var(--orange-card-surface)] px-3.5 py-2 text-[12px] text-[var(--orange-text-secondary)]',
@@ -259,7 +262,8 @@ export function OrangeTypingIndicator({
       <span>{label ?? locale.ai.typing}</span>
     </div>
   );
-}
+});
+OrangeTypingIndicator.displayName = 'OrangeTypingIndicator';
 
 export type OrangeCalloutTone = 'info' | 'success' | 'warning' | 'destructive';
 

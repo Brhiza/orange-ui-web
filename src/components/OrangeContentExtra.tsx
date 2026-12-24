@@ -314,88 +314,85 @@ export interface OrangeReadMoreTextProps {
   className?: string;
 }
 
-export function OrangeReadMoreText({
-  text,
-  maxLines = 3,
-  expandLabel,
-  collapseLabel,
-  className,
-}: OrangeReadMoreTextProps) {
-  const locale = useOrangeLocale();
-  const textId = useId();
-  const safeMaxLines = Number.isFinite(maxLines) && maxLines >= 1 ? Math.floor(maxLines) : 3;
-  const [expanded, setExpanded] = useState(false);
-  const [overflowing, setOverflowing] = useState(false);
-  const textRef = useRef<HTMLParagraphElement | null>(null);
+export const OrangeReadMoreText = /*#__PURE__*/ React.forwardRef<HTMLDivElement, OrangeReadMoreTextProps>(
+  ({ text, maxLines = 3, expandLabel, collapseLabel, className }, ref) => {
+    const locale = useOrangeLocale();
+    const textId = useId();
+    const safeMaxLines = Number.isFinite(maxLines) && maxLines >= 1 ? Math.floor(maxLines) : 3;
+    const [expanded, setExpanded] = useState(false);
+    const [overflowing, setOverflowing] = useState(false);
+    const textRef = useRef<HTMLParagraphElement | null>(null);
 
-  useLayoutEffect(() => {
-    if (!text) {
-      setOverflowing(false);
-      return;
-    }
-    const el = textRef.current;
-    if (!el || expanded) return;
-    const check = () => {
-      const next = el.scrollHeight > el.clientHeight + 1;
-      setOverflowing((prev) => (prev === next ? prev : next));
-    };
-    check();
-    if (typeof ResizeObserver === 'undefined') return;
-    let rafId: number | null = null;
-    const scheduleCheck = () => {
-      if (typeof requestAnimationFrame !== 'function') {
-        check();
+    useLayoutEffect(() => {
+      if (!text) {
+        setOverflowing(false);
         return;
       }
-      if (rafId !== null) return;
-      rafId = requestAnimationFrame(() => {
-        rafId = null;
-        check();
-      });
-    };
-    const ro = new ResizeObserver(scheduleCheck);
-    ro.observe(el);
-    return () => {
-      ro.disconnect();
-      if (rafId !== null && typeof cancelAnimationFrame === 'function') {
-        cancelAnimationFrame(rafId);
-      }
-    };
-  }, [text, safeMaxLines, expanded]);
-
-  return (
-    <div className={cn('flex flex-col items-start gap-1', className)}>
-      <p
-        id={textId}
-        ref={textRef}
-        style={
-          expanded
-            ? undefined
-            : {
-                display: '-webkit-box',
-                WebkitLineClamp: safeMaxLines,
-                WebkitBoxOrient: 'vertical',
-                overflow: 'hidden',
-              }
+      const el = textRef.current;
+      if (!el || expanded) return;
+      const check = () => {
+        const next = el.scrollHeight > el.clientHeight + 1;
+        setOverflowing((prev) => (prev === next ? prev : next));
+      };
+      check();
+      if (typeof ResizeObserver === 'undefined') return;
+      let rafId: number | null = null;
+      const scheduleCheck = () => {
+        if (typeof requestAnimationFrame !== 'function') {
+          check();
+          return;
         }
-        className="text-[14px] leading-[22px] break-words text-[var(--orange-text-primary)]"
-      >
-        {text}
-      </p>
-      {(overflowing || expanded) && (
-        <button
-          type="button"
-          aria-expanded={expanded}
-          aria-controls={textId}
-          onClick={() => setExpanded((v) => !v)}
-          className="text-[12px] font-medium text-[var(--orange-action-link)] hover:underline"
+        if (rafId !== null) return;
+        rafId = requestAnimationFrame(() => {
+          rafId = null;
+          check();
+        });
+      };
+      const ro = new ResizeObserver(scheduleCheck);
+      ro.observe(el);
+      return () => {
+        ro.disconnect();
+        if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(rafId);
+        }
+      };
+    }, [text, safeMaxLines, expanded]);
+
+    return (
+      <div ref={ref} className={cn('flex flex-col items-start gap-1', className)}>
+        <p
+          id={textId}
+          ref={textRef}
+          style={
+            expanded
+              ? undefined
+              : {
+                  display: '-webkit-box',
+                  WebkitLineClamp: safeMaxLines,
+                  WebkitBoxOrient: 'vertical',
+                  overflow: 'hidden',
+                }
+          }
+          className="text-[14px] leading-[22px] break-words text-[var(--orange-text-primary)]"
         >
-          {expanded ? (collapseLabel ?? locale.common.collapseText) : (expandLabel ?? locale.common.readMore)}
-        </button>
-      )}
-    </div>
-  );
-}
+          {text}
+        </p>
+        {(overflowing || expanded) && (
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-controls={textId}
+            onClick={() => setExpanded((v) => !v)}
+            className="text-[12px] font-medium text-[var(--orange-action-link)] hover:underline"
+          >
+            {expanded ? (collapseLabel ?? locale.common.collapseText) : (expandLabel ?? locale.common.readMore)}
+          </button>
+        )}
+      </div>
+    );
+  },
+);
+OrangeReadMoreText.displayName = 'OrangeReadMoreText';
 
 export interface OrangeNoticeBarProps {
   text: string;
@@ -409,16 +406,20 @@ export interface OrangeNoticeBarProps {
   className?: string;
 }
 
-export function OrangeNoticeBar({
-  text,
-  tone = 'info',
-  marquee = false,
-  dismissible = false,
-  open,
-  onDismiss,
-  action,
-  className,
-}: OrangeNoticeBarProps) {
+export const OrangeNoticeBar = /*#__PURE__*/ React.forwardRef<HTMLDivElement, OrangeNoticeBarProps>(
+  (
+    {
+      text,
+      tone = 'info',
+      marquee = false,
+      dismissible = false,
+      open,
+      onDismiss,
+      action,
+      className,
+    },
+    ref,
+  ) => {
   const locale = useOrangeLocale();
   const [dismissed, setDismissed] = useState(false);
   const [isOverflowing, setIsOverflowing] = useState(false);
@@ -481,6 +482,7 @@ export function OrangeNoticeBar({
 
   return (
     <div
+      ref={ref}
       role="status"
       title={text}
       className={cn(
@@ -551,7 +553,8 @@ export function OrangeNoticeBar({
       )}
     </div>
   );
-}
+});
+OrangeNoticeBar.displayName = 'OrangeNoticeBar';
 
 function formatClockTime(sec: number): string {
   const safe = Number.isFinite(sec) ? Math.max(0, Math.floor(sec)) : 0;
@@ -570,13 +573,8 @@ export interface OrangeAudioPlayerBarProps {
 
 const PLAYBACK_RATES = [1, 1.25, 1.5, 2] as const;
 
-export function OrangeAudioPlayerBar({
-  title,
-  src,
-  durationSeconds = 90,
-  onError,
-  className,
-}: OrangeAudioPlayerBarProps) {
+export const OrangeAudioPlayerBar = /*#__PURE__*/ React.forwardRef<HTMLDivElement, OrangeAudioPlayerBarProps>(
+  ({ title, src, durationSeconds = 90, onError, className }, ref) => {
   const locale = useOrangeLocale();
   const safeFallbackDuration = Number.isFinite(durationSeconds) && durationSeconds > 0 ? durationSeconds : 90;
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -705,6 +703,7 @@ export function OrangeAudioPlayerBar({
 
   return (
     <div
+      ref={ref}
       className={cn(
         'orange-container-inline rounded-[16px] border border-[var(--orange-card-border)] bg-[var(--orange-card-surface)] px-3.5 py-2.5',
         className,
@@ -825,7 +824,7 @@ export function OrangeAudioPlayerBar({
                 type="button"
                 aria-label={locale.audio.rewind15}
                 onClick={() => seekToTime(clampedCurrent - 15)}
-                className="orange-press-button hidden h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-secondary)] hover:text-[var(--orange-text-primary)] @[480px]:inline-flex"
+                className="orange-hit-expand orange-press-button hidden h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-secondary)] hover:text-[var(--orange-text-primary)] @[480px]:inline-flex"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -833,7 +832,7 @@ export function OrangeAudioPlayerBar({
                 type="button"
                 aria-label={locale.audio.forward15}
                 onClick={() => seekToTime(clampedCurrent + 15)}
-                className="orange-press-button hidden h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-secondary)] hover:text-[var(--orange-text-primary)] @[480px]:inline-flex"
+                className="orange-hit-expand orange-press-button hidden h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-secondary)] hover:text-[var(--orange-text-primary)] @[480px]:inline-flex"
               >
                 <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -843,7 +842,7 @@ export function OrangeAudioPlayerBar({
             type="button"
             aria-label={locale.audio.toggleRate}
             onClick={() => setRateIdx((i) => (i + 1) % PLAYBACK_RATES.length)}
-            className="orange-press-button h-7 shrink-0 rounded-full bg-[var(--orange-button-gray-fill)] px-2.5 text-[11px] font-semibold tabular-nums text-[var(--orange-text-secondary)] hover:text-[var(--orange-text-primary)]"
+            className="orange-hit-expand orange-press-button h-7 shrink-0 rounded-full bg-[var(--orange-button-gray-fill)] px-2.5 text-[11px] font-semibold tabular-nums text-[var(--orange-text-secondary)] hover:text-[var(--orange-text-primary)]"
           >
             {rate}x
           </button>
@@ -851,7 +850,8 @@ export function OrangeAudioPlayerBar({
       </div>
     </div>
   );
-}
+});
+OrangeAudioPlayerBar.displayName = 'OrangeAudioPlayerBar';
 
 export interface OrangeFloatingToolbarAction {
   id: string;
@@ -897,7 +897,7 @@ export const OrangeFloatingToolbar = /*#__PURE__*/ React.forwardRef<HTMLDivEleme
           ...foldOverlay.style,
           position: 'fixed',
           bottom:
-            'calc(var(--orange-overlay-inset-bottom, 0px) + 16px + env(safe-area-inset-bottom, 0px))',
+            'calc(var(--orange-overlay-inset-bottom, 0px) + var(--orange-toast-bottom-offset, 16px) + env(safe-area-inset-bottom, 0px))',
           left: 'calc(var(--orange-overlay-inset-left, 0px) + 16px + env(safe-area-inset-left, 0px))',
           right:
             'calc(var(--orange-overlay-inset-right, 0px) + 16px + env(safe-area-inset-right, 0px))',

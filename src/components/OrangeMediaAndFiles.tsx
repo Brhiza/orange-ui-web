@@ -317,89 +317,86 @@ export interface OrangeMediaGridProps {
   className?: string;
 }
 
-export function OrangeMediaGrid({
-  items,
-  maxVisible = 6,
-  columns = 3,
-  minTileWidth = 112,
-  onItemClick,
-  className,
-}: OrangeMediaGridProps) {
-  const locale = useOrangeLocale();
-  const [brokenKeys, setBrokenKeys] = useState<Set<string>>(() => new Set());
-  const safeMaxVisible = Number.isFinite(maxVisible) ? Math.max(0, Math.floor(maxVisible)) : 6;
-  const safeMinTile =
-    Number.isFinite(minTileWidth) && minTileWidth > 24 ? Math.round(minTileWidth) : 112;
-  const gridTemplateColumns =
-    columns === 'auto'
-      ? `repeat(auto-fill, minmax(${safeMinTile}px, 1fr))`
-      : `repeat(${Number.isFinite(columns) ? Math.max(1, Math.floor(columns)) : 3}, minmax(0, 1fr))`;
-  const shown = items.slice(0, safeMaxVisible);
-  const extraCount = Math.max(0, items.length - safeMaxVisible);
+export const OrangeMediaGrid = /*#__PURE__*/ React.forwardRef<HTMLDivElement, OrangeMediaGridProps>(
+  ({ items, maxVisible = 6, columns = 3, minTileWidth = 112, onItemClick, className }, ref) => {
+    const locale = useOrangeLocale();
+    const [brokenKeys, setBrokenKeys] = useState<Set<string>>(() => new Set());
+    const safeMaxVisible = Number.isFinite(maxVisible) ? Math.max(0, Math.floor(maxVisible)) : 6;
+    const safeMinTile =
+      Number.isFinite(minTileWidth) && minTileWidth > 24 ? Math.round(minTileWidth) : 112;
+    const gridTemplateColumns =
+      columns === 'auto'
+        ? `repeat(auto-fill, minmax(${safeMinTile}px, 1fr))`
+        : `repeat(${Number.isFinite(columns) ? Math.max(1, Math.floor(columns)) : 3}, minmax(0, 1fr))`;
+    const shown = items.slice(0, safeMaxVisible);
+    const extraCount = Math.max(0, items.length - safeMaxVisible);
 
-  return (
-    <div
-      style={{ gridTemplateColumns }}
-      className={cn('grid gap-2', className)}
-    >
-      {shown.map((item, idx) => {
-        const isLastWithMore = idx === shown.length - 1 && extraCount > 0;
-        const mediaKey = `${item.id}:${item.src}`;
-        const broken = brokenKeys.has(mediaKey);
-        const content = (
-          <>
-            {broken ? (
-              <div className="flex h-full w-full items-center justify-center text-[var(--orange-text-tertiary)]">
-                <ImageOff className="h-5 w-5" aria-hidden="true" />
-              </div>
-            ) : (
-              <img
-                src={item.src}
-                alt={item.alt ?? item.caption ?? locale.media.previewImage(String(idx + 1))}
-                loading="lazy"
-                onError={() => {
-                  setBrokenKeys((prev) => {
-                    if (prev.has(mediaKey)) return prev;
-                    const next = new Set(prev);
-                    next.add(mediaKey);
-                    return next;
-                  });
-                }}
-                className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
-              />
-            )}
-            {isLastWithMore && (
-              <span className="absolute inset-0 flex items-center justify-center bg-black/65 text-[18px] font-semibold text-white backdrop-blur-[2px]">
-                {locale.media.moreMedia(extraCount)}
-              </span>
-            )}
-          </>
-        );
+    return (
+      <div
+        ref={ref}
+        style={{ gridTemplateColumns }}
+        className={cn('grid gap-2', className)}
+      >
+        {shown.map((item, idx) => {
+          const isLastWithMore = idx === shown.length - 1 && extraCount > 0;
+          const mediaKey = `${item.id}:${item.src}`;
+          const broken = brokenKeys.has(mediaKey);
+          const content = (
+            <>
+              {broken ? (
+                <div className="flex h-full w-full items-center justify-center text-[var(--orange-text-tertiary)]">
+                  <ImageOff className="h-5 w-5" aria-hidden="true" />
+                </div>
+              ) : (
+                <img
+                  src={item.src}
+                  alt={item.alt ?? item.caption ?? locale.media.previewImage(String(idx + 1))}
+                  loading="lazy"
+                  onError={() => {
+                    setBrokenKeys((prev) => {
+                      if (prev.has(mediaKey)) return prev;
+                      const next = new Set(prev);
+                      next.add(mediaKey);
+                      return next;
+                    });
+                  }}
+                  className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                />
+              )}
+              {isLastWithMore && (
+                <span className="absolute inset-0 flex items-center justify-center bg-black/65 text-[18px] font-semibold text-white backdrop-blur-[2px]">
+                  {locale.media.moreMedia(extraCount)}
+                </span>
+              )}
+            </>
+          );
 
-        if (onItemClick) {
+          if (onItemClick) {
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onItemClick(idx)}
+                className="orange-press-card group relative aspect-square overflow-hidden rounded-[12px] bg-[var(--orange-input-surface)]"
+              >
+                {content}
+              </button>
+            );
+          }
           return (
-            <button
+            <div
               key={item.id}
-              type="button"
-              onClick={() => onItemClick(idx)}
-              className="orange-press-card group relative aspect-square overflow-hidden rounded-[12px] bg-[var(--orange-input-surface)]"
+              className="group relative aspect-square overflow-hidden rounded-[12px] bg-[var(--orange-input-surface)]"
             >
               {content}
-            </button>
+            </div>
           );
-        }
-        return (
-          <div
-            key={item.id}
-            className="group relative aspect-square overflow-hidden rounded-[12px] bg-[var(--orange-input-surface)]"
-          >
-            {content}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
+        })}
+      </div>
+    );
+  },
+);
+OrangeMediaGrid.displayName = 'OrangeMediaGrid';
 
 export interface OrangeImageViewerProps {
   open: boolean;
@@ -409,18 +406,14 @@ export interface OrangeImageViewerProps {
   onIndexChange?: (index: number) => void;
 }
 
-export function OrangeImageViewer({
-  open,
-  onOpenChange,
-  items,
-  index,
-  onIndexChange,
-}: OrangeImageViewerProps) {
+export const OrangeImageViewer = /*#__PURE__*/ React.forwardRef<HTMLDialogElement, OrangeImageViewerProps>(
+  ({ open, onOpenChange, items, index, onIndexChange }, ref) => {
   const locale = useOrangeLocale();
   const win = useOrangeWindow();
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [dialogEl, setDialogEl] = useState<HTMLDialogElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const thumbRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const titleId = useId();
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -435,11 +428,18 @@ export function OrangeImageViewer({
     origX: number;
     origY: number;
   } | null>(null);
+  const isTabletop = win.posture === 'tabletop';
+  const prevIsTabletopRef = useRef(isTabletop);
 
-  const setDialogNode = useCallback((node: HTMLDialogElement | null) => {
-    dialogRef.current = node;
-    setDialogEl(node);
-  }, []);
+  const setDialogNode = useCallback(
+    (node: HTMLDialogElement | null) => {
+      dialogRef.current = node;
+      setDialogEl(node);
+      if (typeof ref === 'function') ref(node);
+      else if (ref) ref.current = node;
+    },
+    [ref],
+  );
 
   const activeIndex = onIndexChange && index !== undefined ? index : internalIndex;
   const safeIndex = items.length === 0 ? 0 : Math.min(Math.max(activeIndex, 0), items.length - 1);
@@ -551,18 +551,51 @@ export function OrangeImageViewer({
     });
   };
 
-  const clampPan = (x: number, y: number) => {
+  const clampPanForZoom = useCallback((x: number, y: number, z: number) => {
+    if (z <= 1.05) return { x: 0, y: 0 };
     const stage = stageRef.current;
-    const maxX = stage ? Math.max(120, stage.clientWidth * 0.65 * (zoom - 1)) : 600;
-    const maxY = stage ? Math.max(120, stage.clientHeight * 0.65 * (zoom - 1)) : 600;
+    const maxX = stage ? Math.max(120, stage.clientWidth * 0.65 * (z - 1)) : 600;
+    const maxY = stage ? Math.max(120, stage.clientHeight * 0.65 * (z - 1)) : 600;
     return {
       x: Math.min(maxX, Math.max(-maxX, x)),
       y: Math.min(maxY, Math.max(-maxY, y)),
     };
-  };
+  }, []);
+
+  useEffect(() => {
+    if (prevIsTabletopRef.current !== isTabletop) {
+      prevIsTabletopRef.current = isTabletop;
+      panDragRef.current = null;
+      setDraggingPan(false);
+      setPan({ x: 0, y: 0 });
+      return;
+    }
+    setPan((prev) => {
+      if (zoom <= 1.05) {
+        return prev.x === 0 && prev.y === 0 ? prev : { x: 0, y: 0 };
+      }
+      const next = clampPanForZoom(prev.x, prev.y, zoom);
+      return next.x === prev.x && next.y === prev.y ? prev : next;
+    });
+  }, [zoom, isTabletop, clampPanForZoom]);
+
+  useEffect(() => {
+    if (!open || !isTabletop || items.length <= 1) return;
+    const activeThumb = thumbRefs.current[safeIndex];
+    if (activeThumb && typeof activeThumb.scrollIntoView === 'function') {
+      const reduceMotion =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      activeThumb.scrollIntoView({
+        behavior: reduceMotion ? 'auto' : 'smooth',
+        inline: 'center',
+        block: 'nearest',
+      });
+    }
+  }, [open, isTabletop, safeIndex, items.length]);
 
   const counterText = items.length > 0 ? ` (${locale.media.imageCounter(safeIndex + 1, items.length)})` : '';
-  const isTabletop = win.posture === 'tabletop';
   const isFlatTouchImmersive = !isTabletop && win.isFoldInner && win.pointerType === 'coarse';
 
   // Native non-passive wheel listener so zooming never scrolls the page behind the viewer
@@ -678,9 +711,10 @@ export function OrangeImageViewer({
                 const drag = panDragRef.current;
                 if (!drag || drag.pointerId !== e.pointerId) return;
                 setPan(
-                  clampPan(
+                  clampPanForZoom(
                     drag.origX + (e.clientX - drag.startX),
                     drag.origY + (e.clientY - drag.startY),
+                    zoom,
                   ),
                 );
               }}
@@ -790,7 +824,7 @@ export function OrangeImageViewer({
                 paddingLeft: 'max(1rem, env(safe-area-inset-left, 0px))',
                 paddingRight: 'max(1rem, env(safe-area-inset-right, 0px))',
               }}
-              className="flex min-h-0 flex-1 flex-col justify-between gap-3 bg-[#0a0a0c] pt-3"
+              className="flex min-h-0 flex-1 flex-col justify-between gap-3 overflow-y-auto bg-[#0a0a0c] pt-3"
             >
               <div className="flex items-center justify-between gap-3">
                 <h2 id={titleId} className="truncate text-[15px] font-medium text-white/95">
@@ -810,6 +844,17 @@ export function OrangeImageViewer({
                 <div
                   role="tablist"
                   aria-label={locale.media.fileList}
+                  onKeyDown={(e) => {
+                    let nextIdx: number | null = null;
+                    if (e.key === 'ArrowLeft') nextIdx = (safeIndex - 1 + items.length) % items.length;
+                    else if (e.key === 'ArrowRight') nextIdx = (safeIndex + 1) % items.length;
+                    if (nextIdx !== null) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setIndexRef.current(nextIdx);
+                      thumbRefs.current[nextIdx]?.focus();
+                    }
+                  }}
                   className="orange-no-scrollbar flex items-center gap-2 overflow-x-auto py-1"
                 >
                   {items.map((item, idx) => {
@@ -817,9 +862,13 @@ export function OrangeImageViewer({
                     return (
                       <button
                         key={item.id}
+                        ref={(el) => {
+                          thumbRefs.current[idx] = el;
+                        }}
                         type="button"
                         role="tab"
                         aria-selected={active}
+                        tabIndex={active ? 0 : -1}
                         aria-label={item.alt ?? item.caption ?? locale.media.previewImage(String(idx + 1))}
                         onClick={() => setIndexRef.current(idx)}
                         className={cn(
@@ -916,4 +965,5 @@ export function OrangeImageViewer({
       </OrangePortalProvider>
     </dialog>
   );
-}
+});
+OrangeImageViewer.displayName = 'OrangeImageViewer';

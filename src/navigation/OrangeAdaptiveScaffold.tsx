@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import * as PopoverPrimitive from '@radix-ui/react-popover';
+import { Menu, MoreHorizontal, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { cn } from '../components/cn.js';
+import { useOrangePortalContainer } from '../components/OrangePortalContext.js';
+import { useFoldCollisionPadding } from '../components/useFoldSafeOverlay.js';
 import { OrangeGlassSurface } from '../glass/OrangeGlassSurface.js';
 import { useOrangeLocale } from '../theme/OrangeLocaleContext.js';
 import {
@@ -18,6 +21,8 @@ export interface OrangeAdaptiveScaffoldProps {
   children: React.ReactNode;
   navStyle?: OrangeNavStyle;
   railSide?: OrangeRailSide;
+  duoInsetMode?: 'overlay' | 'reserve';
+  maxCompactItems?: number;
   autoCollapseOnScroll?: boolean;
   collapsibleSidebar?: boolean;
   sidebarCollapsed?: boolean;
@@ -47,6 +52,107 @@ function NavBadge({ count }: { count?: number }) {
   );
 }
 
+interface CompactMoreButtonProps {
+  items: OrangeNavItem[];
+  selectedId: string;
+  onSelect: (id: string) => void;
+  pillStyle: boolean;
+}
+
+function CompactMoreButton({ items, selectedId, onSelect, pillStyle }: CompactMoreButtonProps) {
+  const locale = useOrangeLocale();
+  const portalContainer = useOrangePortalContainer();
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const [open, setOpen] = useState(false);
+  const collisionPadding = useFoldCollisionPadding(triggerRef, open);
+
+  const hasSelected = items.some((item) => item.id === selectedId);
+  const totalBadges = items.reduce((sum, item) => sum + Math.max(0, item.badgeCount ?? 0), 0);
+  const badgeText = totalBadges > 99 ? '99+' : totalBadges > 0 ? String(totalBadges) : null;
+
+  return (
+    <PopoverPrimitive.Root open={open} onOpenChange={setOpen}>
+      <PopoverPrimitive.Trigger asChild>
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-label={locale.nav.more}
+          aria-current={hasSelected ? 'page' : undefined}
+          className={cn(
+            'orange-press-button relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 font-medium transition-colors',
+            pillStyle
+              ? cn(
+                  'h-[44px] rounded-full text-[10px]',
+                  hasSelected
+                    ? 'bg-[var(--orange-nav-selection-pill)] text-[var(--orange-primary)]'
+                    : 'text-[var(--orange-nav-normal-text)]',
+                )
+              : cn(
+                  'h-11 rounded-xl text-[11px]',
+                  hasSelected
+                    ? 'text-[var(--orange-primary)]'
+                    : 'text-[var(--orange-nav-normal-text)]',
+                ),
+          )}
+        >
+          <span className="relative inline-flex items-center justify-center">
+            <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+            {badgeText && (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-[var(--orange-badge)] ring-1 ring-[var(--orange-card-surface)]"
+                />
+                <span className="sr-only">{locale.nav.unreadBadge(badgeText)}</span>
+              </>
+            )}
+          </span>
+          <span className="max-w-full truncate leading-none">{locale.nav.more}</span>
+        </button>
+      </PopoverPrimitive.Trigger>
+      <PopoverPrimitive.Portal container={portalContainer}>
+        <PopoverPrimitive.Content
+          side="top"
+          align="end"
+          sideOffset={10}
+          collisionPadding={collisionPadding}
+          className="orange-popover-anim z-50 outline-none"
+        >
+          <OrangeGlassSurface
+            level="L4"
+            className="flex min-w-[168px] max-w-[240px] flex-col gap-0.5 rounded-[18px] p-1.5"
+          >
+            {items.map((item) => {
+              const selected = item.id === selectedId;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-current={selected ? 'page' : undefined}
+                  onClick={() => {
+                    onSelect(item.id);
+                    setOpen(false);
+                  }}
+                  className={cn(
+                    'orange-press-button flex min-h-[40px] w-full items-center gap-2.5 rounded-[12px] px-3 py-2 text-left text-[14px] font-medium transition-colors',
+                    selected
+                      ? 'bg-[var(--orange-primary)]/12 text-[var(--orange-primary)]'
+                      : 'text-[var(--orange-text-primary)] hover:bg-[var(--orange-button-gray-fill)]',
+                  )}
+                >
+                  <span className="shrink-0">{renderNavIcon(item.icon, selected)}</span>
+                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                  <NavBadge count={item.badgeCount} />
+                </button>
+              );
+            })}
+          </OrangeGlassSurface>
+        </PopoverPrimitive.Content>
+      </PopoverPrimitive.Portal>
+    </PopoverPrimitive.Root>
+  );
+}
+
 export function accumulateNavScroll(
   acc: number,
   delta: number,
@@ -69,9 +175,10 @@ export function accumulateNavScroll(
 
 /**
  * 三形态自适应导航脚手架（单一稳定根容器 + 固定 key 槽位，跨断点/折叠姿态/风格切换零卸载业务子树）：
- * - `< 600px`: 底部 54px Duo 悬浮玻璃胶囊 / OS7 贴底通栏
- * - `600–899px`（含 Fold6 `841px`）: 右侧/左侧拇指区 Duo 竖向玻璃胶囊 / OS7 84px 窄侧栏
- * - `>= 900px`: 左侧 224px 桌面常驻宽侧栏
+ * - `< 600px` 或 `tabletop` 悬停态: 底部 54px Duo 悬浮玻璃胶囊 / OS7 贴底通栏（超出 `maxCompactItems` 自动收进“更多”弹层）
+ * - `600–899px`（含 Fold6 `841px`）: 默认 `duoInsetMode="overlay"` 叠加右下/左下角拇指区不挤内容；Classic 书本态收紧至 `64px`
+ * - `>= 900px` 非悬停态: 左侧 224px 桌面常驻宽侧栏
+ * - 动态同步 `--orange-toast-bottom-offset`（有底栏 `84px`，侧胶囊/侧栏 `16px`）
  */
 export function OrangeAdaptiveScaffold({
   items,
@@ -80,6 +187,8 @@ export function OrangeAdaptiveScaffold({
   children,
   navStyle: navStyleProp,
   railSide: railSideProp,
+  duoInsetMode = 'overlay',
+  maxCompactItems = 5,
   autoCollapseOnScroll = true,
   collapsibleSidebar = true,
   sidebarCollapsed: controlledSidebarCollapsed,
@@ -121,7 +230,36 @@ export function OrangeAdaptiveScaffold({
     windowScrollAccRef.current = 0;
     mainLastScrollTopRef.current = 0;
     mainScrollAccRef.current = 0;
-  }, [selectedId, win.formFactor, navStyle]);
+  }, [selectedId, win.formFactor, win.posture, navStyle]);
+
+  const isTabletop =
+    win.posture === 'tabletop' ||
+    (win.hinge.isSeparating && win.hinge.orientation === 'horizontal');
+  const isDesktopSidebar = win.usePermanentSidebar && !isTabletop;
+  const isFoldClassic = !isDesktopSidebar && !isTabletop && win.isFoldInner && navStyle === 'classic';
+  const isBookClassic = isFoldClassic && win.posture === 'book';
+  const isFoldDuo = !isDesktopSidebar && !isTabletop && win.isFoldInner && navStyle === 'duo';
+  const isPhoneClassic = !isDesktopSidebar && (isTabletop || !win.isFoldInner) && navStyle === 'classic';
+  const isPhoneDuo = !isDesktopSidebar && (isTabletop || !win.isFoldInner) && navStyle === 'duo';
+  const isSideRail = isDesktopSidebar || isFoldClassic;
+  const isDuoFloating = isFoldDuo || isPhoneDuo;
+  const hasBottomBar = isPhoneClassic || isPhoneDuo;
+  const isStart = railSide === 'start';
+  const toastBottomOffset = hasBottomBar ? '84px' : '16px';
+
+  useEffect(() => {
+    if (contained || typeof document === 'undefined') return;
+    const rootEl = document.documentElement;
+    const prevValue = rootEl.style.getPropertyValue('--orange-toast-bottom-offset');
+    rootEl.style.setProperty('--orange-toast-bottom-offset', toastBottomOffset);
+    return () => {
+      if (prevValue) {
+        rootEl.style.setProperty('--orange-toast-bottom-offset', prevValue);
+      } else {
+        rootEl.style.removeProperty('--orange-toast-bottom-offset');
+      }
+    };
+  }, [contained, toastBottomOffset]);
 
   const updateCollapseFromScroll = (
     top: number,
@@ -146,40 +284,39 @@ export function OrangeAdaptiveScaffold({
   };
 
   useEffect(() => {
-    if (!autoCollapseOnScroll || navStyle !== 'duo' || win.usePermanentSidebar || contained) return;
+    if (!autoCollapseOnScroll || navStyle !== 'duo' || isDesktopSidebar || contained) return;
     if (typeof window === 'undefined') return;
     const onWindowScroll = () =>
       updateCollapseFromScroll(window.scrollY, windowLastScrollTopRef, windowScrollAccRef);
     window.addEventListener('scroll', onWindowScroll, { passive: true });
     return () => window.removeEventListener('scroll', onWindowScroll);
-  }, [autoCollapseOnScroll, navStyle, win.usePermanentSidebar, contained]);
+  }, [autoCollapseOnScroll, navStyle, isDesktopSidebar, contained]);
 
   const handleMainScroll = (e: React.UIEvent<HTMLElement>) => {
-    if (!autoCollapseOnScroll || navStyle !== 'duo' || win.usePermanentSidebar) return;
+    if (!autoCollapseOnScroll || navStyle !== 'duo' || isDesktopSidebar) return;
     updateCollapseFromScroll(e.currentTarget.scrollTop, mainLastScrollTopRef, mainScrollAccRef);
   };
 
   const activeItem = items.find((item) => item.id === selectedId) ?? items[0];
+  const safeMaxCompact = Math.max(2, Math.floor(maxCompactItems));
+  const shouldCollapseOverflow = hasBottomBar && items.length > safeMaxCompact;
+  const visibleCompactItems = shouldCollapseOverflow
+    ? items.slice(0, safeMaxCompact - 1)
+    : items;
+  const overflowCompactItems = shouldCollapseOverflow ? items.slice(safeMaxCompact - 1) : [];
 
-  const isDesktopSidebar = win.usePermanentSidebar;
-  const isFoldClassic = !isDesktopSidebar && win.isFoldInner && navStyle === 'classic';
-  const isFoldDuo = !isDesktopSidebar && win.isFoldInner && navStyle === 'duo';
-  const isPhoneClassic = !isDesktopSidebar && !win.isFoldInner && navStyle === 'classic';
-  const isPhoneDuo = !isDesktopSidebar && !win.isFoldInner && navStyle === 'duo';
-  const isSideRail = isDesktopSidebar || isFoldClassic;
-  const isDuoFloating = isFoldDuo || isPhoneDuo;
-  const isStart = railSide === 'start';
+  const rootStyle: React.CSSProperties = {
+    ...(isSideRail
+      ? { gridTemplateColumns: 'auto minmax(0, 1fr)', gridTemplateRows: 'minmax(0, 1fr)' }
+      : isPhoneClassic
+        ? { gridTemplateColumns: 'minmax(0, 1fr)', gridTemplateRows: 'minmax(0, 1fr) auto' }
+        : { gridTemplateColumns: 'minmax(0, 1fr)', gridTemplateRows: 'minmax(0, 1fr)' }),
+    '--orange-toast-bottom-offset': toastBottomOffset,
+  } as React.CSSProperties;
 
-  const rootStyle: React.CSSProperties = isSideRail
-    ? { gridTemplateColumns: 'auto minmax(0, 1fr)', gridTemplateRows: 'minmax(0, 1fr)' }
-    : isPhoneClassic
-      ? { gridTemplateColumns: 'minmax(0, 1fr)', gridTemplateRows: 'minmax(0, 1fr) auto' }
-      : { gridTemplateColumns: 'minmax(0, 1fr)', gridTemplateRows: 'minmax(0, 1fr)' };
-
-  const mainStyle: React.CSSProperties | undefined = isFoldDuo
-    ? collapsed
-      ? { gridColumn: 1, gridRow: 1 }
-      : isStart
+  const mainStyle: React.CSSProperties =
+    isFoldDuo && duoInsetMode === 'reserve' && !collapsed
+      ? isStart
         ? {
             gridColumn: 1,
             gridRow: 1,
@@ -190,15 +327,15 @@ export function OrangeAdaptiveScaffold({
             gridRow: 1,
             paddingRight: 'calc(88px + env(safe-area-inset-right, 0px))',
           }
-    : isPhoneDuo
-      ? {
-          gridColumn: 1,
-          gridRow: 1,
-          paddingBottom: 'calc(88px + env(safe-area-inset-bottom, 0px))',
-        }
-      : isSideRail
-        ? { gridColumn: 2, gridRow: 1 }
-        : { gridColumn: 1, gridRow: 1 };
+      : isPhoneDuo
+        ? {
+            gridColumn: 1,
+            gridRow: 1,
+            paddingBottom: 'calc(88px + env(safe-area-inset-bottom, 0px))',
+          }
+        : isSideRail
+          ? { gridColumn: 2, gridRow: 1 }
+          : { gridColumn: 1, gridRow: 1 };
 
   const sideRailStyle: React.CSSProperties = isDesktopSidebar
     ? {
@@ -215,7 +352,9 @@ export function OrangeAdaptiveScaffold({
     : {
         gridColumn: 1,
         gridRow: 1,
-        width: 'calc(84px + env(safe-area-inset-left, 0px))',
+        width: isBookClassic
+          ? 'calc(64px + env(safe-area-inset-left, 0px))'
+          : 'calc(84px + env(safe-area-inset-left, 0px))',
         paddingLeft: 'env(safe-area-inset-left, 0px)',
         paddingBottom: 'max(1rem, env(safe-area-inset-bottom, 0px))',
       };
@@ -247,7 +386,7 @@ export function OrangeAdaptiveScaffold({
         className={cn(
           'min-h-0 min-w-0 overflow-x-hidden overflow-y-auto',
           isDuoFloating && 'orange-scroll-safe',
-          isFoldDuo && 'transition-[padding] duration-200',
+          isFoldDuo && duoInsetMode === 'reserve' && 'transition-[padding] duration-200',
           contentClassName,
         )}
       >
@@ -320,16 +459,19 @@ export function OrangeAdaptiveScaffold({
                   aria-current={selected ? 'page' : undefined}
                   onClick={() => onSelect(item.id)}
                   className={cn(
-                    'orange-press-button relative flex h-[60px] w-[68px] shrink-0 flex-col items-center justify-center gap-1 rounded-[16px] text-[11px] font-medium transition-colors',
+                    'orange-press-button relative flex h-[60px] shrink-0 flex-col items-center justify-center gap-1 rounded-[16px] text-[11px] font-medium transition-colors',
+                    isBookClassic ? 'w-[52px]' : 'w-[68px]',
                     selected
                       ? 'bg-[var(--orange-primary)]/12 text-[var(--orange-primary)]'
                       : 'text-[var(--orange-nav-normal-text)] hover:bg-[var(--orange-button-gray-fill)]',
                   )}
                 >
                   {renderNavIcon(item.icon, selected)}
-                  <span className="max-w-[60px] truncate">{item.label}</span>
+                  <span className={cn('truncate', isBookClassic ? 'max-w-[46px]' : 'max-w-[60px]')}>
+                    {item.label}
+                  </span>
                   {item.badgeCount && item.badgeCount > 0 ? (
-                    <span className="absolute right-2 top-1.5">
+                    <span className={cn('absolute top-1.5', isBookClassic ? 'right-1' : 'right-2')}>
                       <NavBadge count={item.badgeCount} />
                     </span>
                   ) : null}
@@ -387,7 +529,7 @@ export function OrangeAdaptiveScaffold({
           }}
           className="flex min-h-[56px] shrink-0 items-center justify-around border-t border-[var(--orange-divider)] bg-[var(--orange-bottom-nav-surface)]/92 backdrop-blur-md"
         >
-          {items.map((item) => {
+          {visibleCompactItems.map((item) => {
             const selected = item.id === selectedId;
             return (
               <button
@@ -412,6 +554,14 @@ export function OrangeAdaptiveScaffold({
               </button>
             );
           })}
+          {overflowCompactItems.length > 0 && (
+            <CompactMoreButton
+              items={overflowCompactItems}
+              selectedId={selectedId}
+              onSelect={onSelect}
+              pillStyle={false}
+            />
+          )}
           {hotCornerAction && <div className="ml-1 shrink-0">{hotCornerAction}</div>}
         </nav>
       )}
@@ -474,7 +624,7 @@ export function OrangeAdaptiveScaffold({
                   isFoldDuo ? 'flex-col gap-1' : 'w-full justify-around',
                 )}
               >
-                {items.map((item) => {
+                {(isFoldDuo ? items : visibleCompactItems).map((item) => {
                   const selected = item.id === selectedId;
                   const badgeText =
                     item.badgeCount && item.badgeCount > 0
@@ -536,6 +686,14 @@ export function OrangeAdaptiveScaffold({
                     </button>
                   );
                 })}
+                {!isFoldDuo && overflowCompactItems.length > 0 && (
+                  <CompactMoreButton
+                    items={overflowCompactItems}
+                    selectedId={selectedId}
+                    onSelect={onSelect}
+                    pillStyle
+                  />
+                )}
               </nav>
             </OrangeGlassSurface>
           )}

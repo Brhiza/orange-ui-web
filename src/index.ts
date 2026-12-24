@@ -11,6 +11,16 @@ export {
 } from './theme/colorScheme.js';
 
 export {
+  DEFAULT_ORANGE_LOCALE,
+  OrangeLocaleProvider,
+  mergeOrangeLocale,
+  useOrangeLocale,
+  type OrangeLocale,
+  type OrangeLocaleProviderProps,
+  type PartialOrangeLocale,
+} from './theme/OrangeLocaleContext.js';
+
+export {
   OrangeThemeProvider,
   useOptionalOrangeTheme,
   useOrangeTheme,

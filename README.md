@@ -13,17 +13,17 @@
 
 - **宿主与系统感知**：`useOrangeRuntime()` 自动识别 `wails`、`mygo`、`pwa`、`browser` 及系统类型，`OrangeWindowTitleBar` 自动切换 macOS 交通灯留白与 Windows 窗口按钮，`formatShortcut("Mod+K")` 自动输出 `⌘K` 或 `Ctrl+K`。
 
-## 80+ 核心组件一览
+## 100+ 核心组件一览
 
-- **主题与折叠屏底座**：`OrangeThemeProvider`、`OrangeFoldSimulationProvider`、`useOrangeWindow`、`useOrangeRuntime`、`OrangeGlassSurface`（L0–L5）
-- **导航与多栏骨架**：`OrangeAdaptiveScaffold`、`OrangeTwoPaneLayout`、`OrangeThreePaneLayout`、`OrangeAdaptiveColumns`、`OrangeCenteredContent`、`OrangeScrollableTabs`、`OrangeBreadcrumb`
+- **主题、国际化与折叠屏底座**：`OrangeThemeProvider`、`OrangeLocaleProvider`、`useOrangeLocale`、`OrangePortalProvider`、`OrangeTooltipProvider`、`OrangeFoldSimulationProvider`、`useOrangeWindow`、`useOrangeRuntime`、`OrangeGlassSurface`（L0–L5）
+- **导航与多栏骨架**：`OrangeAdaptiveScaffold`、`OrangeTwoPaneLayout`、`OrangeThreePaneLayout`、`OrangeAdaptiveColumns`、`OrangeCenteredContent`、`OrangeScrollStrip`、`OrangeScrollableTabs`、`OrangeBreadcrumb`
 - **桌面端外壳**：`OrangeWindowTitleBar`、`OrangeCommandPalette`（`⌘K`/`Ctrl+K`）、`OrangeContextMenu`
 - **图表与可视化套件**：`OrangeBarChart`、`OrangeDonutChart`、`OrangeGauge`、`OrangeHeatmapGrid`、`OrangeComparisonBar`、`OrangeMetricRing`、`OrangeAtomTile`、`OrangeSparkline`
 - **通用列表、头像与流程**：`OrangeListItem`、`OrangeSectionHeader`、`OrangeAvatar`、`OrangeAvatarGroup`、`OrangeTimeline`、`OrangeStepIndicator`、`OrangeResultState`
-- **运维与数据展示**：`OrangeDataTable`、`OrangeFilterBar`、`OrangePagination`、`OrangeKeyValueRow`、`OrangeCodeBlock`、`OrangeTag`、`OrangeStatusDot`、`OrangeProgress`、`OrangeSkeleton`、`OrangeEmptyState`、`OrangeBannerTip`、`OrangeNoticeBar`
+- **运维与数据展示**：`OrangeDataTable`、`OrangeFilterBar`、`OrangePagination`、`OrangeKeyValueRow`、`OrangeCodeBlock`、`OrangeTag`、`OrangeBadge`、`OrangeDivider`、`OrangeStatusDot`、`OrangeProgress`、`OrangeSkeleton`、`OrangeSkeletonCard`、`OrangeEmptyState`、`OrangeBannerTip`、`OrangeNoticeBar`
 - **AI 工作台套件**：`OrangeComposerBar`（IME 保护）、`OrangeChatBubble`、`OrangeTypingIndicator`、`OrangeCallout`
 - **文件、媒体与内容扩展**：`OrangeFileDropzone`、`OrangeFileTile`、`OrangeMediaGrid`、`OrangeImageViewer`、`OrangeAudioPlayerBar`、`OrangeTreeView`、`OrangeAccordion`、`OrangeExpandableCard`、`OrangeReadMoreText`、`OrangeFloatingToolbar`
-- **表单、选择器与浮层**：`OrangeButton`、`OrangeChip`、`OrangeSplitButton`、`OrangeHudPill`、`OrangeLoadingPill`、`OrangeCard`、`OrangeMetricCard`、`OrangeSwitch`、`OrangeSlider`、`OrangeRangeSlider`、`OrangeCheckbox`、`OrangeRadioGroup`、`OrangeStepper`、`OrangeOtpField`、`OrangeTagInput`、`OrangeCountdownButton`、`OrangeRatingBar`、`OrangeCalendar`、`OrangeDatePicker`、`OrangeColorPicker`、`OrangeSegmentedTabs`、`OrangeSelect`、`OrangeDropdownMenu`、`OrangeTooltip`、`OrangePopover`、`OrangeTextField`、`OrangeTextArea`、`OrangeSearchBar`、`OrangeDialog`、`OrangeSheet`、`OrangeActionSheet`、`OrangeLoadingOverlay`、`OrangePreference*`（7 类设置项）、`OrangeToast`（含操作按钮）
+- **表单、选择器与浮层**：`OrangeButton`、`OrangeIconButton`、`OrangeHotCornerButton`、`OrangeChip`、`OrangeSplitButton`、`OrangeHudPill`、`OrangeLoadingPill`、`OrangeLabeledSlider`、`OrangeCard`、`OrangeMetricCard`、`OrangeSwitch`、`OrangeSlider`、`OrangeRangeSlider`、`OrangeCheckbox`、`OrangeRadioGroup`、`OrangeStepper`、`OrangeOtpField`、`OrangeTagInput`、`OrangeCountdownButton`、`OrangeRatingBar`、`OrangeCalendar`、`OrangeDatePicker`、`OrangeColorPicker`、`OrangeSegmentedTabs`、`OrangeSelect`、`OrangeDropdownMenu`、`OrangeTooltip`、`OrangePopover`、`OrangeTextField`、`OrangeTextArea`、`OrangeSearchBar`、`OrangeDialog`、`OrangeSheet`、`OrangeActionSheet`、`OrangeLoadingOverlay`、`OrangePreference*`（7 类设置项）、`OrangeToast`（含操作按钮）
 
 ## 快速接入
 
@@ -49,7 +49,8 @@ export function App() {
 ```css
 @import "tailwindcss";
 @import "orange-ui-web/tokens.css";
-@source "../node_modules/orange-ui-web/dist";
+/* 按宿主 CSS 文件相对 node_modules 的层级调整路径 */
+@source "../node_modules/orange-ui-web/dist/**/*.js";
 ```
 
 ## 远程安装与本地联调
@@ -65,7 +66,7 @@ allow-remote=root
 
 ```sh
 # 锁定版本安装（推荐）
-npm install https://github.com/Brhiza/orange-ui-web/releases/download/v0.2.0/orange-ui-web-0.2.0.tgz
+npm install https://github.com/Brhiza/orange-ui-web/releases/download/v0.3.0/orange-ui-web-0.3.0.tgz
 
 # 或安装最新 Release
 npm install https://github.com/Brhiza/orange-ui-web/releases/latest/download/orange-ui-web.tgz

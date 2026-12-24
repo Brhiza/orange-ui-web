@@ -1,3 +1,7 @@
+:where(:root):not([data-orange-theme]) {
+  color-scheme: light dark;
+}
+
 :root,
 [data-orange-theme="light"] {
   color-scheme: light;
@@ -33,7 +37,7 @@
   --orange-text-hint: rgba(0, 0, 0, 0.2);
   --orange-text-disabled: rgba(0, 0, 0, 0.28);
   --orange-surface-disabled: rgba(0, 0, 0, 0.04);
-  --orange-focus-ring: #0f77ff;
+  --orange-focus-ring: var(--orange-primary);
   --orange-button-gray-fill: rgba(0, 0, 0, 0.05);
   --orange-button-gray-text: rgba(0, 0, 0, 0.8);
   --orange-switch-track-off: rgba(204, 204, 204, 0.36);
@@ -51,7 +55,7 @@
   --orange-banner-surface: #e6e6eb;
   --orange-toast-surface: #ffffff;
   --orange-success: #12b85a;
-  --orange-on-success: #ffffff;
+  --orange-on-success: #06210f;
   --orange-warning: #ff9500;
   --orange-on-warning: #1a1200;
   --orange-info: #0f77ff;
@@ -91,10 +95,6 @@
   --orange-hinge-height: 0px;
 }
 
-:root {
-  color-scheme: light dark;
-}
-
 /* 桌面端紧凑工作台密度 */
 [data-orange-density="compact"] {
   --orange-card-pad-x: 11px;
@@ -124,6 +124,7 @@
     --orange-control-h-lg: 48px;
     --orange-list-min-h: 48px;
     --orange-menu-item-y: 10px;
+    --orange-sidebar-item-h: 44px;
     --orange-tree-item-h: 42px;
   }
 }
@@ -177,7 +178,7 @@
   --orange-text-hint: rgba(255, 255, 255, 0.35);
   --orange-text-disabled: rgba(255, 255, 255, 0.3);
   --orange-surface-disabled: rgba(255, 255, 255, 0.06);
-  --orange-focus-ring: #2785ff;
+  --orange-focus-ring: var(--orange-primary);
   --orange-button-gray-fill: rgba(255, 255, 255, 0.12);
   --orange-button-gray-text: rgba(255, 255, 255, 0.95);
   --orange-switch-track-off: rgba(115, 115, 115, 0.72);
@@ -237,7 +238,7 @@
     --orange-text-hint: rgba(255, 255, 255, 0.35);
     --orange-text-disabled: rgba(255, 255, 255, 0.3);
     --orange-surface-disabled: rgba(255, 255, 255, 0.06);
-    --orange-focus-ring: #2785ff;
+    --orange-focus-ring: var(--orange-primary);
     --orange-button-gray-fill: rgba(255, 255, 255, 0.12);
     --orange-button-gray-text: rgba(255, 255, 255, 0.95);
     --orange-switch-track-off: rgba(115, 115, 115, 0.72);
@@ -426,9 +427,8 @@
     .orange-hit-expand::after {
       content: "";
       position: absolute;
-      inset: min(0px, calc((100% - var(--orange-target-min, 44px)) / 2));
-      min-width: var(--orange-target-min, 44px);
-      min-height: var(--orange-target-min, 44px);
+      width: max(100%, var(--orange-target-min, 44px));
+      height: max(100%, var(--orange-target-min, 44px));
       left: 50%;
       top: 50%;
       transform: translate(-50%, -50%);
@@ -474,8 +474,99 @@
     background-color: var(--orange-glass-bg);
     box-shadow:
       inset 0 1px 0 var(--orange-glass-rim, rgba(255, 255, 255, 0.55)),
-      inset 0 0 0 1px var(--orange-glass-border, rgba(255, 255, 255, 0.14)),
+      inset 0 0 0 1px var(--orange-glass-border, rgba(15, 23, 42, 0.08)),
       var(--orange-glass-shadow, 0 10px 30px rgba(0, 0, 0, 0.12));
+  }
+
+  .orange-glass-l0 {
+    --orange-glass-blur: 8px;
+    --orange-glass-sat: 1.12;
+    --orange-glass-bg: rgba(255, 255, 255, 0.22);
+    --orange-glass-rim: rgba(255, 255, 255, 0.55);
+    --orange-glass-border: rgba(15, 23, 42, 0.08);
+  }
+  .orange-glass-l1 {
+    --orange-glass-blur: 16px;
+    --orange-glass-sat: 1.32;
+    --orange-glass-bg: rgba(235, 236, 240, 0.58);
+    --orange-glass-rim: rgba(255, 255, 255, 0.68);
+    --orange-glass-border: rgba(15, 23, 42, 0.08);
+  }
+  .orange-glass-l2 {
+    --orange-glass-blur: 20px;
+    --orange-glass-sat: 1.24;
+    --orange-glass-bg: rgba(242, 242, 245, 0.64);
+    --orange-glass-rim: rgba(255, 255, 255, 0.62);
+    --orange-glass-border: rgba(15, 23, 42, 0.08);
+  }
+  .orange-glass-l3 {
+    --orange-glass-blur: 24px;
+    --orange-glass-sat: 1.3;
+    --orange-glass-bg: rgba(232, 234, 240, 0.72);
+    --orange-glass-rim: rgba(255, 255, 255, 0.42);
+    --orange-glass-border: rgba(15, 23, 42, 0.08);
+  }
+  .orange-glass-l4 {
+    --orange-glass-blur: 28px;
+    --orange-glass-sat: 1.38;
+    --orange-glass-bg: rgba(248, 248, 250, 0.78);
+    --orange-glass-rim: rgba(255, 255, 255, 0.76);
+    --orange-glass-border: rgba(15, 23, 42, 0.08);
+  }
+  .orange-glass-l5 {
+    --orange-glass-blur: 18px;
+    --orange-glass-sat: 1.32;
+    --orange-glass-bg: rgba(244, 244, 248, 0.68);
+    --orange-glass-rim: rgba(255, 255, 255, 0.66);
+    --orange-glass-border: rgba(15, 23, 42, 0.08);
+  }
+
+  [data-orange-theme="dark"] .orange-glass-l0 {
+    --orange-glass-bg: rgba(24, 24, 28, 0.34);
+    --orange-glass-rim: rgba(255, 255, 255, 0.14);
+    --orange-glass-border: rgba(255, 255, 255, 0.14);
+  }
+  [data-orange-theme="dark"] .orange-glass-l1 {
+    --orange-glass-bg: rgba(24, 24, 28, 0.62);
+    --orange-glass-rim: rgba(255, 255, 255, 0.2);
+    --orange-glass-border: rgba(255, 255, 255, 0.14);
+  }
+  [data-orange-theme="dark"] .orange-glass-l2 {
+    --orange-glass-bg: rgba(20, 20, 24, 0.68);
+    --orange-glass-rim: rgba(255, 255, 255, 0.18);
+    --orange-glass-border: rgba(255, 255, 255, 0.14);
+  }
+  [data-orange-theme="dark"] .orange-glass-l3 {
+    --orange-glass-bg: rgba(18, 18, 22, 0.72);
+    --orange-glass-rim: rgba(255, 255, 255, 0.16);
+    --orange-glass-border: rgba(255, 255, 255, 0.14);
+  }
+  [data-orange-theme="dark"] .orange-glass-l4 {
+    --orange-glass-bg: rgba(28, 28, 32, 0.8);
+    --orange-glass-rim: rgba(255, 255, 255, 0.22);
+    --orange-glass-border: rgba(255, 255, 255, 0.14);
+  }
+  [data-orange-theme="dark"] .orange-glass-l5 {
+    --orange-glass-bg: rgba(22, 22, 26, 0.7);
+    --orange-glass-rim: rgba(255, 255, 255, 0.18);
+    --orange-glass-border: rgba(255, 255, 255, 0.14);
+  }
+
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .orange-glass-l0,
+    .orange-glass-l1,
+    .orange-glass-l2,
+    .orange-glass-l3,
+    .orange-glass-l4,
+    .orange-glass-l5 {
+      background-color: var(--orange-floating-surface);
+    }
+  }
+
+  .orange-glass-off {
+    position: relative;
+    border: 1px solid var(--orange-divider);
+    background-color: var(--orange-floating-surface);
   }
 
   .orange-glass-spotlight::before {
@@ -496,6 +587,7 @@
   /* Native <dialog> modal scroll containment, safe-area & @starting-style spring motion */
   html:has(dialog.orange-dialog:modal, dialog.orange-sheet:modal, dialog.orange-action-sheet:modal) {
     overflow: hidden;
+    scrollbar-gutter: stable;
   }
 
   dialog.orange-dialog {
@@ -849,6 +941,39 @@
     max-inline-size: 100%;
   }
 
+  @media (prefers-contrast: more) {
+    [data-orange-theme="light"],
+    :root:not([data-orange-theme="dark"]) {
+      --orange-divider: rgba(0, 0, 0, 0.35);
+      --orange-hairline: rgba(0, 0, 0, 0.35);
+      --orange-outline: rgba(0, 0, 0, 0.42);
+      --orange-card-border: rgba(0, 0, 0, 0.22);
+      --orange-text-secondary: rgba(0, 0, 0, 0.72);
+      --orange-text-tertiary: rgba(0, 0, 0, 0.58);
+    }
+
+    [data-orange-theme="dark"] {
+      --orange-divider: rgba(255, 255, 255, 0.38);
+      --orange-hairline: rgba(255, 255, 255, 0.38);
+      --orange-outline: rgba(255, 255, 255, 0.46);
+      --orange-card-border: rgba(255, 255, 255, 0.24);
+      --orange-text-secondary: rgba(255, 255, 255, 0.85);
+      --orange-text-tertiary: rgba(255, 255, 255, 0.72);
+    }
+
+    .orange-glass-l0,
+    .orange-glass-l1,
+    .orange-glass-l2,
+    .orange-glass-l3,
+    .orange-glass-l4,
+    .orange-glass-l5 {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      background-color: var(--orange-floating-surface);
+      box-shadow: inset 0 0 0 1px var(--orange-outline);
+    }
+  }
+
   @media (prefers-reduced-transparency: reduce) {
     .orange-glass-l0,
     .orange-glass-l1,
@@ -860,18 +985,33 @@
       backdrop-filter: none;
       background-color: var(--orange-floating-surface);
     }
+
+    .orange-glass-spotlight::before {
+      display: none;
+    }
   }
 
   @media (forced-colors: active) {
     dialog.orange-dialog,
     dialog.orange-sheet,
+    dialog.orange-action-sheet,
     .orange-glass-l0,
     .orange-glass-l1,
     .orange-glass-l2,
     .orange-glass-l3,
     .orange-glass-l4,
-    .orange-glass-l5 {
+    .orange-glass-l5,
+    .orange-glass-off {
       border: 1px solid CanvasText;
+    }
+
+    :where(button, input, select, textarea, [role="switch"], [role="checkbox"], [role="radio"]) {
+      border-color: ButtonText;
+    }
+
+    :where(a, button, input, select, textarea, summary, [tabindex], [role="switch"], [role="slider"], [role="checkbox"], [role="radio"], [role="tab"]):focus-visible {
+      outline: 2px solid Highlight;
+      outline-offset: 2px;
     }
   }
 

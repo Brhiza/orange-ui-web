@@ -69,13 +69,18 @@ jobs:
           INPUT_TAG: ${{ inputs.tag }}
           TARBALL: ${{ steps.pack.outputs.tarball }}
         run: |
+          PKG_VER=$(node -p "require('./package.json').version")
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             TAG="${GITHUB_REF_NAME}"
           elif [ -n "${INPUT_TAG}" ]; then
             TAG="${INPUT_TAG}"
           else
-            PKG_VER=$(node -p "require('./package.json').version")
             TAG="v${PKG_VER}"
+          fi
+
+          if [ "${TAG}" != "v${PKG_VER}" ]; then
+            echo "Tag ${TAG} does not match package.json version v${PKG_VER}" >&2
+            exit 1
           fi
 
           PRERELEASE_FLAG=""

@@ -59,10 +59,21 @@ function buildCompiledStylesPlugin() {
       const tokensCss = readFileSync(resolve(__dirname, 'src/styles/tokens.css'), 'utf8');
       writeFileSync(resolve(__dirname, 'dist/tokens.css'), tokensCss, 'utf8');
 
-      // Emit type declaration for `orange-ui-web/tokens` JSON export
-      const tokensDts = `declare const tokens: Record<string, unknown> & {
+      // Emit type declaration for `orange-ui-web/tokens` JSON export with exact palette keys
+      const rawTokens = JSON.parse(readFileSync(resolve(__dirname, 'tokens/orange-tokens.json'), 'utf8')) as {
+        colors: { light: Record<string, string> };
+      };
+      const colorKeyUnion = Object.keys(rawTokens.colors.light)
+        .map((k) => `'${k}'`)
+        .join(' | ');
+      const tokensDts = `export type OrangeTokenColorKey = ${colorKeyUnion};
+
+declare const tokens: {
   version: string;
-  colors: { light: Record<string, string>; dark: Record<string, string> };
+  colors: {
+    light: Record<OrangeTokenColorKey, string>;
+    dark: Record<OrangeTokenColorKey, string>;
+  };
   seedPresets: Record<string, { label: string; seedColor: string | null }>;
   spacing: Record<string, number>;
   typography: Record<string, { fontSize: number; lineHeight: number; fontWeight: number }>;
@@ -115,6 +126,12 @@ export default defineConfig({
         'tailwind-merge',
         /^@radix-ui\/.*/,
       ],
+      output: {
+        preserveModules: true,
+        preserveModulesRoot: 'src',
+        entryFileNames: (chunkInfo) =>
+          chunkInfo.name === 'index' ? 'orange-ui-web.js' : '[name].js',
+      },
     },
   },
 });

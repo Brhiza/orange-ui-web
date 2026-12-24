@@ -1,4 +1,14 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import * as TooltipPrimitive from '@radix-ui/react-tooltip';
 import {
   colorSchemeToCssVars,
   darkOrangeColorScheme,
@@ -7,6 +17,8 @@ import {
   type OrangeColorScheme,
 } from './colorScheme.js';
 import { cn } from '../components/cn.js';
+import { OrangePortalProvider } from '../components/OrangePortalContext.js';
+import { OrangeLocaleProvider, type PartialOrangeLocale } from './OrangeLocaleContext.js';
 import { OrangeFoldSimulationProvider, type OrangeFoldSimulation } from './useOrangeWindow.js';
 
 export type OrangeThemeMode = 'system' | 'light' | 'dark';
@@ -33,6 +45,34 @@ export interface OrangeThemeContextValue {
 
 const OrangeThemeContext = createContext<OrangeThemeContextValue | null>(null);
 
+function subscribeSystemDark(callback: () => void): () => void {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return () => {};
+  }
+  const mq = window.matchMedia('(prefers-color-scheme: dark)');
+  mq.addEventListener('change', callback);
+  return () => mq.removeEventListener('change', callback);
+}
+
+function getSystemDarkSnapshot(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false;
+  }
+  return window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
+interface RootSnapshot {
+  theme: string | undefined;
+  density: string | undefined;
+  colorScheme: string;
+  hadDark: boolean;
+  hadLight: boolean;
+  metaEl: HTMLMetaElement | null;
+  createdMeta: boolean;
+  prevMetaColor: string | null;
+  vars: Map<string, string>;
+}
+
 export interface OrangeThemeProviderProps {
   children: React.ReactNode;
   defaultMode?: OrangeThemeMode;
@@ -56,9 +96,13 @@ export interface OrangeThemeProviderProps {
   onRailSideChange?: (side: OrangeRailSide) => void;
   simulation?: OrangeFoldSimulation | null;
   applyToRoot?: boolean;
+  /** SSR 首帧对齐参数：与服务端输出及宿主页首帧脚本一致，避免水合错配 */
+  initialResolvedDark?: boolean;
+  /** 可选文案覆写（默认简体中文） */
+  locale?: PartialOrangeLocale;
   /** 开启后同步维护 `html.dark` / `html.light` class，便于 Tailwind `dark:` 与宿主页首帧脚本一致 */
   syncDarkClass?: boolean;
-  /** 同步更新 `<meta name="theme-color">` 以适配 PWA/移动状态栏颜色 */
+  /** 同步更新（或按需创建）`<meta name="theme-color">` 以适配 PWA/移动状态栏颜色 */
   themeColorMeta?: { light: string; dark: string };
   className?: string;
 }
@@ -86,6 +130,8 @@ export function OrangeThemeProvider({
   onRailSideChange,
   simulation,
   applyToRoot = true,
+  initialResolvedDark = false,
+  locale,
   syncDarkClass = false,
   themeColorMeta,
   className,
@@ -96,20 +142,13 @@ export function OrangeThemeProvider({
   const [uncontrolledDensity, setUncontrolledDensity] = useState<OrangeDensity>(defaultDensity);
   const [uncontrolledNavStyle, setUncontrolledNavStyle] = useState<OrangeNavStyle>(defaultNavStyle);
   const [uncontrolledRailSide, setUncontrolledRailSide] = useState<OrangeRailSide>(defaultRailSide);
-  const [systemDark, setSystemDark] = useState<boolean>(() =>
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia('(prefers-color-scheme: dark)').matches
-      : false,
-  );
+  const [localContainer, setLocalContainer] = useState<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
-    setSystemDark(mq.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
+  const systemDark = useSyncExternalStore(
+    subscribeSystemDark,
+    getSystemDarkSnapshot,
+    () => initialResolvedDark,
+  );
 
   const mode = controlledMode ?? uncontrolledMode;
   const seedColor = controlledSeed !== undefined ? controlledSeed : uncontrolledSeed;
@@ -198,17 +237,28 @@ export function OrangeThemeProvider({
 
   const cssVars = useMemo(() => colorSchemeToCssVars(colors), [colors]);
 
+  const rootSnapshotRef = useRef<RootSnapshot | null>(null);
+  const appliedKeysRef = useRef<Set<string>>(new Set());
+
+  // Apply root updates incrementally without wiping & rewriting all 50+ vars on every theme change
   useEffect(() => {
     if (!applyToRoot || typeof document === 'undefined') return;
     const root = document.documentElement;
-    const prevTheme = root.dataset.orangeTheme;
-    const prevDensity = root.dataset.orangeDensity;
-    const prevColorScheme = root.style.colorScheme;
-    const hadDark = root.classList.contains('dark');
-    const hadLight = root.classList.contains('light');
-    const metaEl = themeColorMeta ? document.querySelector<HTMLMetaElement>('meta[name="theme-color"]') : null;
-    const prevMetaColor = metaEl?.getAttribute('content') ?? null;
-    const prevVars = Object.keys(cssVars).map((key) => [key, root.style.getPropertyValue(key)] as const);
+
+    if (!rootSnapshotRef.current) {
+      rootSnapshotRef.current = {
+        theme: root.dataset.orangeTheme,
+        density: root.dataset.orangeDensity,
+        colorScheme: root.style.colorScheme,
+        hadDark: root.classList.contains('dark'),
+        hadLight: root.classList.contains('light'),
+        metaEl: null,
+        createdMeta: false,
+        prevMetaColor: null,
+        vars: new Map(),
+      };
+    }
+    const snapshot = rootSnapshotRef.current;
 
     root.dataset.orangeTheme = resolvedDark ? 'dark' : 'light';
     root.dataset.orangeDensity = density;
@@ -217,33 +267,70 @@ export function OrangeThemeProvider({
       root.classList.toggle('dark', resolvedDark);
       root.classList.toggle('light', !resolvedDark);
     }
-    if (metaEl && themeColorMeta) {
-      metaEl.setAttribute('content', resolvedDark ? themeColorMeta.dark : themeColorMeta.light);
-    }
-    for (const [key, val] of Object.entries(cssVars)) {
-      root.style.setProperty(key, val);
+
+    if (themeColorMeta) {
+      if (!snapshot.metaEl) {
+        let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+        if (!meta && document.head) {
+          meta = document.createElement('meta');
+          meta.name = 'theme-color';
+          document.head.appendChild(meta);
+          snapshot.createdMeta = true;
+        } else if (meta) {
+          snapshot.prevMetaColor = meta.getAttribute('content');
+        }
+        snapshot.metaEl = meta;
+      }
+      snapshot.metaEl?.setAttribute(
+        'content',
+        resolvedDark ? themeColorMeta.dark : themeColorMeta.light,
+      );
     }
 
+    for (const [key, val] of Object.entries(cssVars)) {
+      if (!snapshot.vars.has(key)) {
+        snapshot.vars.set(key, root.style.getPropertyValue(key));
+      }
+      if (root.style.getPropertyValue(key) !== val) {
+        root.style.setProperty(key, val);
+      }
+      appliedKeysRef.current.add(key);
+    }
+  }, [applyToRoot, resolvedDark, density, cssVars, syncDarkClass, themeColorMeta?.light, themeColorMeta?.dark]);
+
+  // Restore original <html> state only when unmounting or turning off applyToRoot
+  useEffect(() => {
+    if (!applyToRoot || typeof document === 'undefined') return;
     return () => {
-      if (prevTheme === undefined) delete root.dataset.orangeTheme;
-      else root.dataset.orangeTheme = prevTheme;
-      if (prevDensity === undefined) delete root.dataset.orangeDensity;
-      else root.dataset.orangeDensity = prevDensity;
-      root.style.colorScheme = prevColorScheme;
+      const snapshot = rootSnapshotRef.current;
+      if (!snapshot) return;
+      const root = document.documentElement;
+      if (snapshot.theme === undefined) delete root.dataset.orangeTheme;
+      else root.dataset.orangeTheme = snapshot.theme;
+      if (snapshot.density === undefined) delete root.dataset.orangeDensity;
+      else root.dataset.orangeDensity = snapshot.density;
+      root.style.colorScheme = snapshot.colorScheme;
       if (syncDarkClass) {
-        root.classList.toggle('dark', hadDark);
-        root.classList.toggle('light', hadLight);
+        root.classList.toggle('dark', snapshot.hadDark);
+        root.classList.toggle('light', snapshot.hadLight);
       }
-      if (metaEl) {
-        if (prevMetaColor === null) metaEl.removeAttribute('content');
-        else metaEl.setAttribute('content', prevMetaColor);
+      if (snapshot.metaEl) {
+        if (snapshot.createdMeta) {
+          snapshot.metaEl.remove();
+        } else if (snapshot.prevMetaColor === null) {
+          snapshot.metaEl.removeAttribute('content');
+        } else {
+          snapshot.metaEl.setAttribute('content', snapshot.prevMetaColor);
+        }
       }
-      for (const [key, prevVal] of prevVars) {
+      for (const [key, prevVal] of snapshot.vars) {
         if (prevVal) root.style.setProperty(key, prevVal);
         else root.style.removeProperty(key);
       }
+      rootSnapshotRef.current = null;
+      appliedKeysRef.current.clear();
     };
-  }, [applyToRoot, resolvedDark, density, cssVars, syncDarkClass, themeColorMeta?.light, themeColorMeta?.dark]);
+  }, [applyToRoot, syncDarkClass]);
 
   const value = useMemo<OrangeThemeContextValue>(
     () => ({
@@ -280,14 +367,25 @@ export function OrangeThemeProvider({
     ],
   );
 
+  const innerTree = (
+    <TooltipPrimitive.Provider delayDuration={250} skipDelayDuration={300}>
+      {locale ? <OrangeLocaleProvider locale={locale}>{children}</OrangeLocaleProvider> : children}
+    </TooltipPrimitive.Provider>
+  );
+
   const content = (
     <div
+      ref={applyToRoot ? undefined : setLocalContainer}
       data-orange-theme={resolvedDark ? 'dark' : 'light'}
       data-orange-density={density}
       style={cssVars as React.CSSProperties}
       className={cn('min-h-0', className)}
     >
-      {children}
+      {applyToRoot ? (
+        innerTree
+      ) : (
+        <OrangePortalProvider value={localContainer}>{innerTree}</OrangePortalProvider>
+      )}
     </div>
   );
 

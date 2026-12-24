@@ -9,8 +9,10 @@ export type OrangeGlassTier = 'real' | 'natural' | 'soft' | 'off';
 const GLASS_BLUR_MULTIPLIER: Record<Exclude<OrangeGlassTier, 'off'>, number> = {
   real: 1,
   natural: 1.15,
-  soft: 1.35,
+  soft: 1.25,
 };
+// Cap blur radius to avoid heavy GPU compositing drops on foldable/mobile devices
+const MAX_GLASS_BLUR_PX = 28;
 
 const GLASS_CLASS: Record<OrangeGlassLevel, string> = {
   L0: 'orange-glass-l0',
@@ -27,7 +29,12 @@ export interface OrangeGlassSurfaceProps extends React.HTMLAttributes<HTMLDivEle
   interactiveLight?: boolean;
 }
 
-function readStandaloneDark(): boolean {
+function readStandaloneDark(el: HTMLElement | null): boolean {
+  if (el && typeof el.closest === 'function') {
+    const ancestor = el.closest<HTMLElement>('[data-orange-theme]');
+    if (ancestor?.dataset.orangeTheme === 'dark') return true;
+    if (ancestor?.dataset.orangeTheme === 'light') return false;
+  }
   if (typeof document !== 'undefined') {
     const attr = document.documentElement.dataset.orangeTheme;
     if (attr === 'dark') return true;
@@ -39,7 +46,15 @@ function readStandaloneDark(): boolean {
   return false;
 }
 
-export const OrangeGlassSurface = React.forwardRef<HTMLDivElement, OrangeGlassSurfaceProps>(
+function prefersReducedEffects(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  return (
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+    window.matchMedia('(prefers-reduced-transparency: reduce)').matches
+  );
+}
+
+export const OrangeGlassSurface = /*#__PURE__*/ React.forwardRef<HTMLDivElement, OrangeGlassSurfaceProps>(
   (
     {
       level = 'L1',
@@ -55,11 +70,14 @@ export const OrangeGlassSurface = React.forwardRef<HTMLDivElement, OrangeGlassSu
     ref,
   ) => {
     const theme = useOptionalOrangeTheme();
+    const innerRef = useRef<HTMLDivElement | null>(null);
+    const rafRef = useRef<number | null>(null);
+    const latestPointRef = useRef<{ x: number; y: number } | null>(null);
     const [standaloneDark, setStandaloneDark] = useState(false);
 
     useEffect(() => {
       if (theme) return;
-      const sync = () => setStandaloneDark(readStandaloneDark());
+      const sync = () => setStandaloneDark(readStandaloneDark(innerRef.current));
       sync();
       if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
       const mq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -70,6 +88,7 @@ export const OrangeGlassSurface = React.forwardRef<HTMLDivElement, OrangeGlassSu
         obs.observe(document.documentElement, {
           attributes: true,
           attributeFilter: ['data-orange-theme'],
+          subtree: true,
         });
       }
       return () => {
@@ -78,25 +97,33 @@ export const OrangeGlassSurface = React.forwardRef<HTMLDivElement, OrangeGlassSu
       };
     }, [theme]);
 
-    const resolvedDark = theme ? theme.resolvedDark : standaloneDark;
-    const innerRef = useRef<HTMLDivElement | null>(null);
+    useEffect(() => {
+      return () => {
+        if (rafRef.current !== null && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+        }
+      };
+    }, []);
 
     const spec = tokens.glass[level];
-    const blurPx =
-      tier === 'off' ? 0 : Math.round(spec.blurPx * GLASS_BLUR_MULTIPLIER[tier]);
-    const bg = resolvedDark ? spec.darkBg : spec.lightBg;
-    const rim = resolvedDark ? spec.darkRim : spec.lightRim;
-    const border = resolvedDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(15, 23, 42, 0.08)';
+    const resolvedDark = theme ? theme.resolvedDark : standaloneDark;
 
+    // Always emit --orange-glass-blur so real < natural < soft is deterministic (and capped at 28px).
+    // Leave bg/rim/border to tokens.css .orange-glass-l0..l5 when governed by OrangeThemeProvider so CSS overrides work cleanly.
     const glassVars: Record<string, string | number> =
       tier === 'off'
         ? {}
         : {
-            '--orange-glass-blur': `${blurPx}px`,
-            '--orange-glass-sat': spec.saturate,
-            '--orange-glass-bg': bg,
-            '--orange-glass-rim': rim,
-            '--orange-glass-border': border,
+            '--orange-glass-blur': `${Math.min(MAX_GLASS_BLUR_PX, Math.round(spec.blurPx * GLASS_BLUR_MULTIPLIER[tier]))}px`,
+            ...(tier !== 'real' ? { '--orange-glass-sat': spec.saturate } : {}),
+            ...(!theme && resolvedDark
+              ? {
+                  '--orange-glass-bg': spec.darkBg,
+                  '--orange-glass-rim': spec.darkRim,
+                  '--orange-glass-border': 'rgba(255, 255, 255, 0.14)',
+                }
+              : {}),
           };
 
     const setMergedRef = (node: HTMLDivElement | null) => {
@@ -106,18 +133,36 @@ export const OrangeGlassSurface = React.forwardRef<HTMLDivElement, OrangeGlassSu
     };
 
     const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-      if (e.pointerType !== 'touch' && interactiveLight && tier !== 'off' && innerRef.current) {
-        const rect = innerRef.current.getBoundingClientRect();
-        const x = `${Math.round(e.clientX - rect.left)}px`;
-        const y = `${Math.round(e.clientY - rect.top)}px`;
-        innerRef.current.style.setProperty('--orange-spot-x', x);
-        innerRef.current.style.setProperty('--orange-spot-y', y);
-        innerRef.current.style.setProperty('--orange-spot-opacity', String(spec.innerLightOpacity));
+      if (
+        e.pointerType !== 'touch' &&
+        interactiveLight &&
+        tier !== 'off' &&
+        innerRef.current &&
+        !prefersReducedEffects()
+      ) {
+        latestPointRef.current = { x: e.clientX, y: e.clientY };
+        if (rafRef.current === null && typeof requestAnimationFrame === 'function') {
+          rafRef.current = requestAnimationFrame(() => {
+            rafRef.current = null;
+            const el = innerRef.current;
+            const pt = latestPointRef.current;
+            if (!el || !pt) return;
+            const rect = el.getBoundingClientRect();
+            el.style.setProperty('--orange-spot-x', `${Math.round(pt.x - rect.left)}px`);
+            el.style.setProperty('--orange-spot-y', `${Math.round(pt.y - rect.top)}px`);
+            el.style.setProperty('--orange-spot-opacity', String(spec.innerLightOpacity));
+          });
+        }
       }
       onPointerMove?.(e);
     };
 
     const handlePointerLeave = (e: React.PointerEvent<HTMLDivElement>) => {
+      if (rafRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      latestPointRef.current = null;
       if (interactiveLight && tier !== 'off' && innerRef.current) {
         innerRef.current.style.setProperty('--orange-spot-opacity', '0');
       }
@@ -131,9 +176,7 @@ export const OrangeGlassSurface = React.forwardRef<HTMLDivElement, OrangeGlassSu
         onPointerLeave={handlePointerLeave}
         style={{ ...glassVars, ...style }}
         className={cn(
-          tier === 'off'
-            ? 'border border-[var(--orange-divider)] bg-[var(--orange-floating-surface)]'
-            : GLASS_CLASS[level],
+          tier === 'off' ? 'orange-glass-off' : GLASS_CLASS[level],
           interactiveLight && tier !== 'off' && 'orange-glass-spotlight',
           className,
         )}

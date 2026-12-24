@@ -2,24 +2,32 @@ export interface OrangeColorScheme {
   pageBackground: string;
   cardSurface: string;
   cardPressed: string;
+  cardHover: string;
   sheetSurface: string;
   dialogSurface: string;
   floatingSurface: string;
   bottomNavSurface: string;
   inputSurface: string;
   divider: string;
+  hairline: string;
+  outline: string;
   primary: string;
   onPrimary: string;
   actionLink: string;
   destructive: string;
+  onDestructive: string;
   badge: string;
+  focusRing: string;
   textPrimary: string;
   textToolbar: string;
   textSecondary: string;
   textTertiary: string;
   textHint: string;
+  textDisabled: string;
+  surfaceDisabled: string;
   buttonGrayFill: string;
   buttonGrayText: string;
+  buttonGrayHover: string;
   switchTrackOff: string;
   switchTrackOn: string;
   switchRingOff: string;
@@ -35,7 +43,16 @@ export interface OrangeColorScheme {
   bannerSurface: string;
   toastSurface: string;
   success: string;
+  onSuccess: string;
   warning: string;
+  onWarning: string;
+  info: string;
+  onInfo: string;
+  hoverSubtle: string;
+  hoverOverlay: string;
+  detentTick: string;
+  thumbBorder: string;
+  scrollbarThumb: string;
 }
 
 export interface OrangeColorSeedPreset {
@@ -57,24 +74,32 @@ export function lightOrangeColorScheme(): OrangeColorScheme {
     pageBackground: '#F2F2F5',
     cardSurface: '#FFFFFF',
     cardPressed: '#E6E6E9',
+    cardHover: '#E6E6E9',
     sheetSurface: '#F6F4F5',
     dialogSurface: '#FFFFFF',
     floatingSurface: '#FFFFFF',
     bottomNavSurface: '#FFFFFF',
     inputSurface: 'rgba(0, 0, 0, 0.05)',
     divider: 'rgba(0, 0, 0, 0.15)',
+    hairline: 'rgba(0, 0, 0, 0.15)',
+    outline: 'rgba(0, 0, 0, 0.16)',
     primary: '#0F77FF',
     onPrimary: '#FFFFFF',
     actionLink: '#456FFF',
     destructive: '#FF3636',
+    onDestructive: '#FFFFFF',
     badge: '#F41222',
+    focusRing: '#0F77FF',
     textPrimary: 'rgba(0, 0, 0, 0.90)',
     textToolbar: '#000000',
     textSecondary: 'rgba(0, 0, 0, 0.47)',
     textTertiary: 'rgba(0, 0, 0, 0.30)',
     textHint: 'rgba(0, 0, 0, 0.20)',
+    textDisabled: 'rgba(0, 0, 0, 0.28)',
+    surfaceDisabled: 'rgba(0, 0, 0, 0.04)',
     buttonGrayFill: 'rgba(0, 0, 0, 0.05)',
     buttonGrayText: 'rgba(0, 0, 0, 0.80)',
+    buttonGrayHover: 'rgba(0, 0, 0, 0.09)',
     switchTrackOff: 'rgba(204, 204, 204, 0.36)',
     switchTrackOn: 'rgba(15, 119, 255, 0.20)',
     switchRingOff: '#CCCCCC',
@@ -90,7 +115,16 @@ export function lightOrangeColorScheme(): OrangeColorScheme {
     bannerSurface: '#E6E6EB',
     toastSurface: '#FFFFFF',
     success: '#12B85A',
+    onSuccess: '#06210F',
     warning: '#FF9500',
+    onWarning: '#1A1200',
+    info: '#0F77FF',
+    onInfo: '#FFFFFF',
+    hoverSubtle: 'rgba(0, 0, 0, 0.05)',
+    hoverOverlay: 'rgba(0, 0, 0, 0.05)',
+    detentTick: 'rgba(0, 0, 0, 0.35)',
+    thumbBorder: 'rgba(0, 0, 0, 0.12)',
+    scrollbarThumb: 'rgba(0, 0, 0, 0.24)',
   };
 }
 
@@ -99,24 +133,32 @@ export function darkOrangeColorScheme(): OrangeColorScheme {
     pageBackground: '#000000',
     cardSurface: '#202020',
     cardPressed: '#2E2E30',
+    cardHover: '#2A2A2D',
     sheetSurface: '#1C1C1E',
     dialogSurface: '#282828',
     floatingSurface: '#333333',
     bottomNavSurface: '#282828',
     inputSurface: 'rgba(255, 255, 255, 0.15)',
     divider: 'rgba(255, 255, 255, 0.15)',
+    hairline: 'rgba(255, 255, 255, 0.15)',
+    outline: 'rgba(255, 255, 255, 0.18)',
     primary: '#2785FF',
     onPrimary: '#FFFFFF',
     actionLink: '#5C81FF',
     destructive: '#FF4A4A',
+    onDestructive: '#FFFFFF',
     badge: '#F41222',
+    focusRing: '#2785FF',
     textPrimary: 'rgba(255, 255, 255, 0.90)',
     textToolbar: 'rgba(255, 255, 255, 0.85)',
     textSecondary: 'rgba(255, 255, 255, 0.65)',
     textTertiary: 'rgba(255, 255, 255, 0.50)',
     textHint: 'rgba(255, 255, 255, 0.35)',
+    textDisabled: 'rgba(255, 255, 255, 0.30)',
+    surfaceDisabled: 'rgba(255, 255, 255, 0.06)',
     buttonGrayFill: 'rgba(255, 255, 255, 0.12)',
     buttonGrayText: 'rgba(255, 255, 255, 0.95)',
+    buttonGrayHover: 'rgba(255, 255, 255, 0.18)',
     switchTrackOff: 'rgba(115, 115, 115, 0.72)',
     switchTrackOn: 'rgba(39, 133, 255, 0.30)',
     switchRingOff: '#737373',
@@ -132,7 +174,16 @@ export function darkOrangeColorScheme(): OrangeColorScheme {
     bannerSurface: '#282828',
     toastSurface: '#171717',
     success: '#22C96B',
+    onSuccess: '#06210F',
     warning: '#FFA41C',
+    onWarning: '#1A1200',
+    info: '#4797FF',
+    onInfo: '#041A33',
+    hoverSubtle: 'rgba(255, 255, 255, 0.10)',
+    hoverOverlay: 'rgba(255, 255, 255, 0.10)',
+    detentTick: 'rgba(255, 255, 255, 0.65)',
+    thumbBorder: 'rgba(255, 255, 255, 0.28)',
+    scrollbarThumb: 'rgba(255, 255, 255, 0.24)',
   };
 }
 
@@ -142,12 +193,18 @@ interface Rgb {
   b: number;
 }
 
+const VALID_HEX_RE = /^([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+const DEFAULT_SEED_RGB: Rgb = { r: 15 / 255, g: 119 / 255, b: 1 };
+
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
 
 function parseHexToRgb(hex: string): Rgb {
   const clean = hex.trim().replace(/^#/, '');
+  if (!VALID_HEX_RE.test(clean)) {
+    return DEFAULT_SEED_RGB;
+  }
   const expanded =
     clean.length === 3
       ? clean
@@ -157,7 +214,7 @@ function parseHexToRgb(hex: string): Rgb {
       : clean.slice(0, 6);
   const num = Number.parseInt(expanded, 16);
   if (Number.isNaN(num)) {
-    return { r: 15 / 255, g: 119 / 255, b: 1 };
+    return DEFAULT_SEED_RGB;
   }
   return {
     r: ((num >> 16) & 0xff) / 255,
@@ -230,6 +287,62 @@ function lerpHex(hexA: string, hexB: string, t: number): string {
   });
 }
 
+function srgbToLinear(c: number): number {
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+
+function relativeLuminance({ r, g, b }: Rgb): number {
+  return 0.2126 * srgbToLinear(r) + 0.7152 * srgbToLinear(g) + 0.0722 * srgbToLinear(b);
+}
+
+function contrastRatio(lumA: number, lumB: number): number {
+  const lighter = Math.max(lumA, lumB);
+  const darker = Math.min(lumA, lumB);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+/**
+ * Adjusts HSL lightness by binary search until WCAG contrast ratio against `bgLum` meets `minRatio`.
+ */
+function ensureContrastAgainstBg(
+  rgb: Rgb,
+  bgLum: number,
+  darkTheme: boolean,
+  minRatio: number,
+): Rgb {
+  if (contrastRatio(relativeLuminance(rgb), bgLum) >= minRatio) {
+    return rgb;
+  }
+  const [h, s, startL] = rgbToHsl(rgb);
+  let lo = darkTheme ? startL : 0.04;
+  let hi = darkTheme ? 0.96 : startL;
+  let best = hslToRgb(h, s, darkTheme ? hi : lo);
+  if (contrastRatio(relativeLuminance(best), bgLum) < minRatio) {
+    return best;
+  }
+  for (let i = 0; i < 16; i++) {
+    const mid = (lo + hi) * 0.5;
+    const candidate = hslToRgb(h, s, mid);
+    const passes = contrastRatio(relativeLuminance(candidate), bgLum) >= minRatio;
+    if (darkTheme) {
+      if (passes) {
+        best = candidate;
+        hi = mid;
+      } else {
+        lo = mid;
+      }
+    } else {
+      if (passes) {
+        best = candidate;
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+  }
+  return best;
+}
+
 function normalizePrimaryForMode(seedRgb: Rgb, darkTheme: boolean): Rgb {
   const [h, s, l] = rgbToHsl(seedRgb);
   const saturation = s < 0.08 ? s : Math.max(s, 0.55);
@@ -243,20 +356,6 @@ function shiftHueAndClamp(primaryRgb: Rgb, hueDelta: number, darkTheme: boolean)
   const saturation = s < 0.08 ? s : clamp(s, 0.45, 0.85);
   const lightness = darkTheme ? clamp(l, 0.58, 0.72) : clamp(l, 0.42, 0.56);
   return hslToRgb(hue, saturation, lightness);
-}
-
-function srgbToLinear(c: number): number {
-  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-}
-
-function relativeLuminance({ r, g, b }: Rgb): number {
-  return 0.2126 * srgbToLinear(r) + 0.7152 * srgbToLinear(g) + 0.0722 * srgbToLinear(b);
-}
-
-function contrastRatio(lumA: number, lumB: number): number {
-  const lighter = Math.max(lumA, lumB);
-  const darker = Math.min(lumA, lumB);
-  return (lighter + 0.05) / (darker + 0.05);
 }
 
 function accessibleOnColor(bg: Rgb): string {
@@ -277,18 +376,26 @@ export function orangeColorSchemeFromSeed(
   tintSurfaces = false,
 ): OrangeColorScheme {
   const base = darkTheme ? darkOrangeColorScheme() : lightOrangeColorScheme();
-  const primaryRgb = normalizePrimaryForMode(parseHexToRgb(seedColor), darkTheme);
-  const primaryHex = rgbToHex(primaryRgb);
-  const onPrimary = accessibleOnColor(primaryRgb);
-  const actionLink = rgbToHex(shiftHueAndClamp(primaryRgb, 10, darkTheme));
+  const initialPrimary = normalizePrimaryForMode(parseHexToRgb(seedColor), darkTheme);
+  const prePrimaryHex = rgbToHex(initialPrimary);
 
   const pageBackground =
-    tintSurfaces && !darkTheme ? lerpHex(base.pageBackground, primaryHex, 0.03) : base.pageBackground;
+    tintSurfaces && !darkTheme ? lerpHex(base.pageBackground, prePrimaryHex, 0.03) : base.pageBackground;
   const cardSurface =
-    tintSurfaces && darkTheme ? lerpHex(base.cardSurface, primaryHex, 0.04) : base.cardSurface;
+    tintSurfaces && darkTheme ? lerpHex(base.cardSurface, prePrimaryHex, 0.04) : base.cardSurface;
   const bannerSurface = tintSurfaces
-    ? lerpHex(base.bannerSurface, primaryHex, darkTheme ? 0.06 : 0.04)
+    ? lerpHex(base.bannerSurface, prePrimaryHex, darkTheme ? 0.06 : 0.04)
     : base.bannerSurface;
+
+  const cardBgLum = relativeLuminance(parseHexToRgb(cardSurface));
+  // Ensure primary graphics/focus ring meet >= 3.0:1 against card surface (fixes neon yellow/cyan seeds)
+  const primaryRgb = ensureContrastAgainstBg(initialPrimary, cardBgLum, darkTheme, 3.0);
+  const primaryHex = rgbToHex(primaryRgb);
+  const onPrimary = accessibleOnColor(primaryRgb);
+
+  // Ensure actionLink text meets WCAG AA >= 4.5:1 against card surface
+  const rawActionLink = shiftHueAndClamp(primaryRgb, 10, darkTheme);
+  const actionLink = rgbToHex(ensureContrastAgainstBg(rawActionLink, cardBgLum, darkTheme, 4.5));
 
   return {
     ...base,
@@ -297,6 +404,7 @@ export function orangeColorSchemeFromSeed(
     bannerSurface,
     primary: primaryHex,
     onPrimary,
+    focusRing: primaryHex,
     actionLink,
     switchTrackOn: rgbToRgbaString(primaryRgb, darkTheme ? 0.3 : 0.2),
     switchRingOn: primaryHex,
@@ -309,24 +417,32 @@ export function colorSchemeToCssVars(scheme: OrangeColorScheme): Record<string, 
     '--orange-page-bg': scheme.pageBackground,
     '--orange-card-surface': scheme.cardSurface,
     '--orange-card-pressed': scheme.cardPressed,
+    '--orange-card-hover': scheme.cardHover,
     '--orange-sheet-surface': scheme.sheetSurface,
     '--orange-dialog-surface': scheme.dialogSurface,
     '--orange-floating-surface': scheme.floatingSurface,
     '--orange-bottom-nav-surface': scheme.bottomNavSurface,
     '--orange-input-surface': scheme.inputSurface,
     '--orange-divider': scheme.divider,
+    '--orange-hairline': scheme.hairline,
+    '--orange-outline': scheme.outline,
     '--orange-primary': scheme.primary,
     '--orange-on-primary': scheme.onPrimary,
     '--orange-action-link': scheme.actionLink,
     '--orange-destructive': scheme.destructive,
+    '--orange-on-destructive': scheme.onDestructive,
     '--orange-badge': scheme.badge,
+    '--orange-focus-ring': scheme.focusRing,
     '--orange-text-primary': scheme.textPrimary,
     '--orange-text-toolbar': scheme.textToolbar,
     '--orange-text-secondary': scheme.textSecondary,
     '--orange-text-tertiary': scheme.textTertiary,
     '--orange-text-hint': scheme.textHint,
+    '--orange-text-disabled': scheme.textDisabled,
+    '--orange-surface-disabled': scheme.surfaceDisabled,
     '--orange-button-gray-fill': scheme.buttonGrayFill,
     '--orange-button-gray-text': scheme.buttonGrayText,
+    '--orange-button-gray-hover': scheme.buttonGrayHover,
     '--orange-switch-track-off': scheme.switchTrackOff,
     '--orange-switch-track-on': scheme.switchTrackOn,
     '--orange-switch-ring-off': scheme.switchRingOff,
@@ -342,6 +458,15 @@ export function colorSchemeToCssVars(scheme: OrangeColorScheme): Record<string, 
     '--orange-banner-surface': scheme.bannerSurface,
     '--orange-toast-surface': scheme.toastSurface,
     '--orange-success': scheme.success,
+    '--orange-on-success': scheme.onSuccess,
     '--orange-warning': scheme.warning,
+    '--orange-on-warning': scheme.onWarning,
+    '--orange-info': scheme.info,
+    '--orange-on-info': scheme.onInfo,
+    '--orange-hover-subtle': scheme.hoverSubtle,
+    '--orange-hover-overlay': scheme.hoverOverlay,
+    '--orange-detent-tick': scheme.detentTick,
+    '--orange-thumb-border': scheme.thumbBorder,
+    '--orange-scrollbar-thumb': scheme.scrollbarThumb,
   };
 }

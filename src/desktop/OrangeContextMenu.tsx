@@ -3,6 +3,11 @@ import * as ContextMenu from '@radix-ui/react-context-menu';
 import { cn } from '../components/cn.js';
 import { OrangeActionSheet } from '../components/OrangeFlowAndOverlays.js';
 import { useOrangePortalContainer } from '../components/OrangePortalContext.js';
+import {
+  useFoldCollisionPadding,
+  type OrangeAnchorPoint,
+} from '../components/useFoldSafeOverlay.js';
+import { useOrangeLocale } from '../theme/OrangeLocaleContext.js';
 import { formatShortcut, useOrangeRuntime } from '../theme/useOrangeRuntime.js';
 
 export interface OrangeContextMenuAction {
@@ -26,21 +31,27 @@ export interface OrangeContextMenuProps {
 }
 
 /**
- * 桌面端右键菜单（按 Pointer Events 动态分流：外接鼠标走右键菜单，触控长按唤起 `OrangeActionSheet`）。
+ * 桌面端右键菜单（按 Pointer Events 动态分流：外接鼠标走右键菜单并避让折痕，触控长按唤起 `OrangeActionSheet`）。
  */
 export function OrangeContextMenu({
   children,
   items,
   mobileActionSheet = true,
-  mobileTitle = '操作选项',
+  mobileTitle,
   className,
 }: OrangeContextMenuProps) {
+  const locale = useOrangeLocale();
+  const resolvedMobileTitle = mobileTitle ?? locale.contextMenu.mobileTitle;
   const portalContainer = useOrangePortalContainer();
   const runtime = useOrangeRuntime();
+  const triggerRef = useRef<HTMLElement | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [longPressAnchor, setLongPressAnchor] = useState<OrangeAnchorPoint | null>(null);
+  const collisionPadding = useFoldCollisionPadding(triggerRef, menuOpen);
   const longPressTimerRef = useRef<number | null>(null);
   const clickGuardTimerRef = useRef<number | null>(null);
-  const startPosRef = useRef<{ x: number; y: number } | null>(null);
+  const startPosRef = useRef<OrangeAnchorPoint | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
   const activeTouchIdsRef = useRef<Set<number>>(new Set());
   const longPressTriggeredRef = useRef(false);
@@ -113,6 +124,7 @@ export function OrangeContextMenu({
             longPressTimerRef.current = null;
             if (activeTouchIdsRef.current.size === 1) {
               longPressTriggeredRef.current = true;
+              setLongPressAnchor(startPosRef.current ? { ...startPosRef.current } : null);
               setSheetOpen(true);
             }
           }, 500);
@@ -189,13 +201,31 @@ export function OrangeContextMenu({
       onSelect: () => item.onSelect?.(),
     }));
 
+  // anchorPoint is introduced on the parallel overlays branch; pass through cleanly without breaking isolated typecheck
+  const actionSheetAnchorProps = longPressAnchor
+    ? ({ anchorPoint: longPressAnchor } as Record<string, unknown>)
+    : undefined;
+
   return (
     <>
-      <ContextMenu.Root>
-        <ContextMenu.Trigger asChild>{triggerElement}</ContextMenu.Trigger>
+      <ContextMenu.Root onOpenChange={setMenuOpen}>
+        <ContextMenu.Trigger
+          asChild
+          onPointerDown={(e) => {
+            triggerRef.current = e.currentTarget as HTMLElement;
+          }}
+          onContextMenu={(e) => {
+            triggerRef.current = e.currentTarget as HTMLElement;
+          }}
+          onFocus={(e) => {
+            triggerRef.current = e.currentTarget as HTMLElement;
+          }}
+        >
+          {triggerElement}
+        </ContextMenu.Trigger>
         <ContextMenu.Portal container={portalContainer}>
           <ContextMenu.Content
-            collisionPadding={12}
+            collisionPadding={collisionPadding}
             className={cn(
               'orange-popover-anim z-50 max-h-[var(--radix-context-menu-content-available-height)] min-w-[180px] max-w-[280px] overflow-y-auto rounded-[17px] border border-[var(--orange-divider)]',
               'bg-[var(--orange-floating-surface)]/92 p-1.5 text-[var(--orange-text-primary)]',
@@ -244,9 +274,13 @@ export function OrangeContextMenu({
       {mobileActionSheet && (
         <OrangeActionSheet
           open={sheetOpen}
-          onOpenChange={setSheetOpen}
-          title={mobileTitle}
+          onOpenChange={(next) => {
+            setSheetOpen(next);
+            if (!next) setLongPressAnchor(null);
+          }}
+          title={resolvedMobileTitle}
           actions={sheetActions}
+          {...actionSheetAnchorProps}
         />
       )}
     </>

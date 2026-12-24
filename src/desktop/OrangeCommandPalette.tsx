@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import { Search } from 'lucide-react';
 import { cn } from '../components/cn.js';
 import { OrangePortalProvider } from '../components/OrangePortalContext.js';
+import { useFoldSafeOverlay } from '../components/useFoldSafeOverlay.js';
 import { useModalDialogSync } from '../components/useModalDialogSync.js';
 import { useOrangeLocale } from '../theme/OrangeLocaleContext.js';
+import { useOrangeHotkeys } from '../theme/useOrangeHotkeys.js';
 import { formatShortcut, useOrangeRuntime } from '../theme/useOrangeRuntime.js';
 
 export interface OrangeCommandItem {
@@ -25,6 +27,7 @@ export interface OrangeCommandPaletteProps {
 
 /**
  * 全局命令面板（`Cmd / Ctrl + K`），基于原生 `<dialog>` Top Layer。
+ * 折叠半折态自动避让物理折痕：`book` 落入主导手半屏，`tabletop` 落入下半屏紧贴横铰链下方。
  */
 export function OrangeCommandPalette({
   open,
@@ -35,6 +38,7 @@ export function OrangeCommandPalette({
 }: OrangeCommandPaletteProps) {
   const runtime = useOrangeRuntime();
   const locale = useOrangeLocale();
+  const overlayLayout = useFoldSafeOverlay({ strategy: 'auto' });
   const resolvedPlaceholder = placeholder ?? locale.commandPalette.searchPlaceholder;
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [portalEl, setPortalEl] = useState<HTMLDialogElement | null>(null);
@@ -96,29 +100,21 @@ export function OrangeCommandPalette({
     };
   }, []);
 
-  useEffect(() => {
-    if (!enableGlobalShortcut) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (
-        e.repeat ||
-        e.isComposing ||
-        e.keyCode === 229 ||
-        e.defaultPrevented ||
-        e.shiftKey ||
-        e.altKey
-      ) {
-        return;
-      }
-      const matchesMod =
-        runtime.os === 'macos' ? e.metaKey && !e.ctrlKey : e.metaKey || e.ctrlKey;
-      if (matchesMod && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        onOpenChange(!open);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [enableGlobalShortcut, open, onOpenChange, runtime.os]);
+  useOrangeHotkeys(
+    [
+      {
+        combo: 'Mod+K',
+        ignoreInputs: false,
+        preventDefault: false,
+        handler: (event) => {
+          if (event.defaultPrevented) return;
+          event.preventDefault();
+          onOpenChange(!open);
+        },
+      },
+    ],
+    { enabled: enableGlobalShortcut },
+  );
 
   const handleAfterOpen = useCallback(() => {
     suppressCloseCallbackRef.current = false;
@@ -201,14 +197,22 @@ export function OrangeCommandPalette({
   const activeOptionId =
     safeActiveIndex >= 0 ? `${listboxId}-opt-${filtered[safeActiveIndex].id}` : undefined;
 
+  const dialogStyle: React.CSSProperties | undefined = overlayLayout.constrained
+    ? {
+        ...overlayLayout.style,
+        ...(overlayLayout.insetTop > 0 ? { marginTop: '16px' } : {}),
+      }
+    : undefined;
+
   return (
     <dialog
       ref={setDialogRef}
       aria-labelledby={titleId}
       onClose={handleClose}
       onCancel={handleCancel}
+      style={dialogStyle}
       {...({ closedby: 'closerequest' } as Record<string, string>)}
-      className="orange-dialog orange-command-palette w-[min(94vw,520px)] max-w-[520px] overflow-hidden rounded-[24px]"
+      className="orange-dialog orange-command-palette w-[min(calc(var(--orange-overlay-avail-w,100vw)-24px),520px)] max-w-[520px] overflow-hidden rounded-[24px]"
     >
       <OrangePortalProvider value={portalEl}>
         <h2 id={titleId} className="sr-only">

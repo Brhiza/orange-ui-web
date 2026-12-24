@@ -2,7 +2,7 @@ import React, { useRef } from 'react';
 import { Search, X } from 'lucide-react';
 import { cn } from './cn.js';
 import { useOrangeLocale } from '../theme/OrangeLocaleContext.js';
-import { useControllableState } from './useControllableState.js';
+import { useControllableState, useFormReset } from './useControllableState.js';
 import { useOrangeField } from './OrangeField.js';
 
 export interface OrangeTextFieldProps
@@ -41,6 +41,7 @@ export const OrangeTextField = /*#__PURE__*/ React.forwardRef<HTMLInputElement, 
   ) => {
     const locale = useOrangeLocale();
     const field = useOrangeField();
+    const initialDefaultRef = useRef(defaultValue);
     const [currentValue, setCurrentValue] = useControllableState({
       value,
       defaultValue,
@@ -59,6 +60,9 @@ export const OrangeTextField = /*#__PURE__*/ React.forwardRef<HTMLInputElement, 
       [field?.describedBy, ariaDescribedBy, error ? errorId : undefined].filter(Boolean).join(' ') ||
       undefined;
     const localRef = useRef<HTMLInputElement | null>(null);
+    useFormReset(localRef, () => {
+      if (value === undefined) setCurrentValue(initialDefaultRef.current);
+    });
     const safeValue = currentValue ?? '';
 
     const setRef = (el: HTMLInputElement | null) => {
@@ -173,6 +177,7 @@ export const OrangeSearchBar = /*#__PURE__*/ React.forwardRef<HTMLInputElement, 
   ) => {
     const locale = useOrangeLocale();
     const field = useOrangeField();
+    const initialDefaultRef = useRef(defaultValue);
     const [currentValue, setCurrentValue] = useControllableState({
       value,
       defaultValue,
@@ -186,6 +191,9 @@ export const OrangeSearchBar = /*#__PURE__*/ React.forwardRef<HTMLInputElement, 
       [field?.describedBy, ariaDescribedBy].filter(Boolean).join(' ') || undefined;
     const resolvedAriaInvalid = ariaInvalid ?? (field?.invalid ? true : undefined);
     const localRef = useRef<HTMLInputElement | null>(null);
+    useFormReset(localRef, () => {
+      if (value === undefined) setCurrentValue(initialDefaultRef.current);
+    });
     const safeValue = currentValue ?? '';
 
     const setRef = (el: HTMLInputElement | null) => {
@@ -225,7 +233,7 @@ export const OrangeSearchBar = /*#__PURE__*/ React.forwardRef<HTMLInputElement, 
           aria-invalid={resolvedAriaInvalid}
           onChange={(e) => setCurrentValue(e.target.value)}
           placeholder={resolvedPlaceholder}
-          aria-label={ariaLabel ?? resolvedPlaceholder}
+          aria-label={ariaLabel ?? (field ? undefined : resolvedPlaceholder)}
           className={cn(
             'min-w-0 flex-1 bg-transparent text-[var(--orange-text-primary)] placeholder:text-[var(--orange-text-hint)] focus-visible:outline-none disabled:cursor-not-allowed',
             '[&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden',

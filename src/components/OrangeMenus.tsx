@@ -9,7 +9,7 @@ import { useOrangeLocale } from '../theme/OrangeLocaleContext.js';
 import { formatShortcut, useOrangeRuntime } from '../theme/useOrangeRuntime.js';
 import { OrangeGlassSurface } from '../glass/OrangeGlassSurface.js';
 import { useFoldCollisionPadding } from './useFoldSafeOverlay.js';
-import { useControllableState } from './useControllableState.js';
+import { useControllableState, useFormReset } from './useControllableState.js';
 import { useOrangeField } from './OrangeField.js';
 
 export interface OrangeSelectOption {
@@ -84,6 +84,7 @@ export const OrangeSelect = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, Or
   ) => {
     const locale = useOrangeLocale();
     const field = useOrangeField();
+    const initialDefaultRef = useRef(defaultValue);
     const [currentValue, setCurrentValue] = useControllableState({
       value,
       defaultValue,
@@ -94,6 +95,7 @@ export const OrangeSelect = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, Or
     const resolvedRequired = required ?? field?.required;
     const resolvedDescribedBy =
       [field?.describedBy, ariaDescribedBy].filter(Boolean).join(' ') || undefined;
+    const isInvalid = Boolean(field?.invalid) || ariaInvalid === true || ariaInvalid === 'true';
     const resolvedInvalid = ariaInvalid ?? (field?.invalid ? true : undefined);
     const resolvedPlaceholder = placeholder ?? locale.select.placeholder;
     const resolvedSearchPlaceholder = searchPlaceholder ?? locale.select.searchPlaceholder;
@@ -108,6 +110,12 @@ export const OrangeSelect = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, Or
     const [activeIndex, setActiveIndex] = useState(0);
     const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
     const collisionPadding = useFoldCollisionPadding(triggerRef, open);
+    useFormReset(triggerRef, () => {
+      if (value === undefined) {
+        setCurrentValue(initialDefaultRef.current);
+        setQuery('');
+      }
+    });
 
     const setTriggerRef = (el: HTMLButtonElement | null) => {
       triggerRef.current = el;
@@ -211,7 +219,10 @@ export const OrangeSelect = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, Or
     };
 
     const triggerClassName = cn(
-      'orange-press-button inline-flex w-full min-w-0 items-center justify-between gap-1.5 bg-[var(--orange-input-surface)] font-medium text-[var(--orange-text-primary)]',
+      'orange-press-button inline-flex w-full min-w-0 items-center justify-between gap-1.5 border bg-[var(--orange-input-surface)] font-medium text-[var(--orange-text-primary)] transition-colors',
+      isInvalid
+        ? 'border-[var(--orange-destructive)] focus-visible:ring-2 focus-visible:ring-[var(--orange-destructive)]/25'
+        : 'border-transparent focus-visible:border-[var(--orange-primary)] focus-visible:ring-2 focus-visible:ring-[var(--orange-primary)]/20',
       size === 'xs'
         ? 'orange-hit-expand h-[var(--orange-control-h-xs)] rounded-[9px] px-2.5 text-[12px]'
         : size === 'sm'
@@ -669,6 +680,7 @@ export const OrangeTextArea = /*#__PURE__*/ React.forwardRef<HTMLTextAreaElement
     forwardedRef,
   ) => {
     const field = useOrangeField();
+    const initialDefaultRef = useRef(defaultValue);
     const [currentValue, setCurrentValue] = useControllableState({
       value,
       defaultValue,
@@ -687,6 +699,9 @@ export const OrangeTextArea = /*#__PURE__*/ React.forwardRef<HTMLTextAreaElement
       [field?.describedBy, ariaDescribedBy, error ? errorId : undefined].filter(Boolean).join(' ') ||
       undefined;
     const localRef = useRef<HTMLTextAreaElement | null>(null);
+    useFormReset(localRef, () => {
+      if (value === undefined) setCurrentValue(initialDefaultRef.current);
+    });
     const safeValue = currentValue ?? '';
 
     const setRef = (el: HTMLTextAreaElement | null) => {

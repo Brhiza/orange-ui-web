@@ -2,12 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { cn } from './cn.js';
 import { ORANGE_SEED_PRESETS } from '../theme/colorScheme.js';
-import { DEFAULT_ORANGE_LOCALE, useOrangeLocale } from '../theme/OrangeLocaleContext.js';
+import { useOrangeLocale } from '../theme/OrangeLocaleContext.js';
 import { useOrangeWindow } from '../theme/useOrangeWindow.js';
 import { OrangePopover } from './OrangeMenus.js';
 import { OrangeSheet } from './OrangeDialog.js';
 import { useFoldSafeOverlay } from './useFoldSafeOverlay.js';
-import { useControllableState } from './useControllableState.js';
+import { useControllableState, useFormReset } from './useControllableState.js';
 import { useOrangeField } from './OrangeField.js';
 
 export interface OrangeDateRange {
@@ -246,7 +246,15 @@ export const OrangeCalendar = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
       update();
       if (typeof ResizeObserver === 'undefined') return;
       const ro = new ResizeObserver((entries) => {
-        const w = entries[0]?.contentRect.width ?? 0;
+        const entry = entries[0];
+        const rawBorderBox = entry?.borderBoxSize;
+        const borderInline = Array.isArray(rawBorderBox)
+          ? rawBorderBox[0]?.inlineSize
+          : (rawBorderBox as unknown as { inlineSize?: number } | undefined)?.inlineSize;
+        const w =
+          typeof borderInline === 'number' && borderInline > 0
+            ? borderInline
+            : el.getBoundingClientRect().width;
         if (w > 0) setMeasuredWidth(Math.round(w));
       });
       ro.observe(el);
@@ -258,7 +266,7 @@ export const OrangeCalendar = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
         ? 2
         : months === 1
           ? 1
-          : (measuredWidth > 0 ? measuredWidth : foldLayout.availWidth) >= 620
+          : (measuredWidth > 0 ? measuredWidth : foldLayout.availWidth) >= 560
             ? 2
             : 1;
 
@@ -295,8 +303,15 @@ export const OrangeCalendar = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
       };
     }, []);
 
+    const lastSyncedTargetIsoRef = useRef<string | null | undefined>(activeTargetIso);
+
     useEffect(() => {
-      if (!activeTargetIso) return;
+      if (!activeTargetIso) {
+        lastSyncedTargetIsoRef.current = activeTargetIso;
+        return;
+      }
+      if (activeTargetIso === lastSyncedTargetIsoRef.current) return;
+      lastSyncedTargetIsoRef.current = activeTargetIso;
       const parsed = parseIsoDate(activeTargetIso);
       if (!parsed) return;
       setCursor((prev) => {
@@ -421,28 +436,37 @@ export const OrangeCalendar = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
       }
     };
 
+    const tabbableTarget = useMemo<{ panelIdx: number; iso: string } | null>(() => {
+      const totalPanels = monthGrids.length;
+      const findMatch = (
+        predicate: (cell: OrangeCalendarCell, panelIdx: number) => boolean,
+      ): { panelIdx: number; iso: string } | null => {
+        for (let panelIdx = 0; panelIdx < totalPanels; panelIdx++) {
+          const panel = monthGrids[panelIdx];
+          for (const cell of panel.cells) {
+            if (isOutOfBounds(cell.iso)) continue;
+            if (predicate(cell, panelIdx)) return { panelIdx, iso: cell.iso };
+          }
+        }
+        return null;
+      };
+      const eligible = (cell: OrangeCalendarCell) => totalPanels === 1 || cell.isCurrentMonth;
+      return (
+        (focusedIso ? findMatch((c) => c.iso === focusedIso && eligible(c)) : null) ??
+        (activeTargetIso ? findMatch((c) => c.iso === activeTargetIso && eligible(c)) : null) ??
+        findMatch((c) => c.iso === todayIso && c.isCurrentMonth) ??
+        findMatch((c, idx) => idx === 0 && c.isCurrentMonth) ??
+        findMatch((c) => c.isCurrentMonth) ??
+        findMatch((_, idx) => idx === 0)
+      );
+    }, [monthGrids, focusedIso, activeTargetIso, todayIso, minDateMs, maxDateMs]);
+
     const renderMonthPanel = (
       panel: { year: number; month: number; cells: OrangeCalendarCell[]; weeks: OrangeCalendarCell[][] },
       panelIdx: number,
       totalPanels: number,
     ) => {
       const monthTitle = locale.calendar.monthTitle(panel.year, panel.month + 1);
-      const enabledCells = panel.cells.filter((c) => !isOutOfBounds(c.iso));
-      const focusedInPanel = focusedIso
-        ? enabledCells.some((c) => c.iso === focusedIso && c.isCurrentMonth)
-        : false;
-      const activeInPanel = activeTargetIso
-        ? enabledCells.some((c) => c.iso === activeTargetIso && c.isCurrentMonth)
-        : false;
-      const tabbableIso =
-        (focusedInPanel ? focusedIso : null) ??
-        (activeInPanel ? activeTargetIso : null) ??
-        (panelIdx === 0
-          ? (enabledCells.some((c) => c.iso === todayIso) ? todayIso : null) ??
-            enabledCells.find((c) => c.isCurrentMonth)?.iso ??
-            enabledCells[0]?.iso ??
-            null
-          : null);
 
       return (
         <div key={`${panel.year}-${panel.month}`} className="flex min-w-0 flex-col gap-2.5">
@@ -522,9 +546,16 @@ export const OrangeCalendar = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
                     cellDateMs !== null &&
                     cellDateMs > normStartMs &&
                     cellDateMs < normEndMs;
-                  const isSelected = isSingleSelected || isRangeEdge;
-                  const isToday = cell.iso === todayIso;
-                  const hasMark = markedSet.has(cell.iso);
+                  const showDecorations = totalPanels === 1 || cell.isCurrentMonth;
+                  const isSelected = showDecorations && (isSingleSelected || isRangeEdge);
+                  const isToday = showDecorations && cell.iso === todayIso;
+                  const hasMark = showDecorations && markedSet.has(cell.iso);
+                  const isTabbable =
+                    !disabled &&
+                    tabbableTarget !== null &&
+                    panelIdx === tabbableTarget.panelIdx &&
+                    cell.iso === tabbableTarget.iso &&
+                    showDecorations;
 
                   return (
                     <div
@@ -545,7 +576,7 @@ export const OrangeCalendar = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
                         }}
                         type="button"
                         disabled={disabled}
-                        tabIndex={disabled ? -1 : cell.iso === tabbableIso ? 0 : -1}
+                        tabIndex={isTabbable ? 0 : -1}
                         aria-label={cell.iso}
                         onFocus={() => setFocusedIso(cell.iso)}
                         onKeyDown={(e) => handleGridKeyDown(e, cell.iso)}
@@ -651,6 +682,8 @@ export const OrangeDatePicker = /*#__PURE__*/ React.forwardRef<HTMLButtonElement
     const field = useOrangeField();
     const win = useOrangeWindow();
     const foldLayout = useFoldSafeOverlay({ strategy: 'auto', enabled: true });
+    const initialValueRef = useRef<string | null>(defaultValue);
+    const initialRangeRef = useRef<OrangeDateRange>(defaultRangeValue ?? { start: null, end: null });
     const [currentValue, setCurrentValue] = useControllableState<string | null>({
       value,
       defaultValue,
@@ -658,7 +691,7 @@ export const OrangeDatePicker = /*#__PURE__*/ React.forwardRef<HTMLButtonElement
     });
     const [currentRange, setCurrentRange] = useControllableState<OrangeDateRange>({
       value: rangeValue,
-      defaultValue: defaultRangeValue ?? { start: null, end: null },
+      defaultValue: initialRangeRef.current,
       onChange: (next) => onRangeChange?.(next),
     });
     const resolvedDisabled = disabled ?? field?.disabled ?? false;
@@ -666,9 +699,14 @@ export const OrangeDatePicker = /*#__PURE__*/ React.forwardRef<HTMLButtonElement
     const resolvedId = id ?? field?.id;
     const describedBy =
       [field?.describedBy, ariaDescribedBy].filter(Boolean).join(' ') || undefined;
+    const isInvalid = Boolean(field?.invalid) || ariaInvalid === true || ariaInvalid === 'true';
     const resolvedInvalid = ariaInvalid ?? (field?.invalid ? true : undefined);
     const [open, setOpen] = useState(false);
     const triggerRef = useRef<HTMLButtonElement | null>(null);
+    useFormReset(triggerRef, () => {
+      if (value === undefined) setCurrentValue(initialValueRef.current);
+      if (rangeValue === undefined) setCurrentRange(initialRangeRef.current);
+    });
 
     const setTriggerRef = (el: HTMLButtonElement | null) => {
       triggerRef.current = el;
@@ -702,8 +740,11 @@ export const OrangeDatePicker = /*#__PURE__*/ React.forwardRef<HTMLButtonElement
             : normalizedRange.start
           : '';
 
+    const { onClick: userOnClick, type: _ignoredType, ...restButtonProps } = buttonProps;
+
     const triggerButton = (
       <button
+        {...restButtonProps}
         ref={setTriggerRef}
         id={resolvedId}
         type="button"
@@ -711,10 +752,17 @@ export const OrangeDatePicker = /*#__PURE__*/ React.forwardRef<HTMLButtonElement
         aria-required={resolvedRequired || undefined}
         aria-describedby={describedBy}
         aria-invalid={resolvedInvalid}
-        onClick={win.posture === 'tabletop' ? () => !resolvedDisabled && setOpen(true) : undefined}
-        {...buttonProps}
+        onClick={(e) => {
+          userOnClick?.(e);
+          if (!e.defaultPrevented && win.posture === 'tabletop' && !resolvedDisabled) {
+            setOpen(true);
+          }
+        }}
         className={cn(
-          'orange-press-button inline-flex min-w-0 flex-1 items-center justify-between gap-2.5 bg-[var(--orange-input-surface)] font-medium',
+          'orange-press-button inline-flex min-w-0 flex-1 items-center justify-between gap-2.5 border bg-[var(--orange-input-surface)] font-medium transition-colors',
+          isInvalid
+            ? 'border-[var(--orange-destructive)] focus-visible:ring-2 focus-visible:ring-[var(--orange-destructive)]/25'
+            : 'border-transparent focus-visible:border-[var(--orange-primary)] focus-visible:ring-2 focus-visible:ring-[var(--orange-primary)]/20',
           size === 'xs'
             ? 'orange-hit-expand h-[var(--orange-control-h-xs)] rounded-[9px] px-2.5 text-[12px]'
             : size === 'sm'
@@ -734,7 +782,7 @@ export const OrangeDatePicker = /*#__PURE__*/ React.forwardRef<HTMLButtonElement
     const calendarNode = (
       <OrangeCalendar
         mode={mode}
-        months={effectiveMonths}
+        months={useDualPopover ? 2 : 1}
         value={currentValue}
         minDate={minDate}
         maxDate={maxDate}
@@ -783,7 +831,7 @@ export const OrangeDatePicker = /*#__PURE__*/ React.forwardRef<HTMLButtonElement
             align="start"
             className={
               useDualPopover
-                ? 'w-[620px] max-w-[calc(100vw-24px)] p-2'
+                ? 'w-[640px] max-w-[calc(100vw-24px)] p-2'
                 : 'w-[310px] max-w-[calc(100vw-24px)] p-2'
             }
             trigger={triggerButton}
@@ -844,11 +892,18 @@ export const OrangeColorPicker = /*#__PURE__*/ React.forwardRef<HTMLDivElement, 
   ) => {
     const locale = useOrangeLocale();
     const field = useOrangeField();
+    const initialDefaultRef = useRef<string>(defaultValue);
     const [currentValue, setCurrentValue] = useControllableState<string>({
       value,
       defaultValue,
       onChange,
     });
+    const localRef = useRef<HTMLDivElement | null>(null);
+    const setRootRef = (el: HTMLDivElement | null) => {
+      localRef.current = el;
+      if (typeof ref === 'function') ref(el);
+      else if (ref) ref.current = el;
+    };
     const resolvedDisabled = disabled ?? field?.disabled ?? false;
     const describedBy =
       [field?.describedBy, ariaDescribedBy].filter(Boolean).join(' ') || undefined;
@@ -861,39 +916,101 @@ export const OrangeColorPicker = /*#__PURE__*/ React.forwardRef<HTMLDivElement, 
     const hsvRef = useRef(initial);
     hsvRef.current = hsv;
     const areaRef = useRef<HTMLDivElement | null>(null);
+    const hexInputRef = useRef<HTMLInputElement | null>(null);
     const draggingRef = useRef(false);
+    const revertTimerRef = useRef<number | null>(null);
+    const latestValueRef = useRef<string | undefined>(value);
+    latestValueRef.current = value;
     // Track last emitted HEX so parent echo of #FFFFFF / #000000 / dark colors never wipes hsv.h to 0
     const lastEmittedHexRef = useRef<string>(initialHex);
+
+    const clearRevertTimer = () => {
+      if (revertTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(revertTimerRef.current);
+        revertTimerRef.current = null;
+      }
+    };
+
+    useEffect(() => clearRevertTimer, []);
+
+    const scheduleControlledRevert = () => {
+      clearRevertTimer();
+      if (typeof window === 'undefined') return;
+      revertTimerRef.current = window.setTimeout(() => {
+        revertTimerRef.current = null;
+        const latestPropHex =
+          latestValueRef.current !== undefined ? normalizeHex(latestValueRef.current) : null;
+        if (!latestPropHex || lastEmittedHexRef.current === latestPropHex) return;
+        const parsed = hexToHsvFloat(latestPropHex);
+        lastEmittedHexRef.current = latestPropHex;
+        setExactHex(latestPropHex);
+        if (parsed) {
+          const nextHsv = parsed.s === 0 || parsed.v === 0 ? { ...parsed, h: hsvRef.current.h } : parsed;
+          hsvRef.current = nextHsv;
+          setHsv(nextHsv);
+        }
+        if (document.activeElement !== hexInputRef.current) {
+          setHexInput(latestPropHex);
+        }
+      }, 0);
+    };
+
+    useFormReset(localRef, () => {
+      if (value !== undefined) return;
+      clearRevertTimer();
+      const resetHex = normalizeHex(initialDefaultRef.current) ?? '#FF6A1A';
+      const resetHsv = hexToHsvFloat(resetHex) ?? { h: 22, s: 90, v: 100 };
+      lastEmittedHexRef.current = resetHex;
+      hsvRef.current = resetHsv;
+      setHsv(resetHsv);
+      setExactHex(resetHex);
+      setHexInput(resetHex);
+      setCurrentValue(initialDefaultRef.current);
+    });
 
     useEffect(() => {
       const normalized = normalizeHex(currentValue);
       const parsed = normalized ? hexToHsvFloat(normalized) : null;
       if (!normalized || !parsed) return;
+      clearRevertTimer();
+      setExactHex(normalized);
+      setHexInput(normalized);
       if (normalized === lastEmittedHexRef.current) return;
       lastEmittedHexRef.current = normalized;
       const nextHsv = parsed.s === 0 || parsed.v === 0 ? { ...parsed, h: hsvRef.current.h } : parsed;
       hsvRef.current = nextHsv;
       setHsv(nextHsv);
-      setExactHex(normalized);
-      setHexInput(normalized);
     }, [currentValue]);
 
     const emitValue = (hex: string) => {
       if (value === undefined) {
         setCurrentValue(hex);
       } else {
+        if (hex === lastEmittedHexRef.current) return;
+        lastEmittedHexRef.current = hex;
         onChange?.(hex);
+        const propHex = normalizeHex(value);
+        if (propHex && propHex === hex) {
+          clearRevertTimer();
+        } else {
+          scheduleControlledRevert();
+        }
       }
     };
 
     const commitHsv = (next: { h: number; s: number; v: number }, overrideHex?: string) => {
       hsvRef.current = next;
-      const hex = overrideHex ?? hsvToHex(next.h, next.s, next.v);
-      lastEmittedHexRef.current = hex;
       setHsv(next);
-      setExactHex(hex);
-      setHexInput(hex);
-      emitValue(hex);
+      const hex = overrideHex ?? hsvToHex(next.h, next.s, next.v);
+      if (value === undefined) {
+        lastEmittedHexRef.current = hex;
+        setExactHex(hex);
+        setHexInput(hex);
+        setCurrentValue(hex);
+      } else {
+        setHexInput(hex);
+        emitValue(hex);
+      }
     };
 
     const updateFromPointer = (clientX: number, clientY: number) => {
@@ -906,20 +1023,24 @@ export const OrangeColorPicker = /*#__PURE__*/ React.forwardRef<HTMLDivElement, 
       commitHsv({ h: hsvRef.current.h, s, v });
     };
 
-    const hueHex = hsvToHex(hsv.h, 100, 100);
-    const currentHex = exactHex;
-    const roundedS = Math.round(hsv.s);
-    const roundedV = Math.round(hsv.v);
-    const roundedH = Math.min(359, Math.max(0, Math.round(hsv.h)));
-    const areaAriaLabel =
-      locale.colorPicker.areaLabel === DEFAULT_ORANGE_LOCALE.colorPicker.areaLabel
-        ? '饱和度与明度面板（方向键微调）'
-        : locale.colorPicker.areaLabel;
+    const currentHex = value !== undefined ? (normalizeHex(value) ?? exactHex) : exactHex;
+    const isControlledSynced = value === undefined || currentHex === lastEmittedHexRef.current;
+    const parsedCurrent = hexToHsvFloat(currentHex);
+    const displayHsv = isControlledSynced
+      ? hsv
+      : parsedCurrent
+        ? parsedCurrent.s === 0 || parsedCurrent.v === 0
+          ? { ...parsedCurrent, h: hsv.h }
+          : parsedCurrent
+        : hsv;
+    const hueHex = hsvToHex(displayHsv.h, 100, 100);
+    const roundedS = Math.round(displayHsv.s);
+    const roundedV = Math.round(displayHsv.v);
+    const roundedH = Math.min(359, Math.max(0, Math.round(displayHsv.h)));
 
     return (
       <div
-        ref={ref}
-        id={id}
+        ref={setRootRef}
         className={cn(
           'orange-container-inline rounded-[var(--orange-radius-card)] border border-[var(--orange-card-border)] bg-[var(--orange-card-surface)] p-3.5',
           resolvedDisabled && 'opacity-45 pointer-events-none',
@@ -935,8 +1056,8 @@ export const OrangeColorPicker = /*#__PURE__*/ React.forwardRef<HTMLDivElement, 
             layout === 'vertical'
               ? 'flex flex-col gap-3'
               : layout === 'horizontal'
-                ? 'grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] items-start gap-4'
-                : 'grid grid-cols-1 gap-3 @[420px]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] @[420px]:items-start @[420px]:gap-4',
+                ? 'grid grid-cols-[minmax(0,1.2fr)_minmax(148px,1fr)] items-stretch gap-4'
+                : 'grid grid-cols-1 gap-3 @[420px]:grid-cols-[minmax(0,1.2fr)_minmax(148px,1fr)] @[420px]:items-stretch @[420px]:gap-4',
           )}
         >
           <div
@@ -944,7 +1065,7 @@ export const OrangeColorPicker = /*#__PURE__*/ React.forwardRef<HTMLDivElement, 
             role="slider"
             tabIndex={resolvedDisabled ? -1 : 0}
             aria-disabled={resolvedDisabled || undefined}
-            aria-label={areaAriaLabel}
+            aria-label={locale.colorPicker.areaLabel}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={roundedS}
@@ -996,8 +1117,8 @@ export const OrangeColorPicker = /*#__PURE__*/ React.forwardRef<HTMLDivElement, 
               layout === 'vertical'
                 ? 'h-36'
                 : layout === 'horizontal'
-                  ? 'aspect-[4/3]'
-                  : 'h-36 @[420px]:aspect-[4/3] @[420px]:h-auto',
+                  ? 'aspect-[4/3] max-h-[200px]'
+                  : 'h-36 @[420px]:aspect-[4/3] @[420px]:h-auto @[420px]:max-h-[200px]',
               resolvedDisabled ? 'cursor-not-allowed' : 'cursor-crosshair',
             )}
           >
@@ -1013,15 +1134,24 @@ export const OrangeColorPicker = /*#__PURE__*/ React.forwardRef<HTMLDivElement, 
             </div>
             <span
               style={{
-                left: `${hsv.s}%`,
-                top: `${100 - hsv.v}%`,
+                left: `${displayHsv.s}%`,
+                top: `${100 - displayHsv.v}%`,
                 backgroundColor: currentHex,
               }}
               className="pointer-events-none absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-[0_1px_4px_rgba(0,0,0,0.45)]"
             />
           </div>
 
-          <div className="flex min-w-0 flex-col gap-3">
+          <div
+            className={cn(
+              'flex flex-col gap-3',
+              layout === 'horizontal'
+                ? 'min-w-[148px] justify-between'
+                : layout === 'auto'
+                  ? 'min-w-0 @[420px]:min-w-[148px] @[420px]:justify-between'
+                  : 'min-w-0',
+            )}
+          >
             <div className="flex items-center py-1.5">
               <input
                 type="range"
@@ -1045,7 +1175,8 @@ export const OrangeColorPicker = /*#__PURE__*/ React.forwardRef<HTMLDivElement, 
                 style={{ backgroundColor: currentHex }}
               />
               <input
-                id={id ? undefined : field?.id}
+                ref={hexInputRef}
+                id={id ?? field?.id}
                 type="text"
                 aria-label={locale.colorPicker.hexLabel}
                 aria-describedby={describedBy}
@@ -1060,14 +1191,19 @@ export const OrangeColorPicker = /*#__PURE__*/ React.forwardRef<HTMLDivElement, 
                   if (normalized && parsed) {
                     const nextHsv = parsed.s === 0 || parsed.v === 0 ? { ...parsed, h: hsvRef.current.h } : parsed;
                     hsvRef.current = nextHsv;
-                    lastEmittedHexRef.current = normalized;
                     setHsv(nextHsv);
-                    setExactHex(normalized);
-                    emitValue(normalized);
+                    if (value === undefined) {
+                      lastEmittedHexRef.current = normalized;
+                      setExactHex(normalized);
+                      setCurrentValue(normalized);
+                    } else {
+                      emitValue(normalized);
+                    }
                   }
                 }}
                 onBlur={() => {
-                  setHexInput(normalizeHex(hexInput) ?? currentHex);
+                  clearRevertTimer();
+                  setHexInput(value !== undefined ? currentHex : (normalizeHex(hexInput) ?? currentHex));
                 }}
                 className="h-8 w-[96px] rounded-[9px] bg-[var(--orange-input-surface)] px-2.5 font-mono text-[12px] text-[var(--orange-text-primary)] focus-visible:outline-none focus:ring-1 focus:ring-[var(--orange-primary)]"
               />

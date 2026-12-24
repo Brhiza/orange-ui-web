@@ -2,9 +2,9 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import * as SliderPrimitive from '@radix-ui/react-slider';
 import { Minus, Plus, X } from 'lucide-react';
 import { cn } from './cn.js';
-import { DEFAULT_ORANGE_LOCALE, useOrangeLocale } from '../theme/OrangeLocaleContext.js';
+import { useOrangeLocale } from '../theme/OrangeLocaleContext.js';
 import { OrangeButton, type OrangeButtonProps } from './OrangeButton.js';
-import { useControllableState } from './useControllableState.js';
+import { useControllableState, useFormReset } from './useControllableState.js';
 import { useOrangeField } from './OrangeField.js';
 
 function countDecimals(num: number): number {
@@ -117,10 +117,20 @@ export const OrangeRadioGroup = /*#__PURE__*/ React.forwardRef<HTMLDivElement, O
     ref,
   ) => {
     const field = useOrangeField();
+    const initialDefaultRef = useRef(defaultValue);
     const [currentValue, setCurrentValue] = useControllableState({
       value,
       defaultValue,
       onChange: onValueChange,
+    });
+    const localRef = useRef<HTMLDivElement | null>(null);
+    const setGroupRef = (el: HTMLDivElement | null) => {
+      localRef.current = el;
+      if (typeof ref === 'function') ref(el);
+      else if (ref) ref.current = el;
+    };
+    useFormReset(localRef, () => {
+      if (value === undefined) setCurrentValue(initialDefaultRef.current);
     });
     const autoName = useId();
     const groupName = name ?? autoName;
@@ -133,7 +143,7 @@ export const OrangeRadioGroup = /*#__PURE__*/ React.forwardRef<HTMLDivElement, O
 
     return (
       <div
-        ref={ref}
+        ref={setGroupRef}
         id={resolvedId}
         role="radiogroup"
         aria-required={resolvedRequired || undefined}
@@ -247,10 +257,24 @@ export const OrangeStepper = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Oran
     const describedBy =
       [field?.describedBy, ariaDescribedBy].filter(Boolean).join(' ') || undefined;
     const resolvedInvalid = ariaInvalid ?? (field?.invalid ? true : undefined);
+    const initialDefault = defaultValue ?? clampStepValue(min, min, max, step);
+    const initialDefaultRef = useRef<number>(initialDefault);
     const [currentValue, setCurrentValue] = useControllableState<number>({
       value,
-      defaultValue: defaultValue ?? clampStepValue(min, min, max, step),
+      defaultValue: initialDefault,
       onChange: onValueChange,
+    });
+    const localRef = useRef<HTMLDivElement | null>(null);
+    const setStepperRef = (el: HTMLDivElement | null) => {
+      localRef.current = el;
+      if (typeof ref === 'function') ref(el);
+      else if (ref) ref.current = el;
+    };
+    useFormReset(localRef, () => {
+      if (value === undefined) {
+        valueRef.current = initialDefaultRef.current;
+        setCurrentValue(initialDefaultRef.current);
+      }
     });
     const labelText = ariaLabel ?? locale.forms.stepGroup;
     const valueRef = useRef(currentValue);
@@ -328,7 +352,7 @@ export const OrangeStepper = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Oran
 
     const stepper = (
       <div
-        ref={ref}
+        ref={setStepperRef}
         id={resolvedId}
         role="group"
         aria-label={labelText}
@@ -452,10 +476,21 @@ export const OrangeRangeSlider = /*#__PURE__*/ React.forwardRef<HTMLSpanElement,
     const field = useOrangeField();
     const safeMin = Number.isFinite(min) ? min : 0;
     const safeMax = Number.isFinite(max) && max > safeMin ? max : safeMin + 100;
+    const initialDefault: [number, number] = defaultValue ?? [safeMin, safeMax];
+    const initialDefaultRef = useRef<[number, number]>(initialDefault);
     const [currentValue, setCurrentValue] = useControllableState<[number, number]>({
       value,
-      defaultValue: defaultValue ?? [safeMin, safeMax],
+      defaultValue: initialDefault,
       onChange: onValueChange,
+    });
+    const localRef = useRef<HTMLSpanElement | null>(null);
+    const setSliderRef = (el: HTMLSpanElement | null) => {
+      localRef.current = el;
+      if (typeof ref === 'function') ref(el);
+      else if (ref) ref.current = el;
+    };
+    useFormReset(localRef, () => {
+      if (value === undefined) setCurrentValue(initialDefaultRef.current);
     });
     const resolvedDisabled = disabled ?? field?.disabled;
     const resolvedId = id ?? field?.id;
@@ -472,7 +507,7 @@ export const OrangeRangeSlider = /*#__PURE__*/ React.forwardRef<HTMLSpanElement,
 
     const slider = (
       <SliderPrimitive.Root
-        ref={ref}
+        ref={setSliderRef}
         id={resolvedId}
         value={safeValue}
         onValueChange={(vals) => {
@@ -569,11 +604,18 @@ export const OrangeOtpField = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
   ) => {
     const locale = useOrangeLocale();
     const field = useOrangeField();
+    const initialDefaultRef = useRef(defaultValue);
     const [currentValue, setCurrentValue] = useControllableState({
       value,
       defaultValue,
       onChange: onValueChange,
     });
+    const localRef = useRef<HTMLDivElement | null>(null);
+    const setRootRef = (el: HTMLDivElement | null) => {
+      localRef.current = el;
+      if (typeof ref === 'function') ref(el);
+      else if (ref) ref.current = el;
+    };
     const resolvedDisabled = disabled ?? field?.disabled ?? false;
     const resolvedRequired = required ?? field?.required;
     const isInvalid = Boolean(error) || Boolean(field?.invalid);
@@ -586,6 +628,12 @@ export const OrangeOtpField = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
     const compositionEndGuardRef = useRef(false);
     const compTimerRef = useRef<number | null>(null);
     const [composing, setComposing] = useState<{ idx: number; text: string } | null>(null);
+    useFormReset(localRef, () => {
+      if (value === undefined) {
+        setCurrentValue(initialDefaultRef.current);
+        setComposing(null);
+      }
+    });
     const errorId = useId();
     const describedBy =
       [field?.describedBy, ariaDescribedBy, error ? errorId : undefined].filter(Boolean).join(' ') ||
@@ -603,7 +651,6 @@ export const OrangeOtpField = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
     // Derive slots directly from value so UI never drifts from value on sparse delete/paste
     const cleanValue = parseOtpPaste(currentValue, safeLen);
     const slots = syncOtpSlots(cleanValue, safeLen);
-    const isDefaultOtpLabel = locale.forms.otpDigitLabel === DEFAULT_ORANGE_LOCALE.forms.otpDigitLabel;
 
     const commit = (nextSlots: string[], focusIdx?: number) => {
       const joined = nextSlots.join('').slice(0, safeLen);
@@ -654,7 +701,7 @@ export const OrangeOtpField = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
     };
 
     return (
-      <div ref={ref} id={id} className={cn('flex flex-col gap-1.5', className)} {...props}>
+      <div ref={setRootRef} className={cn('flex flex-col gap-1.5', className)} {...props}>
         {name !== undefined && (
           <input type="hidden" name={name} value={cleanValue} disabled={resolvedDisabled} />
         )}
@@ -666,13 +713,11 @@ export const OrangeOtpField = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
         >
           {slots.map((char, idx) => {
             const displayVal = composing && composing.idx === idx ? composing.text : char;
-            const slotAriaLabel = isDefaultOtpLabel
-              ? `第 ${idx + 1} 位验证码`
-              : locale.forms.otpDigitLabel(idx + 1, safeLen);
+            const slotAriaLabel = locale.forms.otpDigitLabel(idx + 1, safeLen);
             return (
               <input
                 key={idx}
-                id={idx === 0 && !id ? field?.id : undefined}
+                id={idx === 0 ? (id ?? field?.id) : undefined}
                 ref={(el) => {
                   inputRefs.current[idx] = el;
                 }}
@@ -681,7 +726,7 @@ export const OrangeOtpField = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
                 autoComplete={idx === 0 ? 'one-time-code' : 'off'}
                 aria-label={slotAriaLabel}
                 aria-invalid={resolvedAriaInvalid}
-                required={idx === 0 ? resolvedRequired : undefined}
+                required={resolvedRequired}
                 disabled={resolvedDisabled}
                 value={displayVal}
                 onFocus={(e) => e.currentTarget.select()}
@@ -819,11 +864,18 @@ export const OrangeTagInput = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
   ) => {
     const locale = useOrangeLocale();
     const field = useOrangeField();
+    const initialTagsRef = useRef<string[]>(defaultTags ?? EMPTY_TAGS);
     const [currentTags, setCurrentTags] = useControllableState<string[]>({
       value: tags,
       defaultValue: defaultTags ?? EMPTY_TAGS,
       onChange: onTagsChange,
     });
+    const localRef = useRef<HTMLDivElement | null>(null);
+    const setRootRef = (el: HTMLDivElement | null) => {
+      localRef.current = el;
+      if (typeof ref === 'function') ref(el);
+      else if (ref) ref.current = el;
+    };
     const resolvedDisabled = disabled ?? field?.disabled ?? false;
     const resolvedRequired = required ?? field?.required;
     const isInvalid = Boolean(error) || Boolean(field?.invalid);
@@ -833,6 +885,12 @@ export const OrangeTagInput = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
     const resolvedPlaceholder = placeholder ?? locale.forms.tagPlaceholder;
     const [draft, setDraft] = useState('');
     const inputRef = useRef<HTMLInputElement | null>(null);
+    useFormReset(localRef, () => {
+      if (tags === undefined) {
+        setCurrentTags(initialTagsRef.current);
+        setDraft('');
+      }
+    });
     const isComposingRef = useRef(false);
     const compositionEndGuardRef = useRef(false);
     const compTimerRef = useRef<number | null>(null);
@@ -862,7 +920,7 @@ export const OrangeTagInput = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
     };
 
     return (
-      <div ref={ref} id={id} className={cn('flex flex-col gap-1.5', className)} {...props}>
+      <div ref={setRootRef} className={cn('flex flex-col gap-1.5', className)} {...props}>
         {name !== undefined && (
           <input
             type="hidden"
@@ -907,12 +965,12 @@ export const OrangeTagInput = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
           ))}
           <input
             ref={inputRef}
-            id={id ? undefined : field?.id}
+            id={id ?? field?.id}
             type="text"
             aria-label={ariaLabel ?? locale.forms.tagInputGroup}
             aria-invalid={resolvedAriaInvalid}
             aria-describedby={describedBy}
-            required={resolvedRequired}
+            required={resolvedRequired && currentTags.length === 0}
             disabled={resolvedDisabled}
             readOnly={readOnly || atLimit}
             value={draft}
@@ -992,7 +1050,7 @@ export const OrangeCountdownButton = /*#__PURE__*/ React.forwardRef<HTMLButtonEl
     {
       seconds = 60,
       onTrigger,
-      idleLabel = '获取验证码',
+      idleLabel,
       countingLabel,
       variant = 'tonal',
       size = 'md',
@@ -1004,6 +1062,7 @@ export const OrangeCountdownButton = /*#__PURE__*/ React.forwardRef<HTMLButtonEl
     ref,
   ) => {
     const locale = useOrangeLocale();
+    const resolvedIdleLabel = idleLabel ?? locale.forms.sendCode;
     const formatCounting = countingLabel ?? locale.forms.resendAfter;
     const [endAt, setEndAt] = useState<number | null>(null);
     const [remaining, setRemaining] = useState(0);
@@ -1067,7 +1126,7 @@ export const OrangeCountdownButton = /*#__PURE__*/ React.forwardRef<HTMLButtonEl
         className={cn('tabular-nums', className)}
         {...props}
       >
-        {remaining > 0 ? formatCounting(remaining) : idleLabel}
+        {remaining > 0 ? formatCounting(remaining) : resolvedIdleLabel}
       </OrangeButton>
     );
   },
@@ -1113,10 +1172,20 @@ export const OrangeRatingBar = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Or
   ) => {
     const locale = useOrangeLocale();
     const field = useOrangeField();
+    const initialDefaultRef = useRef<number>(defaultValue);
     const [currentValue, setCurrentValue] = useControllableState<number>({
       value,
       defaultValue,
       onChange: onValueChange,
+    });
+    const localRef = useRef<HTMLDivElement | null>(null);
+    const setBarRef = (el: HTMLDivElement | null) => {
+      localRef.current = el;
+      if (typeof ref === 'function') ref(el);
+      else if (ref) ref.current = el;
+    };
+    useFormReset(localRef, () => {
+      if (value === undefined) setCurrentValue(initialDefaultRef.current);
     });
     const resolvedReadOnly = readOnly || Boolean(field?.disabled);
     const resolvedId = id ?? field?.id;
@@ -1142,7 +1211,7 @@ export const OrangeRatingBar = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Or
 
     const bar = (
       <div
-        ref={ref}
+        ref={setBarRef}
         id={resolvedId}
         role="slider"
         aria-label={ariaLabel ?? locale.forms.ratingLabel}

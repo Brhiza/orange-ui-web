@@ -51,6 +51,7 @@ jobs:
           for required in \
             "package/dist/orange-ui-web.js" \
             "package/dist/styles.css" \
+            "package/dist/styles-no-preflight.css" \
             "package/dist/tokens.css" \
             "package/dist/tokens.d.ts" \
             "package/dist/index.d.ts" \

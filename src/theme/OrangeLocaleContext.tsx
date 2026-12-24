@@ -25,6 +25,9 @@ export interface OrangeLocale {
     previous: string;
     next: string;
     defaultOption: string;
+    moreOptions: string;
+    tabs: string;
+    selectAll: string;
   };
   nav: {
     primaryNavigation: string;
@@ -33,7 +36,28 @@ export interface OrangeLocale {
     openMenu: string;
     collapseBar: string;
     expandBar: string;
+    more: string;
     unreadBadge: (count: string | number) => string;
+  };
+  layout: {
+    inspector: string;
+    collapseMaster: string;
+    expandMaster: string;
+    resizePane: string;
+    backToList: string;
+  };
+  contextMenu: {
+    mobileTitle: string;
+  };
+  toolbar: {
+    bulkLabel: string;
+  };
+  slider: {
+    resetLabel: (label: string) => string;
+    valueTrigger: (label: string, display: string) => string;
+    inputLabel: (label: string) => string;
+    hintWheel: string;
+    invalidRange: string;
   };
   dialog: {
     close: string;
@@ -54,12 +78,17 @@ export interface OrangeLocale {
     empty: string;
   };
   dataTable: {
+    tableLabel: string;
     empty: string;
     sortLabel: string;
     sortDefault: string;
     sortAsc: (column: string) => string;
     sortDesc: (column: string) => string;
     actions: string;
+    selectedRows: (count: number) => string;
+    selectRow: (label: string) => string;
+    selectAllRows: string;
+    hiddenColumnsHint: (count: number) => string;
   };
   pagination: {
     navLabel: string;
@@ -102,8 +131,10 @@ export interface OrangeLocale {
     ratingLabel: string;
     ratingValue: (value: number, max: number) => string;
     otpDigitLabel: (index: number, total: number) => string;
+    otpGroup: string;
     removeTag: (tag: string) => string;
     tagPlaceholder: string;
+    tagInputGroup: string;
     decrement: string;
     increment: string;
     resetValue: string;
@@ -112,8 +143,13 @@ export interface OrangeLocale {
     togglePassword: string;
     minThumb: string;
     maxThumb: string;
+    segmentedLabel: string;
+    stepGroup: string;
+    colorSwatch: (hex: string) => string;
+    requiredMark: string;
   };
   ai: {
+    inputLabel: string;
     inputPlaceholder: string;
     send: string;
     stop: string;
@@ -125,6 +161,7 @@ export interface OrangeLocale {
     dropzoneTitle: string;
     dropzoneHint: string;
     dropzoneActive: string;
+    fileList: string;
     fileTypeError: (name: string) => string;
     fileSizeError: (name: string, maxMB: number) => string;
     removeFile: (name: string) => string;
@@ -137,26 +174,32 @@ export interface OrangeLocale {
     nextImage: string;
     imageCounter: (current: number, total: number) => string;
     moreMedia: (count: number) => string;
+    previewImage: (name: string) => string;
   };
   audio: {
     play: string;
     pause: string;
     seek: string;
+    rewind15: string;
+    forward15: string;
     mute: string;
     unmute: string;
     live: string;
     loadFailed: string;
     playbackRate: string;
+    toggleRate: string;
   };
   charts: {
     noData: string;
     gaugeLabel: string;
     donutTotal: string;
+    donutChartLabel: string;
     barChartLabel: string;
     heatmapLabel: string;
     comparisonLabel: string;
   };
   tree: {
+    treeLabel: string;
     expandNode: (label: string) => string;
     collapseNode: (label: string) => string;
   };
@@ -207,6 +250,9 @@ export const DEFAULT_ORANGE_LOCALE: OrangeLocale = {
     previous: '上一页',
     next: '下一页',
     defaultOption: '默认',
+    moreOptions: '更多选项',
+    tabs: '标签页',
+    selectAll: '全选',
   },
   nav: {
     primaryNavigation: '主导航',
@@ -215,7 +261,28 @@ export const DEFAULT_ORANGE_LOCALE: OrangeLocale = {
     openMenu: '展开导航菜单',
     collapseBar: '收起导航栏',
     expandBar: '展开导航栏',
+    more: '更多',
     unreadBadge: (count) => `${count} 条未读`,
+  },
+  layout: {
+    inspector: '检查器',
+    collapseMaster: '收起列表',
+    expandMaster: '展开列表',
+    resizePane: '调整分栏宽度',
+    backToList: '返回列表',
+  },
+  contextMenu: {
+    mobileTitle: '操作选项',
+  },
+  toolbar: {
+    bulkLabel: '批量操作工具栏',
+  },
+  slider: {
+    resetLabel: (label) => `复位${label}`,
+    valueTrigger: (label, display) => `${label}当前值 ${display}，点击输入`,
+    inputLabel: (label) => `输入${label}数值`,
+    hintWheel: '悬停滚轮微调',
+    invalidRange: '数值超出范围',
   },
   dialog: {
     close: '关闭弹窗',
@@ -236,12 +303,17 @@ export const DEFAULT_ORANGE_LOCALE: OrangeLocale = {
     empty: '无匹配选项',
   },
   dataTable: {
+    tableLabel: '数据表格',
     empty: '暂无数据',
     sortLabel: '排序',
     sortDefault: '默认顺序',
     sortAsc: (column) => `${column}（升序）`,
     sortDesc: (column) => `${column}（降序）`,
     actions: '操作',
+    selectedRows: (count) => `已选 ${count} 行`,
+    selectRow: (label) => `选择 ${label}`,
+    selectAllRows: '全选当前页',
+    hiddenColumnsHint: (count) => `已折叠 ${count} 列`,
   },
   pagination: {
     navLabel: '分页导航',
@@ -284,8 +356,10 @@ export const DEFAULT_ORANGE_LOCALE: OrangeLocale = {
     ratingLabel: '评分',
     ratingValue: (value, max) => `${value} / ${max} 分`,
     otpDigitLabel: (index, total) => `第 ${index} 位，共 ${total} 位`,
+    otpGroup: '验证码输入',
     removeTag: (tag) => `移除 ${tag}`,
     tagPlaceholder: '输入后回车添加…',
+    tagInputGroup: '标签输入',
     decrement: '减少',
     increment: '增加',
     resetValue: '双击重置',
@@ -294,8 +368,13 @@ export const DEFAULT_ORANGE_LOCALE: OrangeLocale = {
     togglePassword: '切换密码可见性',
     minThumb: '最小值',
     maxThumb: '最大值',
+    segmentedLabel: '分段切换',
+    stepGroup: '步进器',
+    colorSwatch: (hex) => `预设色 ${hex}`,
+    requiredMark: '必填',
   },
   ai: {
+    inputLabel: '对话输入框',
     inputPlaceholder: '输入消息…',
     send: '发送',
     stop: '停止生成',
@@ -307,6 +386,7 @@ export const DEFAULT_ORANGE_LOCALE: OrangeLocale = {
     dropzoneTitle: '点击或拖拽文件到此上传',
     dropzoneHint: '支持拖放多个文件',
     dropzoneActive: '松开鼠标即可上传',
+    fileList: '文件列表',
     fileTypeError: (name) => `${name} 文件类型不支持`,
     fileSizeError: (name, maxMB) => `${name} 超过 ${maxMB} MB 上限`,
     removeFile: (name) => `移除 ${name}`,
@@ -319,26 +399,32 @@ export const DEFAULT_ORANGE_LOCALE: OrangeLocale = {
     nextImage: '下一张',
     imageCounter: (current, total) => `${current} / ${total}`,
     moreMedia: (count) => `+${count}`,
+    previewImage: (name) => `预览 ${name}`,
   },
   audio: {
     play: '播放',
     pause: '暂停',
     seek: '播放进度',
+    rewind15: '后退 15 秒',
+    forward15: '前进 15 秒',
     mute: '静音',
     unmute: '取消静音',
     live: '直播',
     loadFailed: '音频加载失败',
     playbackRate: '倍速',
+    toggleRate: '切换倍速',
   },
   charts: {
     noData: '暂无图表数据',
     gaugeLabel: '仪表盘',
     donutTotal: '总计',
+    donutChartLabel: '环形占比图',
     barChartLabel: '柱状图',
     heatmapLabel: '热力图',
     comparisonLabel: '对比条',
   },
   tree: {
+    treeLabel: '树形目录',
     expandNode: (label) => `展开 ${label}`,
     collapseNode: (label) => `收起 ${label}`,
   },

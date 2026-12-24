@@ -4,59 +4,71 @@ import { build, defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
+async function compileCssAsset(entryPath: string, withTailwind: boolean): Promise<string> {
+  const output = await build({
+    configFile: false,
+    root: __dirname,
+    logLevel: 'silent',
+    plugins: withTailwind ? [tailwindcss()] : [],
+    build: {
+      write: false,
+      cssMinify: true,
+      rollupOptions: {
+        input: entryPath,
+      },
+    },
+  });
+  const outputs = Array.isArray(output) ? output : [output];
+  let cssSource = '';
+  for (const item of outputs) {
+    if ('output' in item) {
+      for (const chunk of item.output) {
+        if (chunk.type === 'asset' && chunk.fileName.endsWith('.css')) {
+          cssSource += typeof chunk.source === 'string' ? chunk.source : new TextDecoder().decode(chunk.source);
+        }
+      }
+    }
+  }
+  if (!cssSource) {
+    throw new Error(`Failed to compile CSS from ${entryPath}`);
+  }
+  // De-prioritize Tailwind theme layer variables so consumer @theme overrides always win
+  cssSource = cssSource.replace(
+    /@layer theme\{:root,:host\{/g,
+    '@layer theme{:where(:root,:host){',
+  );
+  // Guard against minifier stripping standard backdrop-filter
+  if (!cssSource.includes('-webkit-backdrop-filter:blur(') || !/[^-]backdrop-filter:blur\(/.test(cssSource)) {
+    throw new Error(`${entryPath} output is missing either -webkit-backdrop-filter or standard backdrop-filter`);
+  }
+  return cssSource;
+}
+
 function buildCompiledStylesPlugin() {
   return {
     name: 'build-orange-compiled-styles',
     async closeBundle() {
-      const output = await build({
-        configFile: false,
-        root: __dirname,
-        logLevel: 'silent',
-        plugins: [tailwindcss()],
-        build: {
-          write: false,
-          cssMinify: true,
-          rollupOptions: {
-            input: resolve(__dirname, 'src/styles/orange.css'),
-          },
-        },
-      });
-      const outputs = Array.isArray(output) ? output : [output];
-      let cssSource = '';
-      for (const item of outputs) {
-        if ('output' in item) {
-          for (const chunk of item.output) {
-            if (chunk.type === 'asset' && chunk.fileName.endsWith('.css')) {
-              cssSource += typeof chunk.source === 'string' ? chunk.source : new TextDecoder().decode(chunk.source);
-            }
-          }
-        }
-      }
-      if (!cssSource) {
-        throw new Error('Failed to compile dist/styles.css from src/styles/orange.css');
-      }
-
-      // De-prioritize Tailwind theme layer variables so consumer @theme overrides always win
-      cssSource = cssSource.replace(
-        /@layer theme\{:root,:host\{/g,
-        '@layer theme{:where(:root,:host){',
-      );
-
-      // Guard against minifier stripping standard backdrop-filter
-      if (!cssSource.includes('-webkit-backdrop-filter:blur(') || !/[^-]backdrop-filter:blur\(/.test(cssSource)) {
-        throw new Error('dist/styles.css is missing either -webkit-backdrop-filter or standard backdrop-filter');
-      }
-
-      // Guard against dark:* variant collisions leaking into compiled styles
-      if (/\[data-orange-theme=dark\]/.test(cssSource) && /\.dark\\:/.test(cssSource)) {
+      const stylesCss = await compileCssAsset(resolve(__dirname, 'src/styles/orange.css'), true);
+      if (/\[data-orange-theme=dark\]/.test(stylesCss) && /\.dark\\:/.test(stylesCss)) {
         throw new Error('dist/styles.css leaked dark:* utility rules');
       }
 
-      mkdirSync(resolve(__dirname, 'dist'), { recursive: true });
-      writeFileSync(resolve(__dirname, 'dist/styles.css'), cssSource, 'utf8');
+      const noPreflightCss = await compileCssAsset(
+        resolve(__dirname, 'src/styles/orange-no-preflight.css'),
+        true,
+      );
+      if (/\[data-orange-theme=dark\]/.test(noPreflightCss) && /\.dark\\:/.test(noPreflightCss)) {
+        throw new Error('dist/styles-no-preflight.css leaked dark:* utility rules');
+      }
+      if (noPreflightCss.includes('::file-selector-button')) {
+        throw new Error('dist/styles-no-preflight.css unexpectedly contains Preflight resets');
+      }
 
-      // Also emit pure token/component stylesheet (no Tailwind Preflight or utilities)
-      const tokensCss = readFileSync(resolve(__dirname, 'src/styles/tokens.css'), 'utf8');
+      const tokensCss = await compileCssAsset(resolve(__dirname, 'src/styles/tokens.css'), false);
+
+      mkdirSync(resolve(__dirname, 'dist'), { recursive: true });
+      writeFileSync(resolve(__dirname, 'dist/styles.css'), stylesCss, 'utf8');
+      writeFileSync(resolve(__dirname, 'dist/styles-no-preflight.css'), noPreflightCss, 'utf8');
       writeFileSync(resolve(__dirname, 'dist/tokens.css'), tokensCss, 'utf8');
 
       // Emit type declaration for `orange-ui-web/tokens` JSON export with exact palette keys

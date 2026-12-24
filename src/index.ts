@@ -48,10 +48,17 @@ export {
   type OrangeHingeOrientation,
   type OrangeOrientation,
   type OrangePointerType,
+  type OrangeRecommendedLayout,
   type OrangeViewportSegment,
   type OrangeWidthClass,
   type OrangeWindowInfo,
 } from './theme/useOrangeWindow.js';
+
+export {
+  useOrangeHotkeys,
+  type OrangeHotkeyBinding,
+  type UseOrangeHotkeysOptions,
+} from './theme/useOrangeHotkeys.js';
 
 export {
   detectOS,
@@ -208,6 +215,30 @@ export {
   OrangePortalProvider,
   useOrangePortalContainer,
 } from './components/OrangePortalContext.js';
+
+export {
+  resolveFoldOverlayLayout,
+  useFoldCollisionPadding,
+  useFoldSafeOverlay,
+  type OrangeAnchorPoint,
+  type OrangeCollisionPadding,
+  type OrangeFoldOverlayLayout,
+  type OrangeHingeStrategy,
+  type ResolveFoldOverlayOptions,
+  type UseFoldSafeOverlayOptions,
+} from './components/useFoldSafeOverlay.js';
+
+export {
+  useControllableState,
+  type UseControllableStateOptions,
+} from './components/useControllableState.js';
+
+export {
+  OrangeField,
+  useOrangeField,
+  type OrangeFieldContextValue,
+  type OrangeFieldProps,
+} from './components/OrangeField.js';
 
 export {
   useModalDialogSync,

@@ -15,6 +15,13 @@ export type OrangePointerType = 'fine' | 'coarse';
 export type OrangeFoldPosture = 'flat' | 'book' | 'tabletop';
 export type OrangeHingeOrientation = 'none' | 'vertical' | 'horizontal';
 export type OrangeFormFactor = 'phone' | 'fold-inner' | 'desktop' | 'ultrawide';
+export type OrangeRecommendedLayout =
+  | 'single'
+  | 'wide-single'
+  | 'split'
+  | 'book'
+  | 'tabletop'
+  | 'three-pane';
 
 export interface OrangeViewportSegment {
   left: number;
@@ -50,14 +57,31 @@ export interface OrangeWindowInfo {
   isLargeScreen: boolean;
   isExpanded: boolean;
   isCompactHeight: boolean;
-  /** 宽 >= 520 且宽 > 高，或精细指针桌面端宽 >= 680 时启用左右分屏；折叠屏与平板竖屏保持上下宽底栏结构 */
+  /** 是否存在真正阻隔内容的物理折痕（区别于 841px 无折痕平展方屏） */
+  hasSeparatingHinge: boolean;
+  /** 是否为近似方形的折叠内屏展开态（剥离手机横屏 844×390） */
+  isSquareFoldInner: boolean;
+  /** 根据宽度、高宽比与折痕姿态给出的克制推荐布局 */
+  recommendedLayout: OrangeRecommendedLayout;
+  /**
+   * @deprecated 历史兼容字段，请改用 `recommendedLayout` 或 `hasSeparatingHinge`。
+   */
   isLandscapeSplit: boolean;
+  /**
+   * @deprecated 历史兼容字段，请改用 `formFactor === 'fold-inner'`。
+   */
   isWideBottom: boolean;
+  /**
+   * @deprecated 历史兼容字段，请改用 `isCompactHeight && orientation === 'landscape'`。
+   */
   isCompactLandscape: boolean;
   /** >= 900px 启用桌面/横屏平板左侧 224px 常驻宽侧栏（避开 Fold6 841dp 内屏） */
   usePermanentSidebar: boolean;
   isUltrawide: boolean;
   useThreePaneLayout: boolean;
+  /**
+   * @deprecated 与 `usePermanentSidebar` 语义重叠，请改用 `formFactor === 'fold-inner'` 或 `usePermanentSidebar`。
+   */
   useNavigationRail: boolean;
   useTwoPaneLayout: boolean;
   posture: OrangeFoldPosture;
@@ -79,6 +103,7 @@ export function deriveFoldStateFromSegments(
   postureHint?: 'continuous' | 'folded',
   width = 841,
   height = 900,
+  orientationHint?: 'portrait' | 'landscape',
 ): { posture: OrangeFoldPosture; hinge: OrangeHingeInfo } {
   if (segments.length >= 2) {
     const sorted = [...segments].sort((a, b) => a.left - b.left || a.top - b.top);
@@ -117,7 +142,11 @@ export function deriveFoldStateFromSegments(
   }
 
   if (postureHint === 'folded') {
-    const isBook = width >= height;
+    // On inner-folding square screens (e.g. Fold 6 841×900 portrait), screen orientation tells book vs tabletop accurately
+    const isBook =
+      orientationHint !== undefined
+        ? orientationHint === 'portrait'
+        : width >= height;
     return {
       posture: isBook ? 'book' : 'tabletop',
       hinge: {
@@ -186,6 +215,22 @@ export function classifyOrangeWindow(
     primaryRatio: posture === 'flat' ? 0.4 : 0.5,
   };
   const isLargeScreen = widthClass !== 'compact';
+  const ratio = safeH > 0 ? safeW / safeH : 1;
+  const hasSeparatingHinge = hinge.isSeparating;
+  const isFoldInner = safeW >= 600 && safeW < 900;
+  const isSquareFoldInner = isFoldInner && !isCompactHeight && ratio >= 0.72 && ratio <= 1.35;
+  const recommendedLayout: OrangeRecommendedLayout =
+    posture === 'book'
+      ? 'book'
+      : posture === 'tabletop'
+        ? 'tabletop'
+        : safeW >= 1440
+          ? 'three-pane'
+          : safeW >= 840
+            ? 'split'
+            : safeW >= 600
+              ? 'wide-single'
+              : 'single';
   return {
     width: safeW,
     height: safeH,
@@ -194,10 +239,13 @@ export function classifyOrangeWindow(
     orientation,
     pointerType,
     formFactor,
-    isFoldInner: safeW >= 600 && safeW < 900,
+    isFoldInner,
     isLargeScreen,
     isExpanded: widthClass === 'expanded',
     isCompactHeight,
+    hasSeparatingHinge,
+    isSquareFoldInner,
+    recommendedLayout,
     isLandscapeSplit,
     isWideBottom,
     isCompactLandscape,
@@ -252,6 +300,16 @@ function readLiveFoldSnapshot(
     : [];
 
   let postureHint: 'continuous' | 'folded' | undefined = nav.devicePosture?.type;
+  const screenOrientationType =
+    typeof screen !== 'undefined' ? screen.orientation?.type : undefined;
+  const innerOrientationHint: 'portrait' | 'landscape' | undefined =
+    width >= 600 && screenOrientationType
+      ? screenOrientationType.startsWith('portrait')
+        ? 'portrait'
+        : screenOrientationType.startsWith('landscape')
+          ? 'landscape'
+          : undefined
+      : undefined;
 
   if (segments.length < 2 && typeof window.matchMedia === 'function') {
     if (postureHint !== 'folded' && window.matchMedia('(device-posture: folded)').matches) {
@@ -263,7 +321,7 @@ function readLiveFoldSnapshot(
         { left: Math.ceil(width / 2), top: 0, width: Math.floor(width / 2), height },
       ];
       return {
-        ...deriveFoldStateFromSegments(synthesized, 'folded', width, height),
+        ...deriveFoldStateFromSegments(synthesized, 'folded', width, height, innerOrientationHint),
         segments: synthesized,
       };
     }
@@ -273,13 +331,16 @@ function readLiveFoldSnapshot(
         { left: 0, top: Math.ceil(height / 2), width, height: Math.floor(height / 2) },
       ];
       return {
-        ...deriveFoldStateFromSegments(synthesized, 'folded', width, height),
+        ...deriveFoldStateFromSegments(synthesized, 'folded', width, height, innerOrientationHint),
         segments: synthesized,
       };
     }
   }
 
-  return { ...deriveFoldStateFromSegments(segments, postureHint, width, height), segments };
+  return {
+    ...deriveFoldStateFromSegments(segments, postureHint, width, height, innerOrientationHint),
+    segments,
+  };
 }
 
 function buildSimulatedSnapshot(
@@ -520,6 +581,15 @@ function getServerWindowSnapshot(): LiveWindowStoreSnapshot {
   return SERVER_WINDOW_SNAPSHOT;
 }
 
+const CONTAINER_WIDTH_BUCKETS = [420, 480, 520, 600, 654, 720, 840, 900, 1440] as const;
+
+function resolveWidthBucket(width: number): number {
+  for (let i = 0; i < CONTAINER_WIDTH_BUCKETS.length; i++) {
+    if (width < CONTAINER_WIDTH_BUCKETS[i]) return i;
+  }
+  return CONTAINER_WIDTH_BUCKETS.length;
+}
+
 export function useOrangeWindow(
   overrideWidth?: number,
   containerRef?: RefObject<HTMLElement | null>,
@@ -539,10 +609,14 @@ export function useOrangeWindow(
     const el = containerRef.current;
     if (!el) return;
 
+    // Only update state when crossing a breakpoint bucket so pane drags never trigger 1px subtree re-renders
     const applyWidth = (w: number) => {
       const nextW = Math.round(w);
       if (nextW <= 0) return;
-      setContainerWidth((prev) => (prev === nextW ? prev : nextW));
+      setContainerWidth((prev) => {
+        if (prev === null) return nextW;
+        return resolveWidthBucket(prev) === resolveWidthBucket(nextW) ? prev : nextW;
+      });
     };
 
     const initialRect = el.getBoundingClientRect();

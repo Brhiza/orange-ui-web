@@ -1,11 +1,11 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import * as SelectPrimitive from '@radix-ui/react-select';
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
 import * as TooltipPrimitive from '@radix-ui/react-tooltip';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
 import { cn } from './cn.js';
 import { useOrangePortalContainer } from './OrangePortalContext.js';
+import { useOrangeLocale } from '../theme/OrangeLocaleContext.js';
 import { formatShortcut, useOrangeRuntime } from '../theme/useOrangeRuntime.js';
 import { OrangeGlassSurface } from '../glass/OrangeGlassSurface.js';
 
@@ -42,47 +42,74 @@ export interface OrangeSelectProps {
   options: OrangeSelectOption[];
   placeholder?: string;
   disabled?: boolean;
-  size?: 'sm' | 'md';
+  size?: 'xs' | 'sm' | 'md';
   searchable?: boolean;
   searchPlaceholder?: string;
+  id?: string;
+  name?: string;
+  required?: boolean;
   'aria-label'?: string;
+  'aria-labelledby'?: string;
+  'aria-describedby'?: string;
+  'aria-invalid'?: React.AriaAttributes['aria-invalid'];
   className?: string;
 }
 
-export const OrangeSelect = React.forwardRef<HTMLButtonElement, OrangeSelectProps>(
+export const OrangeSelect = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, OrangeSelectProps>(
   (
     {
       value,
       onValueChange,
       options,
-      placeholder = '请选择',
+      placeholder,
       disabled = false,
       size = 'md',
       searchable,
-      searchPlaceholder = '搜索选项...',
+      searchPlaceholder,
+      id,
+      name,
+      required,
+      'aria-label': ariaLabel,
+      'aria-labelledby': ariaLabelledBy,
+      'aria-describedby': ariaDescribedBy,
+      'aria-invalid': ariaInvalid,
       className,
-      ...props
     },
-    ref,
+    forwardedRef,
   ) => {
+    const locale = useOrangeLocale();
+    const resolvedPlaceholder = placeholder ?? locale.select.placeholder;
+    const resolvedSearchPlaceholder = searchPlaceholder ?? locale.select.searchPlaceholder;
     const portalContainer = useOrangePortalContainer();
     const runtime = useOrangeRuntime();
     const listboxId = useId();
+    const triggerRef = useRef<HTMLButtonElement | null>(null);
+    const searchInputRef = useRef<HTMLInputElement | null>(null);
+    const listboxRef = useRef<HTMLDivElement | null>(null);
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
     const [activeIndex, setActiveIndex] = useState(0);
     const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
+    const setTriggerRef = (el: HTMLButtonElement | null) => {
+      triggerRef.current = el;
+      if (typeof forwardedRef === 'function') forwardedRef(el);
+      else if (forwardedRef) forwardedRef.current = el;
+    };
+
     const isSearchable = searchable ?? options.length >= 10;
-    const hasEmptyOption = useMemo(() => options.some((opt) => opt.value === ''), [options]);
     const selectedOption = useMemo(
       () => options.find((opt) => opt.value === value),
       [options, value],
     );
     const filteredOptions = useMemo(
-      () => filterSelectOptions(options, query),
-      [options, query],
+      () => (isSearchable ? filterSelectOptions(options, query) : options),
+      [options, query, isSearchable],
     );
+
+    useEffect(() => {
+      if (!isSearchable && query) setQuery('');
+    }, [isSearchable, query]);
 
     useEffect(() => {
       if (!open) return;
@@ -92,59 +119,125 @@ export const OrangeSelect = React.forwardRef<HTMLButtonElement, OrangeSelectProp
     }, [open, query, filteredOptions, value]);
 
     useEffect(() => {
-      if (!open || !isSearchable) return;
+      if (!open) return;
       const node = optionRefs.current[activeIndex];
       if (node && typeof node.scrollIntoView === 'function') {
         node.scrollIntoView({ block: 'nearest' });
       }
-    }, [activeIndex, open, isSearchable]);
+    }, [activeIndex, open]);
+
+    const safeActiveIndex =
+      filteredOptions.length > 0 ? Math.min(Math.max(0, activeIndex), filteredOptions.length - 1) : -1;
+    const activeOption = safeActiveIndex >= 0 ? filteredOptions[safeActiveIndex] : undefined;
+    const activeOptionId = activeOption ? `${listboxId}-opt-${safeActiveIndex}` : undefined;
+
+    const moveActive = (dir: 1 | -1) => {
+      const len = filteredOptions.length;
+      if (len === 0) return;
+      for (let step = 1; step <= len; step++) {
+        const next = (safeActiveIndex + dir * step + len) % len;
+        if (!filteredOptions[next].disabled) {
+          setActiveIndex(next);
+          return;
+        }
+      }
+    };
+
+    const moveEdge = (edge: 'start' | 'end') => {
+      const len = filteredOptions.length;
+      if (len === 0) return;
+      if (edge === 'start') {
+        const idx = filteredOptions.findIndex((opt) => !opt.disabled);
+        if (idx >= 0) setActiveIndex(idx);
+      } else {
+        for (let i = len - 1; i >= 0; i--) {
+          if (!filteredOptions[i].disabled) {
+            setActiveIndex(i);
+            return;
+          }
+        }
+      }
+    };
+
+    const selectOption = (opt: OrangeSelectOption) => {
+      if (opt.disabled) return;
+      onValueChange(opt.value);
+      setOpen(false);
+      setQuery('');
+      requestAnimationFrame(() => triggerRef.current?.focus());
+    };
+
+    const handleListKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+      if (e.nativeEvent.isComposing) return;
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        moveActive(1);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        moveActive(-1);
+      } else if (e.key === 'Home' && (!isSearchable || e.target !== searchInputRef.current)) {
+        e.preventDefault();
+        moveEdge('start');
+      } else if (e.key === 'End' && (!isSearchable || e.target !== searchInputRef.current)) {
+        e.preventDefault();
+        moveEdge('end');
+      } else if (e.key === 'Enter' && activeOption && !activeOption.disabled) {
+        e.preventDefault();
+        selectOption(activeOption);
+      } else if (e.key === ' ' && !isSearchable && activeOption && !activeOption.disabled) {
+        e.preventDefault();
+        selectOption(activeOption);
+      }
+    };
 
     const triggerClassName = cn(
       'orange-press-button inline-flex w-full min-w-0 items-center justify-between gap-1.5 bg-[var(--orange-input-surface)] font-medium text-[var(--orange-text-primary)]',
-      'data-[placeholder]:text-[var(--orange-text-hint)]',
-      size === 'sm'
-        ? 'h-[var(--orange-control-h-sm)] rounded-[10px] px-[var(--orange-control-px-sm)] text-[13px]'
-        : 'h-[var(--orange-control-h-md)] rounded-[12px] px-[var(--orange-control-px-md)] text-[14px]',
+      size === 'xs'
+        ? 'orange-hit-expand h-[var(--orange-control-h-xs)] rounded-[9px] px-2.5 text-[12px]'
+        : size === 'sm'
+          ? 'h-[var(--orange-control-h-sm)] rounded-[10px] px-[var(--orange-control-px-sm)] text-[13px]'
+          : 'h-[var(--orange-control-h-md)] rounded-[12px] px-[var(--orange-control-px-md)] text-[14px]',
       'disabled:cursor-not-allowed disabled:opacity-45',
       className,
     );
 
-    if (isSearchable) {
-      const safeActiveIndex =
-        filteredOptions.length > 0 ? Math.min(activeIndex, filteredOptions.length - 1) : -1;
-      const activeOption = safeActiveIndex >= 0 ? filteredOptions[safeActiveIndex] : undefined;
-
-      const moveActive = (dir: 1 | -1) => {
-        const len = filteredOptions.length;
-        if (len === 0) return;
-        for (let step = 1; step <= len; step++) {
-          const next = (safeActiveIndex + dir * step + len) % len;
-          if (!filteredOptions[next].disabled) {
-            setActiveIndex(next);
-            return;
-          }
-        }
-      };
-
-      return (
+    return (
+      <>
+        {name !== undefined && (
+          <input type="hidden" name={name} value={value} disabled={disabled} />
+        )}
         <PopoverPrimitive.Root
-          open={open}
+          open={disabled ? false : open}
           onOpenChange={(next) => {
+            if (disabled) return;
             setOpen(next);
             if (!next) setQuery('');
           }}
         >
           <PopoverPrimitive.Trigger asChild>
             <button
-              ref={ref}
+              ref={setTriggerRef}
+              id={id}
               type="button"
               role="combobox"
               aria-expanded={open}
               aria-haspopup="listbox"
               aria-controls={open ? listboxId : undefined}
+              aria-activedescendant={open && !isSearchable ? activeOptionId : undefined}
+              aria-required={required || undefined}
+              aria-label={ariaLabel}
+              aria-labelledby={ariaLabelledBy}
+              aria-describedby={ariaDescribedBy}
+              aria-invalid={ariaInvalid}
               disabled={disabled}
-              aria-label={props['aria-label']}
-              title={selectedOption?.label ?? placeholder}
+              title={selectedOption?.label ?? resolvedPlaceholder}
+              onKeyDown={(e) => {
+                if (disabled) return;
+                if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                  e.preventDefault();
+                  setOpen(true);
+                }
+              }}
               className={triggerClassName}
             >
               <span
@@ -153,7 +246,7 @@ export const OrangeSelect = React.forwardRef<HTMLButtonElement, OrangeSelectProp
                   !selectedOption && 'text-[var(--orange-text-hint)]',
                 )}
               >
-                {selectedOption?.label ?? placeholder}
+                {selectedOption?.label ?? resolvedPlaceholder}
               </span>
               <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--orange-text-secondary)]" aria-hidden="true" />
             </button>
@@ -163,68 +256,79 @@ export const OrangeSelect = React.forwardRef<HTMLButtonElement, OrangeSelectProp
               align="start"
               sideOffset={6}
               collisionPadding={12}
-              className="orange-popover-anim z-50 w-[max(var(--radix-popover-trigger-width),220px)] max-w-[min(92vw,360px)] overflow-hidden rounded-[17px] border border-[var(--orange-divider)] bg-[var(--orange-floating-surface)]/95 p-1.5 shadow-[0_14px_38px_rgba(0,0,0,0.2)] backdrop-blur-xl"
-            >
-              <div className="flex items-center gap-1.5 border-b border-[var(--orange-divider)] px-2 pb-1.5 pt-1">
-                <Search className="h-3.5 w-3.5 shrink-0 text-[var(--orange-text-secondary)]" aria-hidden="true" />
-                <input
-                  type="text"
-                  role="searchbox"
-                  aria-label={searchPlaceholder}
-                  aria-controls={listboxId}
-                  aria-activedescendant={
-                    activeOption ? `${listboxId}-opt-${encodeSelectValue(activeOption.value)}` : undefined
+              onOpenAutoFocus={(e) => {
+                if (isSearchable) {
+                  if (runtime.pointer !== 'coarse') {
+                    e.preventDefault();
+                    searchInputRef.current?.focus();
                   }
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.nativeEvent.isComposing) return;
-                    if (e.key === 'ArrowDown') {
-                      e.preventDefault();
-                      moveActive(1);
-                    } else if (e.key === 'ArrowUp') {
-                      e.preventDefault();
-                      moveActive(-1);
-                    } else if (e.key === 'Enter' && activeOption && !activeOption.disabled) {
-                      e.preventDefault();
-                      onValueChange(activeOption.value);
-                      setOpen(false);
-                      setQuery('');
-                    }
-                  }}
-                  placeholder={searchPlaceholder}
-                  autoFocus={runtime.pointer !== 'coarse'}
-                  className="min-w-0 flex-1 bg-transparent text-[13px] text-[var(--orange-text-primary)] placeholder:text-[var(--orange-text-hint)] focus-visible:outline-none"
-                />
-                {query && (
-                  <button
-                    type="button"
-                    aria-label="清空选项搜索"
-                    onClick={() => setQuery('')}
-                    className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-secondary)]"
-                  >
-                    <X className="h-2.5 w-2.5" aria-hidden="true" />
-                  </button>
-                )}
-              </div>
+                } else {
+                  e.preventDefault();
+                  listboxRef.current?.focus();
+                }
+              }}
+              className={cn(
+                'orange-popover-anim z-50 overflow-hidden rounded-[17px] border border-[var(--orange-divider)] bg-[var(--orange-floating-surface)]/95 p-1.5 shadow-[0_14px_38px_rgba(0,0,0,0.2)] backdrop-blur-xl',
+                isSearchable
+                  ? 'w-[max(var(--radix-popover-trigger-width),220px)] max-w-[min(92vw,360px)]'
+                  : 'min-w-[var(--radix-popover-trigger-width)] max-w-[min(92vw,360px)]',
+              )}
+            >
+              {isSearchable && (
+                <div className="flex items-center gap-1.5 border-b border-[var(--orange-divider)] px-2 pb-1.5 pt-1">
+                  <Search className="h-3.5 w-3.5 shrink-0 text-[var(--orange-text-secondary)]" aria-hidden="true" />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    role="searchbox"
+                    aria-label={resolvedSearchPlaceholder}
+                    aria-controls={listboxId}
+                    aria-autocomplete="list"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={handleListKeyDown}
+                    placeholder={resolvedSearchPlaceholder}
+                    className="min-w-0 flex-1 bg-transparent text-[13px] text-[var(--orange-text-primary)] placeholder:text-[var(--orange-text-hint)] focus-visible:outline-none"
+                  />
+                  {query && (
+                    <button
+                      type="button"
+                      aria-label={locale.select.clearSelection}
+                      onClick={() => {
+                        setQuery('');
+                        searchInputRef.current?.focus();
+                      }}
+                      className="orange-hit-expand flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--orange-button-gray-fill)] text-[var(--orange-text-secondary)]"
+                    >
+                      <X className="h-2.5 w-2.5" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              )}
               <div
+                ref={listboxRef}
                 id={listboxId}
                 role="listbox"
-                className="mt-1 flex max-h-[260px] flex-col gap-0.5 overflow-y-auto overscroll-contain"
+                tabIndex={-1}
+                aria-activedescendant={activeOptionId}
+                onKeyDown={!isSearchable ? handleListKeyDown : undefined}
+                className={cn(
+                  'flex max-h-[260px] flex-col gap-0.5 overflow-y-auto overscroll-contain focus:outline-none',
+                  isSearchable && 'mt-1',
+                )}
               >
                 {filteredOptions.length === 0 ? (
                   <div className="px-3 py-4 text-center text-[12px] text-[var(--orange-text-secondary)]">
-                    无匹配选项
+                    {locale.select.empty}
                   </div>
                 ) : (
                   filteredOptions.map((opt, idx) => {
                     const active = opt.value === value;
                     const highlighted = idx === safeActiveIndex;
-                    const encodedOpt = encodeSelectValue(opt.value);
                     return (
                       <button
-                        key={encodedOpt}
-                        id={`${listboxId}-opt-${encodedOpt}`}
+                        key={`${idx}-${encodeSelectValue(opt.value)}`}
+                        id={`${listboxId}-opt-${idx}`}
                         ref={(el) => {
                           optionRefs.current[idx] = el;
                         }}
@@ -235,13 +339,10 @@ export const OrangeSelect = React.forwardRef<HTMLButtonElement, OrangeSelectProp
                         onMouseEnter={() => {
                           if (!opt.disabled) setActiveIndex(idx);
                         }}
-                        onClick={() => {
-                          onValueChange(opt.value);
-                          setOpen(false);
-                          setQuery('');
-                        }}
+                        onClick={() => selectOption(opt)}
                         className={cn(
-                          'flex w-full cursor-pointer select-none items-center justify-between gap-2 rounded-[11px] px-3 py-[var(--orange-menu-item-y)] text-left text-[13px] outline-none transition-colors',
+                          'flex w-full cursor-pointer select-none items-center justify-between gap-2 rounded-[11px] px-3 py-[var(--orange-menu-item-y)] text-left outline-none transition-colors',
+                          isSearchable ? 'text-[13px]' : 'text-[14px]',
                           active
                             ? 'bg-[var(--orange-primary)]/12 font-medium text-[var(--orange-primary)]'
                             : highlighted
@@ -262,74 +363,27 @@ export const OrangeSelect = React.forwardRef<HTMLButtonElement, OrangeSelectProp
             </PopoverPrimitive.Content>
           </PopoverPrimitive.Portal>
         </PopoverPrimitive.Root>
-      );
-    }
-
-    // Only encode "" to sentinel when an option explicitly uses ""; otherwise pass "" so Radix renders placeholder
-    const encodedValue = value === '' && !hasEmptyOption ? '' : encodeSelectValue(value);
-
-    return (
-      <SelectPrimitive.Root
-        value={encodedValue}
-        onValueChange={(next) => onValueChange(decodeSelectValue(next))}
-        disabled={disabled}
-      >
-        <SelectPrimitive.Trigger
-          ref={ref}
-          aria-label={props['aria-label']}
-          title={selectedOption?.label ?? placeholder}
-          className={triggerClassName}
-        >
-          <span className="min-w-0 flex-1 truncate text-left">
-            <SelectPrimitive.Value placeholder={placeholder} />
-          </span>
-          <SelectPrimitive.Icon asChild>
-            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--orange-text-secondary)]" aria-hidden="true" />
-          </SelectPrimitive.Icon>
-        </SelectPrimitive.Trigger>
-        <SelectPrimitive.Portal container={portalContainer}>
-          <SelectPrimitive.Content
-            position="popper"
-            sideOffset={6}
-            collisionPadding={12}
-            className="orange-popover-anim z-50 max-h-[min(320px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] max-w-[min(92vw,360px)] overflow-hidden rounded-[17px] border border-[var(--orange-divider)] bg-[var(--orange-floating-surface)]/95 p-1.5 shadow-[0_14px_38px_rgba(0,0,0,0.2)] backdrop-blur-xl"
-          >
-            <SelectPrimitive.Viewport className="max-h-[296px] overflow-y-auto overscroll-contain">
-              {options.map((opt) => {
-                const encodedOpt = encodeSelectValue(opt.value);
-                return (
-                  <SelectPrimitive.Item
-                    key={encodedOpt}
-                    value={encodedOpt}
-                    disabled={opt.disabled}
-                    className="flex cursor-pointer select-none items-center justify-between gap-3 rounded-[11px] px-3 py-[var(--orange-menu-item-y)] text-[14px] text-[var(--orange-text-primary)] outline-none data-[highlighted]:bg-[var(--orange-primary)]/12 data-[highlighted]:text-[var(--orange-primary)] data-[disabled]:opacity-40"
-                  >
-                    <SelectPrimitive.ItemText>{opt.label}</SelectPrimitive.ItemText>
-                    <SelectPrimitive.ItemIndicator>
-                      <Check className="h-3.5 w-3.5 shrink-0 text-[var(--orange-primary)]" aria-hidden="true" />
-                    </SelectPrimitive.ItemIndicator>
-                  </SelectPrimitive.Item>
-                );
-              })}
-            </SelectPrimitive.Viewport>
-          </SelectPrimitive.Content>
-        </SelectPrimitive.Portal>
-      </SelectPrimitive.Root>
+      </>
     );
   },
 );
 OrangeSelect.displayName = 'OrangeSelect';
 
-export interface OrangeDropdownAction {
-  type?: 'item' | 'separator';
-  id: string;
-  label?: string;
-  shortcut?: string;
-  destructive?: boolean;
-  disabled?: boolean;
-  icon?: React.ReactNode;
-  onSelect?: () => void;
-}
+export type OrangeDropdownAction =
+  | {
+      type: 'separator';
+      id: string;
+    }
+  | {
+      type?: 'item';
+      id: string;
+      label: string;
+      shortcut?: string;
+      destructive?: boolean;
+      disabled?: boolean;
+      icon?: React.ReactNode;
+      onSelect?: () => void;
+    };
 
 export interface OrangeDropdownMenuProps {
   trigger: React.ReactNode;
@@ -545,7 +599,7 @@ export interface OrangeTextAreaProps
   autoResize?: boolean;
 }
 
-export const OrangeTextArea = React.forwardRef<HTMLTextAreaElement, OrangeTextAreaProps>(
+export const OrangeTextArea = /*#__PURE__*/ React.forwardRef<HTMLTextAreaElement, OrangeTextAreaProps>(
   (
     {
       label,
@@ -558,6 +612,8 @@ export const OrangeTextArea = React.forwardRef<HTMLTextAreaElement, OrangeTextAr
       id,
       className,
       disabled,
+      'aria-describedby': ariaDescribedBy,
+      'aria-invalid': ariaInvalid,
       ...props
     },
     forwardedRef,
@@ -565,6 +621,7 @@ export const OrangeTextArea = React.forwardRef<HTMLTextAreaElement, OrangeTextAr
     const autoId = React.useId();
     const fieldId = id ?? autoId;
     const errorId = `${fieldId}-error`;
+    const describedBy = [ariaDescribedBy, error ? errorId : undefined].filter(Boolean).join(' ') || undefined;
     const localRef = useRef<HTMLTextAreaElement | null>(null);
 
     const setRef = (el: HTMLTextAreaElement | null) => {
@@ -575,9 +632,36 @@ export const OrangeTextArea = React.forwardRef<HTMLTextAreaElement, OrangeTextAr
 
     useLayoutEffect(() => {
       const el = localRef.current;
-      if (!el || !autoResize) return;
-      el.style.height = 'auto';
-      el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
+      if (!el) return;
+      if (!autoResize) {
+        el.style.height = '';
+        return;
+      }
+      const resize = () => {
+        el.style.height = 'auto';
+        el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
+      };
+      resize();
+      if (typeof ResizeObserver === 'undefined') return;
+      let rafId: number | null = null;
+      const ro = new ResizeObserver(() => {
+        if (typeof requestAnimationFrame !== 'function') {
+          resize();
+          return;
+        }
+        if (rafId !== null) return;
+        rafId = requestAnimationFrame(() => {
+          rafId = null;
+          resize();
+        });
+      });
+      ro.observe(el);
+      return () => {
+        ro.disconnect();
+        if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(rafId);
+        }
+      };
     }, [value, autoResize]);
 
     const showFooter = Boolean(error) || maxLength !== undefined;
@@ -599,15 +683,15 @@ export const OrangeTextArea = React.forwardRef<HTMLTextAreaElement, OrangeTextAr
           maxLength={maxLength}
           disabled={disabled}
           value={value ?? ''}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errorId : undefined}
+          aria-invalid={error ? true : ariaInvalid}
+          aria-describedby={describedBy}
           onChange={(e) => onChange(e.target.value)}
           className={cn(
             'w-full resize-none rounded-[12px] border bg-[var(--orange-input-surface)] px-3 py-2.5 text-[14px] leading-[1.55] text-[var(--orange-text-primary)] placeholder:text-[var(--orange-text-hint)] focus-visible:outline-none',
             'disabled:cursor-not-allowed disabled:opacity-45',
             error
-              ? 'border-[var(--orange-destructive)]'
-              : 'border-transparent focus:border-[var(--orange-primary)]',
+              ? 'border-[var(--orange-destructive)] focus:ring-2 focus:ring-[var(--orange-destructive)]/25'
+              : 'border-transparent focus:border-[var(--orange-primary)] focus:ring-2 focus:ring-[var(--orange-primary)]/20',
           )}
           {...props}
         />

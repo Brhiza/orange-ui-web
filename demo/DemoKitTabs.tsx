@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Archive, Copy, Share2, Trash2 } from 'lucide-react';
 import {
   OrangeActionSheet,
+  OrangeAdaptiveColumns,
   OrangeAudioPlayerBar,
   OrangeAvatar,
   OrangeAvatarGroup,
@@ -166,7 +167,7 @@ export function ListFlowPanel() {
         <OrangeListItem
           overline="示例项目"
           title="组件库主分支"
-          subtitle="构建通过 · 含 80+ 跨端组件"
+          subtitle="构建通过 · 含 100+ 跨端组件"
           metaText="刚刚"
           badgeCount={2}
           selected={selectedId === 'item-1'}
@@ -246,7 +247,7 @@ export function ChartsPanel() {
         unit="%"
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <OrangeAdaptiveColumns alignToHinge compactColumns={1} foldColumns={2} desktopColumns={2} ultrawideColumns={2}>
         <OrangeDonutChart
           centerValue="92%"
           centerLabel="总可用率"
@@ -257,11 +258,11 @@ export function ChartsPanel() {
           ]}
         />
         <OrangeGauge value={78} label="负载健康度" tone="success" />
-      </div>
+      </OrangeAdaptiveColumns>
 
       <OrangeMetricRing
         rings={[
-          { id: 'r1', label: '组件覆盖', value: 80, max: 85, color: '#0F77FF' },
+          { id: 'r1', label: '组件覆盖', value: 100, max: 100, color: '#0F77FF' },
           { id: 'r2', label: '全量单测', value: 100, max: 100, color: '#10A86B', unit: '%' },
           { id: 'r3', label: '深色适配', value: 100, max: 100, color: '#FF6A1A', unit: '%' },
         ]}

@@ -319,6 +319,13 @@ export function useFoldSafeOverlay(options?: UseFoldSafeOverlayOptions): OrangeF
     };
   }, [shouldProject, simViewportRef, win.width, win.height, win.posture]);
 
+  // Parent ref attaches after child layout effects on same-commit mount; re-read once post-commit
+  useEffect(() => {
+    if (!shouldProject || !simViewportRef) return;
+    const next = readViewportRect(simViewportRef.current);
+    setFrameRect((prev) => (areRectsEqual(prev, next) ? prev : next));
+  }, [shouldProject, simViewportRef, win.width, win.height, win.posture]);
+
   return useMemo(() => {
     if (!enabled) {
       return { ...FULL_LAYOUT, availWidth: win.width, availHeight: win.height };
@@ -357,7 +364,7 @@ export function useFoldCollisionPadding(
 
   const shouldMeasure = open && win.hinge.isSeparating && strategy !== 'span';
 
-  useIsomorphicLayoutEffect(() => {
+  const measureCollisionAnchor = () => {
     if (!shouldMeasure) {
       return;
     }
@@ -369,18 +376,36 @@ export function useFoldCollisionPadding(
       return;
     }
     const elRect = readViewportRect(triggerRef.current);
-    if (elRect) {
-      setMeasuredAnchor({
-        x: elRect.left + elRect.width / 2,
-        y: elRect.top + elRect.height / 2,
-      });
-    } else if (nextFrame) {
-      setMeasuredAnchor({
-        x: nextFrame.left + nextFrame.width / 2,
-        y: nextFrame.top + nextFrame.height / 2,
-      });
+    const nextAnchor = elRect
+      ? { x: elRect.left + elRect.width / 2, y: elRect.top + elRect.height / 2 }
+      : nextFrame
+        ? { x: nextFrame.left + nextFrame.width / 2, y: nextFrame.top + nextFrame.height / 2 }
+        : null;
+    if (nextAnchor) {
+      setMeasuredAnchor((prev) =>
+        prev &&
+        Math.round(prev.x) === Math.round(nextAnchor.x) &&
+        Math.round(prev.y) === Math.round(nextAnchor.y)
+          ? prev
+          : nextAnchor,
+      );
     }
-  }, [
+  };
+
+  useIsomorphicLayoutEffect(measureCollisionAnchor, [
+    shouldMeasure,
+    win.isSimulated,
+    win.posture,
+    win.width,
+    win.height,
+    simViewportRef,
+    explicitX,
+    explicitY,
+    triggerRef,
+  ]);
+
+  // Parent ref attaches after child layout effects on same-commit mount; re-read once post-commit
+  useEffect(measureCollisionAnchor, [
     shouldMeasure,
     win.isSimulated,
     win.posture,

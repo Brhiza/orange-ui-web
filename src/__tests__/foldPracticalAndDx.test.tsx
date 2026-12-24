@@ -1,14 +1,19 @@
 // @vitest-environment happy-dom
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   OrangeActionSheet,
+  OrangeAdaptiveColumns,
   OrangeAdaptiveScaffold,
   OrangeCalendar,
+  OrangeCenteredContent,
+  OrangeCheckbox,
+  OrangeColorPicker,
   OrangeCommandPalette,
   OrangeDataTable,
+  OrangeDatePicker,
   OrangeDialog,
   OrangeField,
   OrangeFoldSimulationProvider,
@@ -17,14 +22,20 @@ import {
   OrangeMediaGrid,
   OrangeSegmentedTabs,
   OrangeSheet,
+  OrangeTagInput,
   OrangeTextField,
   OrangeThemeProvider,
+  OrangeThreePaneLayout,
+  OrangeToastProvider,
   OrangeTwoPaneLayout,
   classifyOrangeWindow,
   deriveFoldStateFromSegments,
   resolveFoldOverlayLayout,
+  useFoldCollisionPadding,
   useOrangeHotkeys,
   useOrangeMasterDetail,
+  useOrangeToast,
+  useOrangeTwoPaneContext,
 } from '../index';
 
 function patchDialogApi() {
@@ -375,5 +386,353 @@ describe('practical foldable UX & DX upgrades', () => {
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
     fireEvent.keyDown(window, { key: 'k', metaKey: true });
     expect(hotkeySpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps {detail} mounted via portal across breakpoints in compactDetailMode="sheet" and persists resizable width per persistKey', () => {
+    patchDialogApi();
+    localStorage.clear();
+    let detailMounts = 0;
+    function DetailProbe() {
+      const ctx = useOrangeTwoPaneContext();
+      useEffect(() => {
+        detailMounts += 1;
+      }, []);
+      return <div data-testid="detail-probe" data-single={String(ctx?.isSinglePane)}>详情保活</div>;
+    }
+
+    const { rerender, getByRole, getByTestId } = render(
+      <OrangeFoldSimulationProvider simulation={{ width: 960, height: 800, posture: 'flat' }}>
+        <OrangeTwoPaneLayout
+          compactDetailMode="sheet"
+          detailSheetTitle="自定义详情"
+          resizable
+          persistKey="tp-a"
+          defaultPrimaryWidth={300}
+          primary={<div>主栏</div>}
+          detail={<DetailProbe />}
+        />
+      </OrangeFoldSimulationProvider>,
+    );
+    expect(detailMounts).toBe(1);
+    expect(getByTestId('detail-probe').getAttribute('data-single')).toBe('false');
+
+    const sep = getByRole('separator');
+    const before = Number(sep.getAttribute('aria-valuenow'));
+    fireEvent.keyDown(sep, { key: 'ArrowRight' });
+    const after = Number(sep.getAttribute('aria-valuenow'));
+    expect(after).toBeGreaterThan(before);
+    expect(localStorage.getItem('orange-ui:two-pane:tp-a')).toBe(String(after));
+
+    // Switch to uncached persistKey -> resets back to defaultPrimaryWidth
+    rerender(
+      <OrangeFoldSimulationProvider simulation={{ width: 960, height: 800, posture: 'flat' }}>
+        <OrangeTwoPaneLayout
+          compactDetailMode="sheet"
+          detailSheetTitle="自定义详情"
+          resizable
+          persistKey="tp-b"
+          defaultPrimaryWidth={300}
+          primary={<div>主栏</div>}
+          detail={<DetailProbe />}
+        />
+      </OrangeFoldSimulationProvider>,
+    );
+    expect(Number(getByRole('separator').getAttribute('aria-valuenow'))).toBe(300);
+
+    // Fold to phone 390px -> detail portal moves into sheet without unmounting
+    rerender(
+      <OrangeFoldSimulationProvider simulation={{ width: 390, height: 844, posture: 'flat' }}>
+        <OrangeTwoPaneLayout
+          compactDetailMode="sheet"
+          detailSheetTitle="自定义详情"
+          activePane="detail"
+          resizable
+          persistKey="tp-b"
+          defaultPrimaryWidth={300}
+          primary={<div>主栏</div>}
+          detail={<DetailProbe />}
+        />
+      </OrangeFoldSimulationProvider>,
+    );
+    expect(detailMounts).toBe(1);
+    expect(getByTestId('detail-probe').getAttribute('data-single')).toBe('true');
+  });
+
+  it('aligns OrangeAdaptiveColumns and OrangeCenteredContent to book hinge and keeps OrangeThreePaneLayout inspector mounted', () => {
+    patchDialogApi();
+    const cols = render(
+      <OrangeFoldSimulationProvider simulation={{ width: 841, height: 900, posture: 'book', hingeSize: 24 }}>
+        <OrangeAdaptiveColumns alignToHinge compactColumns={1} foldColumns={2} desktopColumns={3}>
+          <div>A</div>
+          <div>B</div>
+        </OrangeAdaptiveColumns>
+        <OrangeCenteredContent maxWidth={500} avoidHingeOnBook="end">
+          <div>设置正文</div>
+        </OrangeCenteredContent>
+      </OrangeFoldSimulationProvider>,
+    );
+    const gridEl = cols.getByText('A').parentElement!;
+    expect(gridEl.style.columnGap).toBe('24px');
+    const centeredWrapper = cols.getByText('设置正文').parentElement!.parentElement!;
+    expect(centeredWrapper.style.paddingLeft).toBe('432px');
+    cols.unmount();
+
+    let inspectorMounts = 0;
+    function InspectorProbe() {
+      useEffect(() => {
+        inspectorMounts += 1;
+      }, []);
+      return <div data-testid="inspector-probe">检查器</div>;
+    }
+
+    const tp = render(
+      <OrangeFoldSimulationProvider simulation={{ width: 1500, height: 860, posture: 'flat' }}>
+        <OrangeThreePaneLayout
+          inspectorOpen
+          minThreePaneWidth={1160}
+          collapsiblePrimary
+          detailSheetTitle="详情抽屉"
+          primary={<div>主栏</div>}
+          detail={<div>正文</div>}
+          inspector={<InspectorProbe />}
+        />
+      </OrangeFoldSimulationProvider>,
+    );
+    expect(inspectorMounts).toBe(1);
+    tp.rerender(
+      <OrangeFoldSimulationProvider simulation={{ width: 960, height: 860, posture: 'flat' }}>
+        <OrangeThreePaneLayout
+          inspectorOpen
+          minThreePaneWidth={1160}
+          collapsiblePrimary
+          detailSheetTitle="详情抽屉"
+          primary={<div>主栏</div>}
+          detail={<div>正文</div>}
+          inspector={<InspectorProbe />}
+        />
+      </OrangeFoldSimulationProvider>,
+    );
+    expect(inspectorMounts).toBe(1);
+  });
+
+  it('guards OrangeDataTable manualPagination loading, aligns stickyFirstColumn left-12, and hides non-priority cols in compact scroll mode', () => {
+    const onPageChange = vi.fn();
+    const rows = [{ id: '1', name: 'node-a', region: '华东', ms: 12 }];
+    const loadingView = render(
+      <OrangeFoldSimulationProvider simulation={{ width: 390, height: 844, posture: 'flat' }}>
+        <OrangeDataTable
+          data={rows}
+          rowKey={(r) => r.id}
+          loading
+          pagination
+          manualPagination
+          page={3}
+          totalItems={0}
+          onPageChange={onPageChange}
+          mobileMode="scroll"
+          stickyFirstColumn
+          selectable
+          columns={[
+            { key: 'name', header: '节点', priority: 1 },
+            { key: 'region', header: '区域', priority: 2 },
+            { key: 'ms', header: '延迟', priority: 1 },
+          ]}
+        />
+      </OrangeFoldSimulationProvider>,
+    );
+    expect(onPageChange).not.toHaveBeenCalled();
+    loadingView.unmount();
+
+    const loadedView = render(
+      <OrangeFoldSimulationProvider simulation={{ width: 390, height: 844, posture: 'flat' }}>
+        <OrangeDataTable
+          data={rows}
+          rowKey={(r) => r.id}
+          pagination
+          manualPagination
+          page={1}
+          totalItems={1}
+          mobileMode="scroll"
+          stickyFirstColumn
+          selectable
+          columns={[
+            { key: 'name', header: '节点', priority: 1 },
+            { key: 'region', header: '区域', priority: 2 },
+            { key: 'ms', header: '延迟', priority: 1 },
+          ]}
+        />
+      </OrangeFoldSimulationProvider>,
+    );
+    expect(loadedView.queryByText('区域')).toBeNull();
+    const headerCells = Array.from(loadedView.container.querySelectorAll('thead th'));
+    expect(headerCells[0]?.className).toContain('w-12');
+    expect(headerCells[1]?.className).toContain('left-12');
+  });
+
+  it('projects useFoldCollisionPadding through viewportRef and places book auto Toast at top-center', () => {
+    let paddingResult: unknown = null;
+    function Inner() {
+      const triggerRef = useRef<HTMLButtonElement | null>(null);
+      paddingResult = useFoldCollisionPadding(triggerRef, true, 'auto', 12, { x: 260, y: 200 });
+      return <button ref={triggerRef} type="button">触发</button>;
+    }
+    function Probe() {
+      const frameRef = useRef<HTMLDivElement | null>(null);
+      return (
+        <OrangeFoldSimulationProvider
+          simulation={{ width: 841, height: 900, posture: 'book', hingeSize: 24 }}
+          viewportRef={frameRef}
+        >
+          <div ref={frameRef}>
+            <Inner />
+          </div>
+        </OrangeFoldSimulationProvider>
+      );
+    }
+    const prevInnerW = window.innerWidth;
+    const prevInnerH = window.innerHeight;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1200 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 180,
+      top: 0,
+      right: 1021,
+      bottom: 900,
+      width: 841,
+      height: 900,
+      x: 180,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    const p = render(<Probe />);
+    // Click at x=260 inside frame [180..1021] lands in left segment [180..588] -> right padding avoids crease
+    expect(paddingResult).toEqual({
+      top: 12,
+      right: 1200 - 588 + 12,
+      bottom: 12,
+      left: 180 + 12,
+    });
+    p.unmount();
+
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: prevInnerW });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: prevInnerH });
+
+    function ToastTrigger() {
+      const { showToast } = useOrangeToast();
+      useEffect(() => {
+        showToast('书本通知');
+      }, [showToast]);
+      return null;
+    }
+    const tv = render(
+      <OrangeFoldSimulationProvider simulation={{ width: 841, height: 900, posture: 'book', hingeSize: 24 }}>
+        <OrangeToastProvider placement="auto">
+          <ToastTrigger />
+        </OrangeToastProvider>
+      </OrangeFoldSimulationProvider>,
+    );
+    const layer = tv.getByRole('region', { name: '通知提示' });
+    expect(layer.getAttribute('data-placement')).toBe('top-center');
+  });
+
+  it('fixes TagInput required with existing tags, resets uncontrolled controls on form.reset(), and hardens DatePicker/Calendar/ActionSheet/CommandPalette', () => {
+    patchDialogApi();
+    const { container, getByLabelText, getByRole } = render(
+      <form data-testid="reset-form">
+        <OrangeField label="标签组" required>
+          <OrangeTagInput name="tags" defaultTags={['alpha']} />
+        </OrangeField>
+        <OrangeField label="服务名">
+          <OrangeTextField name="svc" defaultValue="init-svc" />
+        </OrangeField>
+        <OrangeCheckbox name="tri" defaultChecked="indeterminate" label="半选项" />
+        <OrangeSegmentedTabs
+          name="mode"
+          defaultValue="b"
+          options={[
+            { value: 'a', label: 'A', disabled: true },
+            { value: 'b', label: 'B' },
+            { value: 'c', label: 'C' },
+          ]}
+        />
+        <OrangeDatePicker name="dt" defaultValue="2026-12-10" />
+        <OrangeColorPicker name="color" defaultValue="#0F77FF" />
+      </form>,
+    );
+    const tagInput = getByLabelText(/标签组/) as HTMLInputElement;
+    expect(tagInput.required).toBe(false);
+
+    const svcInput = getByLabelText('服务名') as HTMLInputElement;
+    fireEvent.change(svcInput, { target: { value: 'changed' } });
+    expect(svcInput.value).toBe('changed');
+
+    const checkbox = getByRole('checkbox', { name: '半选项' });
+    fireEvent.click(checkbox);
+    expect(checkbox.getAttribute('data-state')).not.toBe('indeterminate');
+
+    const segC = getByRole('tab', { name: 'C' });
+    fireEvent.click(segC);
+    expect(segC.getAttribute('aria-selected')).toBe('true');
+
+    const hexInput = container.querySelector('input[aria-label="HEX 色值"]') as HTMLInputElement;
+    fireEvent.change(hexInput, { target: { value: '#123456' } });
+
+    const form = container.querySelector('form')!;
+    act(() => {
+      form.reset();
+    });
+    expect(svcInput.value).toBe('init-svc');
+    expect(checkbox.getAttribute('data-state')).toBe('indeterminate');
+    expect(getByRole('tab', { name: 'B' }).getAttribute('aria-selected')).toBe('true');
+    expect(hexInput.value.toUpperCase()).toBe('#0F77FF');
+
+    // Dual-month Calendar emits single tabIndex=0 and skips highlighting outside-month gray cells
+    const cal = render(
+      <OrangeCalendar
+        mode="single"
+        months={2}
+        value="2026-12-01"
+        onChange={() => {}}
+      />,
+    );
+    expect(cal.getAllByRole('grid').length).toBe(2);
+    const tabbable = Array.from(cal.container.querySelectorAll('[role="gridcell"][tabindex="0"], [role="gridcell"] button[tabindex="0"]'));
+    expect(tabbable.length).toBe(1);
+    const selectedCells = cal.container.querySelectorAll('[aria-selected="true"]');
+    expect(selectedCells.length).toBe(1);
+    cal.unmount();
+
+    // DatePicker tabletop merges custom onClick and respects field invalid border
+    const customClick = vi.fn();
+    const dp = render(
+      <OrangeFoldSimulationProvider simulation={{ width: 900, height: 841, posture: 'tabletop', hingeSize: 24 }}>
+        <OrangeField label="日期" error="必选">
+          <OrangeDatePicker onClick={customClick} />
+        </OrangeField>
+      </OrangeFoldSimulationProvider>,
+    );
+    const dpBtn = dp.getByLabelText('日期');
+    expect(dpBtn.className).toContain('--orange-destructive');
+    fireEvent.click(dpBtn);
+    expect(customClick).toHaveBeenCalledTimes(1);
+    dp.unmount();
+
+    // CommandPalette uses CSS var --orange-dialog-max-w & tightens marginTop on tabletop; ActionSheet has flex-1 list
+    const overlay = render(
+      <OrangeFoldSimulationProvider simulation={{ width: 900, height: 841, posture: 'tabletop', hingeSize: 24 }}>
+        <OrangeCommandPalette open onOpenChange={() => {}} items={[{ id: '1', label: '测试命令', onSelect: () => {} }]} />
+        <OrangeActionSheet open onOpenChange={() => {}} actions={[{ id: 'a', label: '选项', onSelect: () => {} }]} />
+      </OrangeFoldSimulationProvider>,
+    );
+    const paletteDlg = overlay.container.querySelector('dialog.orange-command-palette') as HTMLElement;
+    expect(paletteDlg.className).not.toContain('max-w-[520px]');
+    expect(paletteDlg.style.getPropertyValue('--orange-dialog-max-w')).toBe('520px');
+    expect(paletteDlg.style.marginTop).toBe('16px');
+    const actionSheetDlg = overlay.container.querySelector('dialog.orange-action-sheet') as HTMLElement;
+    const actionList = actionSheetDlg.querySelector('.overflow-y-auto') as HTMLElement | null;
+    expect(actionList).not.toBeNull();
+    expect(actionList?.className).toContain('min-h-0');
+    expect(actionList?.className).toContain('flex-1');
   });
 });

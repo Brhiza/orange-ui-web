@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   Activity,
   Bot,
@@ -119,23 +119,28 @@ const FOLD_PRESETS: Record<ViewportPreset, { label: string; sim: OrangeFoldSimul
   phone: { label: '外屏 390', sim: { width: 390, height: 844, posture: 'flat' } },
   fold: { label: 'Fold6 841', sim: { width: 841, height: 900, posture: 'flat' } },
   book: { label: '书本半折', sim: { width: 841, height: 900, posture: 'book', hingeSize: 24 } },
-  tabletop: { label: '悬停半折', sim: { width: 841, height: 900, posture: 'tabletop', hingeSize: 24 } },
+  tabletop: { label: '悬停半折', sim: { width: 900, height: 841, posture: 'tabletop', hingeSize: 24 } },
   desktop: { label: '桌面 1180', sim: { width: 1180, height: 820, posture: 'flat' } },
   ultrawide: { label: '超宽 1600', sim: { width: 1600, height: 860, posture: 'flat' } },
 };
 
-function DemoWorkspace({
+function DemoWorkspaceInner({
   lang,
   onToggleLang,
+  viewport,
+  setViewport,
+  simFrameRef,
 }: {
   lang: 'zh' | 'en';
   onToggleLang: () => void;
+  viewport: ViewportPreset;
+  setViewport: (next: ViewportPreset) => void;
+  simFrameRef: React.RefObject<HTMLDivElement | null>;
 }) {
   const { resolvedDark, setMode, navStyle, setNavStyle, setSeedColor } = useOrangeTheme();
   const { showToast } = useOrangeToast();
   const runtime = useOrangeRuntime();
   const [tab, setTab] = useState('overview');
-  const [viewport, setViewport] = useState<ViewportPreset>('auto');
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   const activeSim = FOLD_PRESETS[viewport].sim;
@@ -185,10 +190,10 @@ function DemoWorkspace({
   );
 
   const frameStyle = activeSim?.width ? { width: `${activeSim.width}px` } : { width: '100%' };
+  const isSimCompactPhone = activeSim?.width !== undefined && activeSim.width < 600;
 
   return (
-    <OrangeFoldSimulationProvider simulation={activeSim}>
-      <div className="flex h-[100dvh] flex-col overflow-hidden bg-[var(--orange-page-bg)]">
+    <div className="flex h-[100dvh] flex-col overflow-hidden bg-[var(--orange-page-bg)]">
         <OrangeWindowTitleBar
           title="Orange UI Web"
           platform="auto"
@@ -253,6 +258,7 @@ function DemoWorkspace({
           }`}
         >
           <div
+            ref={simFrameRef}
             style={frameStyle}
             className={
               activeSim !== null
@@ -281,7 +287,11 @@ function DemoWorkspace({
                 </OrangeHotCornerButton>
               }
             >
-              <div className="mx-auto w-full max-w-[1440px] p-4 sm:p-6">
+              <div
+                className={`${tab === 'workbench' ? 'w-full' : 'mx-auto w-full max-w-[1440px]'} ${
+                  tab === 'ai' ? 'flex h-full min-h-0 flex-col' : ''
+                } ${isSimCompactPhone ? 'p-4' : 'p-4 sm:p-6'}`}
+              >
                 {tab === 'overview' && <OverviewTab />}
                 {tab === 'ops' && <OpsTab />}
                 {tab === 'ai' && <AiTab />}
@@ -295,6 +305,31 @@ function DemoWorkspace({
 
         <OrangeCommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} items={commands} />
       </div>
+  );
+}
+
+function DemoWorkspace({
+  lang,
+  onToggleLang,
+}: {
+  lang: 'zh' | 'en';
+  onToggleLang: () => void;
+}) {
+  const [viewport, setViewport] = useState<ViewportPreset>('auto');
+  const simFrameRef = useRef<HTMLDivElement | null>(null);
+  const activeSim = FOLD_PRESETS[viewport].sim;
+
+  return (
+    <OrangeFoldSimulationProvider simulation={activeSim} viewportRef={simFrameRef}>
+      <OrangeToastProvider>
+        <DemoWorkspaceInner
+          lang={lang}
+          onToggleLang={onToggleLang}
+          viewport={viewport}
+          setViewport={setViewport}
+          simFrameRef={simFrameRef}
+        />
+      </OrangeToastProvider>
     </OrangeFoldSimulationProvider>
   );
 }
@@ -305,9 +340,7 @@ export default function App() {
     <OrangeThemeProvider defaultMode="system" defaultSeedColor="#FF6A1A">
       <OrangeLocaleProvider locale={lang === 'en' ? EN_DEMO_LOCALE : undefined}>
         <OrangeTooltipProvider>
-          <OrangeToastProvider>
-            <DemoWorkspace lang={lang} onToggleLang={() => setLang((v) => (v === 'zh' ? 'en' : 'zh'))} />
-          </OrangeToastProvider>
+          <DemoWorkspace lang={lang} onToggleLang={() => setLang((v) => (v === 'zh' ? 'en' : 'zh'))} />
         </OrangeTooltipProvider>
       </OrangeLocaleProvider>
     </OrangeThemeProvider>

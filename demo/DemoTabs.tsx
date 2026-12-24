@@ -132,7 +132,7 @@ export function OverviewTab() {
             <span>QPS 趋势</span>
             <span className="text-[var(--orange-primary)]">+18%</span>
           </div>
-          <OrangeSparkline data={[22, 34, 29, 46, 41, 63, 74]} width={160} height={38} />
+          <OrangeSparkline data={[22, 34, 29, 46, 41, 63, 74]} width={160} height={38} className="w-full" />
         </OrangeCard>
       </OrangeAdaptiveColumns>
 
@@ -500,7 +500,7 @@ export function SettingsTab() {
   const [quality, setQuality] = useState('balanced');
 
   return (
-    <OrangeCenteredContent maxWidth={640}>
+    <OrangeCenteredContent maxWidth={640} avoidHingeOnBook="end">
       <div className="flex flex-col gap-5">
         <OrangePreferenceGroup title="主题与色彩" footer="支持预设或下方自定义种子色实时联动。">
           <OrangePreferenceSwitch title="纯黑 OLED 深色" checked={resolvedDark} onCheckedChange={(v) => setMode(v ? 'dark' : 'light')} />

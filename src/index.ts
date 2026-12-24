@@ -37,6 +37,7 @@ export {
   classifyOrangeWindow,
   deriveFoldStateFromSegments,
   useOrangeFoldSimulation,
+  useOrangeFoldSimulationViewport,
   useOrangeWindow,
   type ClassifyOrangeWindowOptions,
   type OrangeFoldPosture,
@@ -115,7 +116,14 @@ export {
 
 export {
   OrangeTwoPaneLayout,
+  projectHingeToContainer,
+  useOrangeTwoPaneContext,
+  type OrangeContainerBox,
+  type OrangeTwoPaneActivePane,
+  type OrangeTwoPaneCompactDetailMode,
+  type OrangeTwoPaneContextValue,
   type OrangeTwoPaneLayoutProps,
+  type OrangeTwoPaneSplitBehavior,
 } from './navigation/OrangeTwoPaneLayout.js';
 
 export {
@@ -130,6 +138,7 @@ export {
 
 export {
   OrangeFoldStageLayout,
+  type OrangeFoldStageHeightMode,
   type OrangeFoldStageLayoutProps,
 } from './navigation/OrangeFoldStageLayout.js';
 
@@ -226,6 +235,8 @@ export {
 export {
   OrangePortalProvider,
   useOrangePortalContainer,
+  type OrangePortalContainer,
+  type OrangePortalProviderProps,
 } from './components/OrangePortalContext.js';
 
 export {
@@ -242,6 +253,7 @@ export {
 
 export {
   useControllableState,
+  useFormReset,
   type UseControllableStateOptions,
 } from './components/useControllableState.js';
 
@@ -266,6 +278,7 @@ export {
   type OrangeToastItem,
   type OrangeToastOptions,
   type OrangeToastPlacement,
+  type OrangeToastProviderProps,
   type OrangeToastTone,
 } from './components/OrangeToast.js';
 
@@ -282,6 +295,7 @@ export {
   type OrangeEmptyStateProps,
   type OrangeProgressProps,
   type OrangeSemanticTone,
+  type OrangeSkeletonCardProps,
   type OrangeStatusDotProps,
   type OrangeTagProps,
 } from './components/OrangeFeedback.js';
@@ -303,6 +317,8 @@ export {
   type OrangeKeyValueRowProps,
   type OrangePaginationProps,
   type OrangePaginationToken,
+  type OrangeSortDirection,
+  type OrangeSortState,
   type PaginateResult,
 } from './components/OrangeDataDisplay.js';
 

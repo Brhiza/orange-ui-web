@@ -17,17 +17,16 @@ import {
   OrangeImageViewer,
   OrangeKeyValueRow,
   OrangeMediaGrid,
-  OrangePagination,
   OrangeStatusDot,
   OrangeTag,
   OrangeThreePaneLayout,
   OrangeTreeView,
   OrangeTypingIndicator,
   formatShortcut,
-  paginateItems,
   useOrangeMasterDetail,
   useOrangeRuntime,
   useOrangeToast,
+  useOrangeTwoPaneContext,
   useOrangeWindow,
   type OrangeColumnDef,
   type OrangeMediaItem,
@@ -65,8 +64,6 @@ export function OpsTab() {
 
   const activeFilter = filter[0] ?? 'all';
   const filteredRows = NODES.filter((n) => activeFilter === 'all' || n.status === activeFilter);
-  const paged = paginateItems(filteredRows, page, OPS_PAGE_SIZE);
-  const rows = paged.items;
   const onlineCount = NODES.filter((n) => n.status === 'online').length;
   const warnCount = NODES.filter((n) => n.status === 'warn').length;
   const downCount = NODES.filter((n) => n.status === 'down').length;
@@ -107,8 +104,13 @@ export function OpsTab() {
         <OrangeFilterBar
           selectedIds={filter}
           onChange={(next) => {
+            const nextFilter = next[0] ?? 'all';
+            const allowedIds = new Set(
+              NODES.filter((n) => nextFilter === 'all' || n.status === nextFilter).map((n) => n.id),
+            );
             setFilter(next);
             setPage(1);
+            setSelectedKeys((prev) => prev.filter((id) => allowedIds.has(id)));
           }}
           options={[
             { id: 'all', label: '全部', count: NODES.length },
@@ -117,19 +119,18 @@ export function OpsTab() {
             { id: 'down', label: '离线', count: downCount },
           ]}
         />
-        <OrangePagination
-          page={paged.page}
-          totalPages={paged.totalPages}
-          onPageChange={setPage}
-        />
       </div>
 
       <OrangeDataTable
-        data={rows}
+        data={filteredRows}
         columns={columns}
         rowKey={(r) => r.id}
         selectable
         stickyFirstColumn
+        pagination
+        page={page}
+        pageSize={OPS_PAGE_SIZE}
+        onPageChange={setPage}
         selectedRowKeys={selectedKeys}
         onSelectedRowKeysChange={setSelectedKeys}
         onRowClick={(r) => showToast(`已选中 ${r.name}`)}
@@ -223,6 +224,7 @@ export function AiTab() {
   return (
     <OrangeFoldStageLayout
       className="mx-auto max-w-[920px]"
+      heightMode="fill"
       flatControlsPlacement="bottom"
       desktopControlsPlacement="bottom"
       showHingeGuide
@@ -305,6 +307,16 @@ const MEDIA_ITEMS: OrangeMediaItem[] = [
   { id: 'p4', src: svgThumb('超宽三栏', '#E68A00', '#FF6A1A'), caption: '超宽三栏' },
 ];
 
+function WorkbenchDetailBackButton({ onBack }: { onBack: () => void }) {
+  const twoPane = useOrangeTwoPaneContext();
+  if (!twoPane?.isSinglePane) return null;
+  return (
+    <OrangeButton size="xs" variant="secondary" onClick={onBack}>
+      返回列表
+    </OrangeButton>
+  );
+}
+
 export function WorkbenchTab({ onOpenPalette }: { onOpenPalette: () => void }) {
   const { showToast } = useOrangeToast();
   const win = useOrangeWindow();
@@ -312,12 +324,6 @@ export function WorkbenchTab({ onOpenPalette }: { onOpenPalette: () => void }) {
   const md = useOrangeMasterDetail<string>({ initialSelectedId: 'fold' });
   const selectedId = md.selectedId ?? 'fold';
   const [inspectorOpen, setInspectorOpen] = useState(() => win.useThreePaneLayout);
-
-  useEffect(() => {
-    if (win.useThreePaneLayout) {
-      setInspectorOpen(true);
-    }
-  }, [win.useThreePaneLayout]);
   const [viewerOpen, setViewerOpen] = useState(false);
   const [viewerIndex, setViewerIndex] = useState(0);
   const [files, setFiles] = useState([
@@ -331,6 +337,9 @@ export function WorkbenchTab({ onOpenPalette }: { onOpenPalette: () => void }) {
         inspectorOpen={inspectorOpen}
         onInspectorOpenChange={setInspectorOpen}
         inspectorTitle="属性检查器"
+        collapsiblePrimary
+        resizable
+        persistKey="demo-workbench"
         showDetailOnCompact={md.activePane === 'detail'}
         primary={
           <OrangeCard className="p-2.5">
@@ -354,11 +363,7 @@ export function WorkbenchTab({ onOpenPalette }: { onOpenPalette: () => void }) {
             <div className="flex flex-col gap-3">
               <OrangeCard className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  {win.width < 654 && (
-                    <OrangeButton size="xs" variant="secondary" onClick={md.backToList}>
-                      返回列表
-                    </OrangeButton>
-                  )}
+                  <WorkbenchDetailBackButton onBack={md.backToList} />
                   <Activity className="h-4 w-4 text-[var(--orange-primary)]" />
                   <span className="text-[15px] font-semibold">{selectedId}</span>
                 </div>

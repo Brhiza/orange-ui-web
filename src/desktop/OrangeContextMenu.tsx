@@ -201,11 +201,6 @@ export function OrangeContextMenu({
       onSelect: () => item.onSelect?.(),
     }));
 
-  // anchorPoint is introduced on the parallel overlays branch; pass through cleanly without breaking isolated typecheck
-  const actionSheetAnchorProps = longPressAnchor
-    ? ({ anchorPoint: longPressAnchor } as Record<string, unknown>)
-    : undefined;
-
   return (
     <>
       <ContextMenu.Root onOpenChange={setMenuOpen}>
@@ -280,7 +275,7 @@ export function OrangeContextMenu({
           }}
           title={resolvedMobileTitle}
           actions={sheetActions}
-          {...actionSheetAnchorProps}
+          anchorPoint={longPressAnchor}
         />
       )}
     </>

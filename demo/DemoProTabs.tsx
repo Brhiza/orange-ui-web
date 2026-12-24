@@ -12,6 +12,8 @@ import {
   OrangeFileDropzone,
   OrangeFileTile,
   OrangeFilterBar,
+  OrangeFloatingToolbar,
+  OrangeFoldStageLayout,
   OrangeImageViewer,
   OrangeKeyValueRow,
   OrangeMediaGrid,
@@ -23,6 +25,7 @@ import {
   OrangeTypingIndicator,
   formatShortcut,
   paginateItems,
+  useOrangeMasterDetail,
   useOrangeRuntime,
   useOrangeToast,
   useOrangeWindow,
@@ -58,6 +61,7 @@ export function OpsTab() {
   const { showToast } = useOrangeToast();
   const [filter, setFilter] = useState<string[]>(['all']);
   const [page, setPage] = useState(1);
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
 
   const activeFilter = filter[0] ?? 'all';
   const filteredRows = NODES.filter((n) => activeFilter === 'all' || n.status === activeFilter);
@@ -68,11 +72,12 @@ export function OpsTab() {
   const downCount = NODES.filter((n) => n.status === 'down').length;
 
   const columns: OrangeColumnDef<NodeRow>[] = [
-    { key: 'name', header: '节点', sortable: true },
-    { key: 'region', header: '区域', sortable: true },
+    { key: 'name', header: '节点', sortable: true, priority: 1 },
+    { key: 'region', header: '区域', sortable: true, priority: 3 },
     {
       key: 'status',
       header: '状态',
+      priority: 2,
       render: (r) => (
         <OrangeStatusDot
           tone={r.status === 'online' ? 'success' : r.status === 'warn' ? 'warning' : 'destructive'}
@@ -85,6 +90,7 @@ export function OpsTab() {
       key: 'latency',
       header: '延迟',
       align: 'right',
+      priority: 1,
       sortable: true,
       sortValue: (r) => r.latency,
       render: (r) => (
@@ -122,8 +128,38 @@ export function OpsTab() {
         data={rows}
         columns={columns}
         rowKey={(r) => r.id}
+        selectable
+        stickyFirstColumn
+        selectedRowKeys={selectedKeys}
+        onSelectedRowKeysChange={setSelectedKeys}
         onRowClick={(r) => showToast(`已选中 ${r.name}`)}
       />
+
+      {selectedKeys.length > 0 && (
+        <OrangeFloatingToolbar
+          docked
+          selectedCount={selectedKeys.length}
+          onClose={() => setSelectedKeys([])}
+          actions={[
+            {
+              id: 'ping',
+              label: '批量巡检',
+              icon: <RefreshCw className="h-3.5 w-3.5" />,
+              onClick: () => showToast(`已巡检 ${selectedKeys.length} 个节点`, 'success'),
+            },
+            {
+              id: 'restart',
+              label: '重启',
+              destructive: true,
+              icon: <Trash2 className="h-3.5 w-3.5" />,
+              onClick: () => {
+                showToast(`已重启 ${selectedKeys.length} 个节点`, 'warning');
+                setSelectedKeys([]);
+              },
+            },
+          ]}
+        />
+      )}
 
       <OrangeCard className="flex flex-col">
         <OrangeKeyValueRow label="服务地址" value="api.example.com:443" monospace copyable onCopied={() => showToast('已复制地址', 'success')} />
@@ -185,36 +221,58 @@ export function AiTab() {
   };
 
   return (
-    <div className="mx-auto flex max-w-[760px] flex-col gap-3.5">
-      <OrangeCallout tone="info" title="AI 工作台规范">
-        已拦截中文输入法选词 Enter 误发送，支持流式停止按钮。
-      </OrangeCallout>
-
-      <div className="flex flex-col gap-3">
-        {messages.map((m) => (
-          <OrangeChatBubble
-            key={m.id}
-            role={m.role}
-            sender={m.role === 'user' ? '我' : 'Orange AI'}
-            timestamp={m.time}
-          >
-            {m.text}
-          </OrangeChatBubble>
-        ))}
-        {generating && <OrangeTypingIndicator />}
-      </div>
-
-      <OrangeComposerBar
-        value={input}
-        onChange={setInput}
-        onSend={send}
-        onStop={() => {
-          clearPendingReply();
-          setGenerating(false);
-        }}
-        isGenerating={generating}
-      />
-    </div>
+    <OrangeFoldStageLayout
+      className="mx-auto max-w-[920px]"
+      flatControlsPlacement="bottom"
+      desktopControlsPlacement="bottom"
+      showHingeGuide
+      header={
+        <OrangeCallout tone="info" title="AI 工作台舞台（OrangeFoldStageLayout）">
+          平展 841px 保持大阅读区 + 底部输入；切至「悬停半折」自动上屏纯对话流、下屏操控台。
+        </OrangeCallout>
+      }
+      stage={
+        <div className="flex flex-col gap-3">
+          {messages.map((m) => (
+            <OrangeChatBubble
+              key={m.id}
+              role={m.role}
+              sender={m.role === 'user' ? '我' : 'Orange AI'}
+              timestamp={m.time}
+            >
+              {m.text}
+            </OrangeChatBubble>
+          ))}
+          {generating && <OrangeTypingIndicator />}
+        </div>
+      }
+      controls={
+        <OrangeComposerBar
+          value={input}
+          onChange={setInput}
+          onSend={send}
+          onStop={() => {
+            clearPendingReply();
+            setGenerating(false);
+          }}
+          isGenerating={generating}
+          quickActions={
+            <div className="flex flex-wrap gap-1.5">
+              {['摘要异常节点', '对比延迟趋势', '生成巡检命令'].map((preset) => (
+                <OrangeButton
+                  key={preset}
+                  size="xs"
+                  variant="secondary"
+                  onClick={() => setInput(preset)}
+                >
+                  {preset}
+                </OrangeButton>
+              ))}
+            </div>
+          }
+        />
+      }
+    />
   );
 }
 
@@ -251,7 +309,8 @@ export function WorkbenchTab({ onOpenPalette }: { onOpenPalette: () => void }) {
   const { showToast } = useOrangeToast();
   const win = useOrangeWindow();
   const runtime = useOrangeRuntime();
-  const [selectedId, setSelectedId] = useState('fold');
+  const md = useOrangeMasterDetail<string>({ initialSelectedId: 'fold' });
+  const selectedId = md.selectedId ?? 'fold';
   const [inspectorOpen, setInspectorOpen] = useState(() => win.useThreePaneLayout);
 
   useEffect(() => {
@@ -272,13 +331,14 @@ export function WorkbenchTab({ onOpenPalette }: { onOpenPalette: () => void }) {
         inspectorOpen={inspectorOpen}
         onInspectorOpenChange={setInspectorOpen}
         inspectorTitle="属性检查器"
+        showDetailOnCompact={md.activePane === 'detail'}
         primary={
           <OrangeCard className="p-2.5">
             <OrangeTreeView
               nodes={TREE_NODES}
               selectedId={selectedId}
               defaultExpandedIds={['workspace', 'desktop']}
-              onSelect={(n) => setSelectedId(n.id)}
+              onSelect={(n) => md.select(n.id)}
             />
           </OrangeCard>
         }
@@ -294,6 +354,11 @@ export function WorkbenchTab({ onOpenPalette }: { onOpenPalette: () => void }) {
             <div className="flex flex-col gap-3">
               <OrangeCard className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
+                  {win.width < 654 && (
+                    <OrangeButton size="xs" variant="secondary" onClick={md.backToList}>
+                      返回列表
+                    </OrangeButton>
+                  )}
                   <Activity className="h-4 w-4 text-[var(--orange-primary)]" />
                   <span className="text-[15px] font-semibold">{selectedId}</span>
                 </div>
@@ -345,7 +410,8 @@ export function WorkbenchTab({ onOpenPalette }: { onOpenPalette: () => void }) {
             <span className="text-[14px] font-semibold">媒体预览</span>
             <OrangeMediaGrid
               items={MEDIA_ITEMS}
-              maxVisible={3}
+              columns="auto"
+              maxVisible={4}
               onItemClick={(idx) => {
                 setViewerIndex(idx);
                 setViewerOpen(true);

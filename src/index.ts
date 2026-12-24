@@ -128,6 +128,18 @@ export {
   type OrangeThreePaneLayoutProps,
 } from './navigation/OrangeResponsiveLayout.js';
 
+export {
+  OrangeFoldStageLayout,
+  type OrangeFoldStageLayoutProps,
+} from './navigation/OrangeFoldStageLayout.js';
+
+export {
+  useOrangeMasterDetail,
+  type OrangeMasterDetailPane,
+  type OrangeMasterDetailState,
+  type UseOrangeMasterDetailOptions,
+} from './navigation/useOrangeMasterDetail.js';
+
 export type { OrangeNavItem } from './navigation/types.js';
 
 export {

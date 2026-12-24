@@ -16,6 +16,7 @@ import {
   OrangeDonutChart,
   OrangeExpandableCard,
   OrangeFloatingToolbar,
+  OrangeFoldStageLayout,
   OrangeGauge,
   OrangeHeatmapGrid,
   OrangeHudPill,
@@ -132,6 +133,7 @@ export function FormsProPanel() {
 
       <OrangeCalendar
         mode="range"
+        months="auto"
         rangeValue={calRange}
         onRangeChange={setCalRange}
         markedDates={['2026-12-17', '2026-12-22']}
@@ -316,33 +318,53 @@ export function OverlaysMediaPanel() {
             onCancel={() => showToast('已取消同步', 'warning')}
           />
         </div>
-        <OrangeScrollStrip className="gap-2 py-0.5">
-          {PRESETS.map((preset) => (
-            <OrangeChip
-              key={preset}
-              label={preset}
-              size="xs"
-              variant="solid"
-              selected={activePreset === preset}
-              onClick={() => setActivePreset(preset)}
-            />
-          ))}
-        </OrangeScrollStrip>
-        <OrangeLabeledSlider
-          label="曝光补偿"
-          value={exposure}
-          min={-2}
-          max={2}
-          step={0.05}
-          defaultValue={0}
-          detentFraction={0.5}
-          formatValue={(v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)} EV`}
-          parseValue={(raw) => {
-            const num = Number(raw.replace(/EV/gi, '').trim());
-            return Number.isFinite(num) ? num : null;
-          }}
-          onValueChange={setExposure}
-          onValueCommit={(v) => showToast(`已提交曝光 ${v.toFixed(2)} EV`, 'success')}
+        <OrangeFoldStageLayout
+          flatControlsPlacement="bottom"
+          desktopControlsPlacement="end"
+          showHingeGuide
+          stage={
+            <div
+              className="flex h-44 w-full items-center justify-center rounded-[14px] text-[14px] font-semibold text-white transition-all"
+              style={{
+                background: 'linear-gradient(135deg, #FF6A1A, #0F77FF)',
+                filter: `brightness(${1 + exposure * 0.25})`,
+              }}
+            >
+              预览画布 · {activePreset}（{exposure >= 0 ? '+' : ''}{exposure.toFixed(2)} EV）
+            </div>
+          }
+          controls={
+            <div className="flex flex-col gap-3">
+              <OrangeScrollStrip className="gap-2 py-0.5">
+                {PRESETS.map((preset) => (
+                  <OrangeChip
+                    key={preset}
+                    label={preset}
+                    size="xs"
+                    variant="solid"
+                    selected={activePreset === preset}
+                    onClick={() => setActivePreset(preset)}
+                  />
+                ))}
+              </OrangeScrollStrip>
+              <OrangeLabeledSlider
+                label="曝光补偿"
+                value={exposure}
+                min={-2}
+                max={2}
+                step={0.05}
+                defaultValue={0}
+                detentFraction={0.5}
+                formatValue={(v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)} EV`}
+                parseValue={(raw) => {
+                  const num = Number(raw.replace(/EV/gi, '').trim());
+                  return Number.isFinite(num) ? num : null;
+                }}
+                onValueChange={setExposure}
+                onValueCommit={(v) => showToast(`已提交曝光 ${v.toFixed(2)} EV`, 'success')}
+              />
+            </div>
+          }
         />
       </OrangeCard>
 

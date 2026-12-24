@@ -27,6 +27,7 @@ import {
   OrangeDivider,
   OrangeDropdownMenu,
   OrangeEmptyState,
+  OrangeField,
   OrangeGlassSurface,
   OrangeIconButton,
   OrangeMetricCard,
@@ -53,7 +54,6 @@ import {
   OrangeTextArea,
   OrangeTextField,
   OrangeTooltip,
-  OrangeTwoPaneLayout,
   formatShortcut,
   useOrangeRuntime,
   useOrangeTheme,
@@ -105,7 +105,7 @@ export function OverviewTab() {
         />
       )}
 
-      <OrangeAdaptiveColumns compactColumns={1} foldColumns={2} desktopColumns={3} ultrawideColumns={4}>
+      <OrangeAdaptiveColumns alignToHinge compactColumns={1} foldColumns={2} desktopColumns={3} ultrawideColumns={4}>
         <OrangeMetricCard
           label="当前端点"
           value={FORM_LABEL[win.formFactor]}
@@ -136,7 +136,7 @@ export function OverviewTab() {
         </OrangeCard>
       </OrangeAdaptiveColumns>
 
-      <OrangeAdaptiveColumns compactColumns={1} foldColumns={2} desktopColumns={2} ultrawideColumns={2}>
+      <OrangeAdaptiveColumns alignToHinge compactColumns={1} foldColumns={2} desktopColumns={2} ultrawideColumns={2}>
         <OrangeAtomTile
           title="边缘缓存加速"
           subtitle="自动命中本地静态资源"
@@ -178,7 +178,7 @@ export function OverviewTab() {
               'linear-gradient(135deg, color-mix(in srgb, var(--orange-primary) 26%, transparent), color-mix(in srgb, var(--orange-action-link) 18%, transparent))',
           }}
         >
-          <OrangeAdaptiveColumns compactColumns={1} foldColumns={2} desktopColumns={3} ultrawideColumns={3}>
+          <OrangeAdaptiveColumns alignToHinge compactColumns={1} foldColumns={2} desktopColumns={3} ultrawideColumns={3}>
             {GLASS_LEVELS.map((lv) => (
               <OrangeGlassSurface
                 key={lv}
@@ -371,20 +371,46 @@ export function ControlsTab() {
           </OrangeCard>
         )}
 
-        <OrangeTwoPaneLayout
-          showHingeGuide
-          primary={
-            <OrangeCard className="text-[13px] text-[var(--orange-text-secondary)]">
-              双栏左侧主控区（`OrangeTwoPaneLayout`）
-            </OrangeCard>
-          }
-          detail={
-            <OrangeEmptyState
-              title="暂无详情记录"
-              description="选择左侧条目或点击下方按钮刷新。"
-              action={<OrangeButton size="xs" variant="tonal" onClick={() => showToast('已刷新详情')}>刷新</OrangeButton>}
-            />
-          }
+        <OrangeCard className="flex flex-col gap-3">
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const fd = new FormData(e.currentTarget);
+              showToast(`提交：${String(fd.get('serviceName') ?? '')} · ${String(fd.get('env') ?? '')}`, 'success');
+            }}
+          >
+            <OrangeField
+              label="服务名称（OrangeField + 非受控）"
+              required
+              description="通过原生 FormData 直接收集，支持默认初始值"
+            >
+              <OrangeTextField name="serviceName" defaultValue="orange-gateway" placeholder="输入服务名称" />
+            </OrangeField>
+            <OrangeField label="部署环境" description="自动关联 id / aria-describedby">
+              <OrangeSegmentedTabs
+                name="env"
+                defaultValue="prod"
+                fullWidth={false}
+                options={[
+                  { value: 'dev', label: '开发' },
+                  { value: 'staging', label: '预发' },
+                  { value: 'prod', label: '生产' },
+                ]}
+              />
+            </OrangeField>
+            <div className="flex justify-end">
+              <OrangeButton type="submit" size="sm" variant="tonal">
+                提交表单
+              </OrangeButton>
+            </div>
+          </form>
+        </OrangeCard>
+
+        <OrangeEmptyState
+          title="表单/设置不强拆左右屏"
+          description="平展 841px 下保持居中阅读宽度，避免无意义的左右挤压。"
+          action={<OrangeButton size="xs" variant="tonal" onClick={() => showToast('已刷新详情')}>刷新</OrangeButton>}
         />
 
         <OrangeAccordion
@@ -437,8 +463,11 @@ export function ControlsTab() {
         </div>
       </OrangeDialog>
 
-      <OrangeSheet open={sheetOpen} onOpenChange={setSheetOpen} title="快捷操作">
+      <OrangeSheet open={sheetOpen} onOpenChange={setSheetOpen} side="auto" title="自适应操作面板">
         <div className="flex flex-col gap-2 py-2">
+          <p className="text-[12px] text-[var(--orange-text-secondary)]">
+            外屏与悬停半折走底部抽屉，展开态与桌面自动切右侧拇指抽屉。
+          </p>
           <OrangeButton fullWidth variant="secondary" onClick={() => { setSheetOpen(false); showToast('已复制配置'); }}>
             复制配置
           </OrangeButton>

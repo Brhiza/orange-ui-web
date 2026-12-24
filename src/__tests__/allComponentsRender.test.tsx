@@ -54,6 +54,14 @@ function AllComponentsShowcase() {
                   detail={<div>内容</div>}
                   inspector={<div>检查器</div>}
                 />
+                <Orange.OrangeFoldStageLayout
+                  stage={<div>画布舞台</div>}
+                  controls={<div>操控盘</div>}
+                  showHingeGuide
+                />
+                <Orange.OrangeField label="名称" required description="字段提示">
+                  <Orange.OrangeTextField defaultValue="demo" />
+                </Orange.OrangeField>
                 <Orange.OrangeButton>按钮</Orange.OrangeButton>
                 <Orange.OrangeButton variant="secondary" loading>加载</Orange.OrangeButton>
                 <Orange.OrangeIconButton aria-label="图标" selected>I</Orange.OrangeIconButton>

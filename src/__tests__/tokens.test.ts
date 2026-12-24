@@ -80,9 +80,29 @@ describe('orange CSS architecture & compiled dist artifacts', () => {
     const distTokens = readFileSync(new URL('../../dist/tokens.css', import.meta.url), 'utf8');
     expect(distTokens).not.toContain('tailwindcss');
     expect(distTokens).not.toContain('::file-selector-button');
+    // Minified tokens.css stays compact
+    expect(distTokens.length).toBeLessThan(28000);
+
+    // Ensure source(none) prevented demo/test utility classes leaking into dist/styles.css
+    expect(compiled).not.toContain('max-w-\\[1440px\\]');
+    expect(compiled).toContain('.orange-container-inline');
+    expect(compiled).toContain('--orange-overlay-inset-left');
+
+    // Compiled zero-Preflight stylesheet for host sites without Tailwind
+    const noPreflightUrl = new URL('../../dist/styles-no-preflight.css', import.meta.url);
+    expect(existsSync(noPreflightUrl)).toBe(true);
+    const noPreflight = readFileSync(noPreflightUrl, 'utf8');
+    expect(noPreflight).toContain('@layer theme{:where(:root,:host){');
+    expect(noPreflight).toContain('-webkit-backdrop-filter:blur(');
+    expect(/[^-]backdrop-filter:blur\(/.test(noPreflight)).toBe(true);
+    expect(noPreflight).not.toContain('::file-selector-button');
+    expect(noPreflight).not.toContain('.dark\\:');
 
     // Modular preserveModules output for consumer tree-shaking
     expect(existsSync(new URL('../../dist/components/OrangeButton.js', import.meta.url))).toBe(true);
     expect(existsSync(new URL('../../dist/theme/OrangeLocaleContext.js', import.meta.url))).toBe(true);
+    expect(existsSync(new URL('../../dist/components/useFoldSafeOverlay.js', import.meta.url))).toBe(true);
+    expect(existsSync(new URL('../../dist/components/OrangeField.js', import.meta.url))).toBe(true);
+    expect(existsSync(new URL('../../dist/navigation/OrangeFoldStageLayout.js', import.meta.url))).toBe(true);
   });
 });

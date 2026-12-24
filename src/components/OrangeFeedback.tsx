@@ -354,34 +354,36 @@ export const OrangeBannerTip = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Or
         ref={ref}
         role={role}
         className={cn(
-          'flex items-start justify-between gap-3 rounded-[14px] px-3.5 py-2.5 text-[13px] sm:items-center',
+          'orange-container-inline rounded-[14px] px-3.5 py-2.5 text-[13px]',
           BANNER_TONE[tone],
           className,
         )}
         {...props}
       >
-        <div className="flex min-w-0 flex-1 items-start gap-2 sm:items-center">
-          <Icon className={cn('mt-0.5 h-4 w-4 shrink-0 sm:mt-0', iconColor)} aria-hidden="true" />
-          <span className="min-w-0 break-words font-medium leading-[1.45]">{title}</span>
-        </div>
-        {(action || dismissible) && (
-          <div className="flex shrink-0 items-center gap-2">
-            {action}
-            {dismissible && (
-              <button
-                type="button"
-                aria-label={locale.common.dismiss}
-                onClick={() => {
-                  if (open === undefined) setDismissed(true);
-                  onDismiss?.();
-                }}
-                className="orange-hit-expand flex h-6 w-6 items-center justify-center rounded-full text-[var(--orange-text-secondary)] hover:bg-[var(--orange-hover-subtle)]"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            )}
+        <div className="flex flex-wrap items-start justify-between gap-2.5 @[420px]:flex-nowrap @[420px]:items-center @[420px]:gap-3">
+          <div className="flex min-w-0 flex-1 items-start gap-2 @[420px]:items-center">
+            <Icon className={cn('mt-0.5 h-4 w-4 shrink-0 @[420px]:mt-0', iconColor)} aria-hidden="true" />
+            <span className="min-w-0 break-words font-medium leading-[1.45]">{title}</span>
           </div>
-        )}
+          {(action || dismissible) && (
+            <div className="flex shrink-0 items-center gap-2 self-end @[420px]:self-auto">
+              {action}
+              {dismissible && (
+                <button
+                  type="button"
+                  aria-label={locale.common.dismiss}
+                  onClick={() => {
+                    if (open === undefined) setDismissed(true);
+                    onDismiss?.();
+                  }}
+                  className="orange-hit-expand flex h-6 w-6 items-center justify-center rounded-full text-[var(--orange-text-secondary)] hover:bg-[var(--orange-hover-subtle)]"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          )}
+        </div>
       </div>
     );
   },

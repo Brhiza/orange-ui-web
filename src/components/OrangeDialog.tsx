@@ -4,6 +4,12 @@ import { cn } from './cn.js';
 import { OrangePortalProvider } from './OrangePortalContext.js';
 import { useOrangeLocale } from '../theme/OrangeLocaleContext.js';
 import { useModalDialogSync } from './useModalDialogSync.js';
+import {
+  useFoldSafeOverlay,
+  type OrangeAnchorPoint,
+  type OrangeHingeStrategy,
+} from './useFoldSafeOverlay.js';
+import { useOrangeWindow } from '../theme/useOrangeWindow.js';
 
 export type OrangeDialogSize = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -25,6 +31,8 @@ export interface OrangeDialogProps {
   lightDismiss?: boolean;
   showCloseButton?: boolean;
   unmountOnClose?: boolean;
+  hingeStrategy?: OrangeHingeStrategy;
+  anchorPoint?: OrangeAnchorPoint | null;
   className?: string;
   style?: React.CSSProperties;
 }
@@ -45,12 +53,19 @@ export const OrangeDialog = /*#__PURE__*/ React.forwardRef<HTMLDialogElement, Or
       lightDismiss = true,
       showCloseButton = true,
       unmountOnClose = false,
+      hingeStrategy,
+      anchorPoint,
       className,
       style,
     },
     forwardedRef,
   ) => {
     const locale = useOrangeLocale();
+    const foldLayout = useFoldSafeOverlay({
+      strategy: hingeStrategy,
+      anchorPoint,
+      enabled: open,
+    });
     const dialogRef = useRef<HTMLDialogElement | null>(null);
     const [portalEl, setPortalEl] = useState<HTMLDialogElement | null>(null);
     const titleId = useId();
@@ -82,7 +97,7 @@ export const OrangeDialog = /*#__PURE__*/ React.forwardRef<HTMLDialogElement, Or
         aria-describedby={description ? descId : undefined}
         onClose={handleClose}
         onCancel={handleCancel}
-        style={{ '--orange-dialog-max-w': DIALOG_SIZE_MAX_W[size], ...style } as React.CSSProperties}
+        style={{ '--orange-dialog-max-w': DIALOG_SIZE_MAX_W[size], ...foldLayout.style, ...style } as React.CSSProperties}
         {...({ closedby: lightDismiss ? 'any' : 'closerequest' } as Record<string, string>)}
         className={cn(
           'orange-dialog w-[min(94vw,var(--orange-dialog-max-w,420px))] overflow-visible rounded-[24px] p-0 sm:w-[min(92vw,var(--orange-dialog-max-w,420px))] sm:rounded-[var(--orange-radius-dialog)]',
@@ -149,7 +164,9 @@ export interface OrangeSheetProps {
   description?: React.ReactNode;
   children: React.ReactNode;
   footer?: React.ReactNode;
-  side?: 'bottom' | 'right';
+  side?: 'bottom' | 'right' | 'auto';
+  hingeStrategy?: OrangeHingeStrategy;
+  anchorPoint?: OrangeAnchorPoint | null;
   lightDismiss?: boolean;
   showCloseButton?: boolean;
   unmountOnClose?: boolean;
@@ -170,6 +187,8 @@ export const OrangeSheet = /*#__PURE__*/ React.forwardRef<HTMLDialogElement, Ora
       children,
       footer,
       side = 'bottom',
+      hingeStrategy,
+      anchorPoint,
       lightDismiss = true,
       showCloseButton = true,
       unmountOnClose = false,
@@ -179,6 +198,20 @@ export const OrangeSheet = /*#__PURE__*/ React.forwardRef<HTMLDialogElement, Ora
     forwardedRef,
   ) => {
     const locale = useOrangeLocale();
+    const win = useOrangeWindow();
+    const foldLayout = useFoldSafeOverlay({
+      strategy: hingeStrategy,
+      anchorPoint,
+      enabled: open,
+    });
+    const effectiveSide: 'bottom' | 'right' =
+      side === 'auto'
+        ? win.formFactor === 'phone' || win.posture === 'tabletop'
+          ? 'bottom'
+          : 'right'
+        : side === 'right' && win.posture === 'tabletop' && hingeStrategy !== 'span'
+          ? 'bottom'
+          : side;
     const dialogRef = useRef<HTMLDialogElement | null>(null);
     const [portalEl, setPortalEl] = useState<HTMLDialogElement | null>(null);
     const titleId = useId();
@@ -228,7 +261,7 @@ export const OrangeSheet = /*#__PURE__*/ React.forwardRef<HTMLDialogElement, Ora
 
     const handleDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
       if (!lightDismiss) return;
-      if (side !== 'bottom' || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      if (effectiveSide !== 'bottom' || (e.pointerType === 'mouse' && e.button !== 0)) return;
       if (e.target instanceof Element && e.target.closest('button, a, input, textarea, select, [data-no-drag]')) return;
       clearCloseTransformTimer();
       dragStateRef.current = { startY: e.clientY, startTime: performance.now(), active: true, dy: 0 };
@@ -279,11 +312,11 @@ export const OrangeSheet = /*#__PURE__*/ React.forwardRef<HTMLDialogElement, Ora
     };
 
     const placementClass =
-      side === 'right'
-        ? 'ml-auto mr-0 my-0 h-[100dvh] max-h-[100dvh] w-[min(90vw,var(--orange-sheet-w,360px))] rounded-l-[28px]'
-        : 'mt-auto mb-0 mx-auto w-[min(100vw,560px)] max-h-[88dvh] rounded-t-[28px]';
+      effectiveSide === 'right'
+        ? 'ml-auto mr-0 my-0 h-[100dvh] max-h-[100dvh] w-[min(90vw,var(--orange-overlay-avail-w,100vw),var(--orange-sheet-w,360px))] rounded-l-[28px]'
+        : 'mt-auto mb-0 mx-auto w-[min(100vw,560px)] max-h-[min(88dvh,var(--orange-overlay-avail-h,88dvh))] rounded-t-[28px]';
     const safeAreaStyle: React.CSSProperties =
-      side === 'right'
+      effectiveSide === 'right'
         ? {
             paddingTop: 'max(1.25rem, env(safe-area-inset-top, 0px))',
             paddingRight: 'max(1.25rem, env(safe-area-inset-right, 0px))',
@@ -301,7 +334,7 @@ export const OrangeSheet = /*#__PURE__*/ React.forwardRef<HTMLDialogElement, Ora
     return (
       <dialog
         ref={setDialogRef}
-        data-side={side}
+        data-side={effectiveSide}
         aria-labelledby={titleId}
         aria-describedby={description ? descId : undefined}
         onClose={handleClose}
@@ -312,7 +345,7 @@ export const OrangeSheet = /*#__PURE__*/ React.forwardRef<HTMLDialogElement, Ora
             dialogRef.current.style.transform = '';
           }
         }}
-        style={{ ...safeAreaStyle, ...style }}
+        style={{ ...safeAreaStyle, ...foldLayout.style, ...style }}
         {...({ closedby: lightDismiss ? 'any' : 'closerequest' } as Record<string, string>)}
         className={cn('orange-sheet open:flex flex-col overflow-visible', placementClass, className)}
       >
@@ -324,9 +357,9 @@ export const OrangeSheet = /*#__PURE__*/ React.forwardRef<HTMLDialogElement, Ora
                 onPointerMove={handleDragMove}
                 onPointerUp={handleDragEnd}
                 onPointerCancel={handleDragEnd}
-                className={cn('shrink-0 rounded-t-[inherit]', side === 'bottom' && lightDismiss && 'cursor-grab touch-none active:cursor-grabbing')}
+                className={cn('shrink-0 rounded-t-[inherit]', effectiveSide === 'bottom' && lightDismiss && 'cursor-grab touch-none active:cursor-grabbing')}
               >
-                {side === 'bottom' && (
+                {effectiveSide === 'bottom' && (
                   <div
                     aria-hidden="true"
                     className="mx-auto mb-3 h-1 w-9 shrink-0 rounded-full bg-[var(--orange-text-tertiary)]/40"

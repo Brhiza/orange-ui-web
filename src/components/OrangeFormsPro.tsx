@@ -4,6 +4,8 @@ import { Minus, Plus, X } from 'lucide-react';
 import { cn } from './cn.js';
 import { DEFAULT_ORANGE_LOCALE, useOrangeLocale } from '../theme/OrangeLocaleContext.js';
 import { OrangeButton, type OrangeButtonProps } from './OrangeButton.js';
+import { useControllableState } from './useControllableState.js';
+import { useOrangeField } from './OrangeField.js';
 
 function countDecimals(num: number): number {
   if (!Number.isFinite(num)) return 0;
@@ -84,12 +86,14 @@ export interface OrangeRadioOption {
 }
 
 export interface OrangeRadioGroupProps
-  extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onChange'> {
-  value: string;
-  onValueChange: (value: string) => void;
+  extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onChange' | 'defaultValue'> {
+  value?: string;
+  defaultValue?: string;
+  onValueChange?: (value: string) => void;
   options: OrangeRadioOption[];
   orientation?: 'vertical' | 'horizontal';
   name?: string;
+  required?: boolean;
   disabled?: boolean;
 }
 
@@ -97,23 +101,44 @@ export const OrangeRadioGroup = /*#__PURE__*/ React.forwardRef<HTMLDivElement, O
   (
     {
       value,
+      defaultValue = '',
       onValueChange,
       options,
       orientation = 'vertical',
       name,
-      disabled = false,
+      required,
+      disabled,
+      id,
+      'aria-describedby': ariaDescribedBy,
+      'aria-invalid': ariaInvalid,
       className,
       ...props
     },
     ref,
   ) => {
+    const field = useOrangeField();
+    const [currentValue, setCurrentValue] = useControllableState({
+      value,
+      defaultValue,
+      onChange: onValueChange,
+    });
     const autoName = useId();
     const groupName = name ?? autoName;
+    const resolvedDisabled = disabled ?? field?.disabled ?? false;
+    const resolvedRequired = required ?? field?.required;
+    const resolvedId = id ?? field?.id;
+    const describedBy =
+      [field?.describedBy, ariaDescribedBy].filter(Boolean).join(' ') || undefined;
+    const resolvedInvalid = ariaInvalid ?? (field?.invalid ? true : undefined);
 
     return (
       <div
         ref={ref}
+        id={resolvedId}
         role="radiogroup"
+        aria-required={resolvedRequired || undefined}
+        aria-describedby={describedBy}
+        aria-invalid={resolvedInvalid}
         className={cn(
           'flex gap-2.5',
           orientation === 'vertical' ? 'flex-col' : 'flex-row flex-wrap',
@@ -122,8 +147,8 @@ export const OrangeRadioGroup = /*#__PURE__*/ React.forwardRef<HTMLDivElement, O
         {...props}
       >
         {options.map((opt) => {
-          const isDisabled = disabled || opt.disabled;
-          const selected = value === opt.value;
+          const isDisabled = resolvedDisabled || opt.disabled;
+          const selected = currentValue === opt.value;
           return (
             <label
               key={opt.value}
@@ -141,8 +166,9 @@ export const OrangeRadioGroup = /*#__PURE__*/ React.forwardRef<HTMLDivElement, O
                 name={groupName}
                 value={opt.value}
                 checked={selected}
+                required={resolvedRequired}
                 disabled={isDisabled}
-                onChange={() => onValueChange(opt.value)}
+                onChange={() => setCurrentValue(opt.value)}
                 className="sr-only"
               />
               <span
@@ -181,38 +207,56 @@ export const OrangeRadioGroup = /*#__PURE__*/ React.forwardRef<HTMLDivElement, O
 OrangeRadioGroup.displayName = 'OrangeRadioGroup';
 
 export interface OrangeStepperProps
-  extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onChange'> {
-  value: number;
-  onValueChange: (value: number) => void;
+  extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onChange' | 'defaultValue'> {
+  value?: number;
+  defaultValue?: number;
+  onValueChange?: (value: number) => void;
   min?: number;
   max?: number;
   step?: number;
   disabled?: boolean;
   size?: 'sm' | 'md';
+  name?: string;
 }
 
 export const OrangeStepper = /*#__PURE__*/ React.forwardRef<HTMLDivElement, OrangeStepperProps>(
   (
     {
       value,
+      defaultValue,
       onValueChange,
       min = 0,
       max = 99,
       step = 1,
-      disabled = false,
+      disabled,
       size = 'md',
+      name,
+      id,
       className,
       'aria-label': ariaLabel,
+      'aria-describedby': ariaDescribedBy,
+      'aria-invalid': ariaInvalid,
       ...props
     },
     ref,
   ) => {
     const locale = useOrangeLocale();
-    const labelText = ariaLabel ?? '数值步进器';
-    const valueRef = useRef(value);
-    valueRef.current = value;
-    const configRef = useRef({ min, max, step, disabled, onValueChange });
-    configRef.current = { min, max, step, disabled, onValueChange };
+    const field = useOrangeField();
+    const resolvedDisabled = disabled ?? field?.disabled ?? false;
+    const resolvedId = id ?? field?.id;
+    const describedBy =
+      [field?.describedBy, ariaDescribedBy].filter(Boolean).join(' ') || undefined;
+    const resolvedInvalid = ariaInvalid ?? (field?.invalid ? true : undefined);
+    const [currentValue, setCurrentValue] = useControllableState<number>({
+      value,
+      defaultValue: defaultValue ?? clampStepValue(min, min, max, step),
+      onChange: onValueChange,
+    });
+    const labelText = ariaLabel ?? locale.forms.stepGroup;
+    const valueRef = useRef(currentValue);
+    valueRef.current = currentValue;
+    const configRef = useRef({ min, max, step, disabled: resolvedDisabled, setCurrentValue });
+    configRef.current = { min, max, step, disabled: resolvedDisabled, setCurrentValue };
     const delayTimerRef = useRef<number | null>(null);
     const repeatTimerRef = useRef<number | null>(null);
     const didRepeatRef = useRef(false);
@@ -230,11 +274,11 @@ export const OrangeStepper = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Oran
 
     useEffect(() => stopRepeat, []);
     useEffect(() => {
-      if (disabled || value <= min || value >= max) {
+      if (resolvedDisabled || currentValue <= min || currentValue >= max) {
         stopRepeat();
         didRepeatRef.current = false;
       }
-    }, [disabled, value, min, max]);
+    }, [resolvedDisabled, currentValue, min, max]);
 
     const applyDelta = (deltaDir: -1 | 1) => {
       const cfg = configRef.current;
@@ -246,7 +290,7 @@ export const OrangeStepper = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Oran
       const next = clampStepValue(valueRef.current + deltaDir * cfg.step, cfg.min, cfg.max, cfg.step);
       if (next !== valueRef.current) {
         valueRef.current = next;
-        cfg.onValueChange(next);
+        cfg.setCurrentValue(next);
       }
       if ((deltaDir < 0 && next <= cfg.min) || (deltaDir > 0 && next >= cfg.max)) {
         stopRepeat();
@@ -279,18 +323,21 @@ export const OrangeStepper = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Oran
       applyDelta(deltaDir);
     };
 
-    const atMin = disabled || value <= min;
-    const atMax = disabled || value >= max;
+    const atMin = resolvedDisabled || currentValue <= min;
+    const atMax = resolvedDisabled || currentValue >= max;
 
-    return (
+    const stepper = (
       <div
         ref={ref}
+        id={resolvedId}
         role="group"
         aria-label={labelText}
+        aria-describedby={describedBy}
+        aria-invalid={resolvedInvalid}
         className={cn(
           'inline-flex items-center rounded-full bg-[var(--orange-input-surface)] p-1 select-none',
           size === 'sm' ? 'h-[var(--orange-control-h-sm)]' : 'h-[var(--orange-control-h-md)]',
-          disabled && 'opacity-45',
+          resolvedDisabled && 'opacity-45',
           className,
         )}
         {...props}
@@ -311,14 +358,14 @@ export const OrangeStepper = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Oran
         </button>
         <span
           role="spinbutton"
-          tabIndex={disabled ? -1 : 0}
+          tabIndex={resolvedDisabled ? -1 : 0}
           aria-label={labelText}
-          aria-valuenow={value}
+          aria-valuenow={currentValue}
           aria-valuemin={min}
           aria-valuemax={max}
-          aria-disabled={disabled || undefined}
+          aria-disabled={resolvedDisabled || undefined}
           onKeyDown={(e) => {
-            if (disabled) return;
+            if (resolvedDisabled) return;
             if (e.key === 'ArrowUp' || e.key === 'ArrowRight') {
               e.preventDefault();
               applyDelta(1);
@@ -327,15 +374,15 @@ export const OrangeStepper = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Oran
               applyDelta(-1);
             } else if (e.key === 'Home') {
               e.preventDefault();
-              onValueChange(clampStepValue(min, min, max, step));
+              setCurrentValue(clampStepValue(min, min, max, step));
             } else if (e.key === 'End') {
               e.preventDefault();
-              onValueChange(clampStepValue(max, min, max, step));
+              setCurrentValue(clampStepValue(max, min, max, step));
             }
           }}
           className="min-w-[40px] rounded-full px-2 text-center text-[14px] font-semibold tabular-nums text-[var(--orange-text-primary)]"
         >
-          {value}
+          {currentValue}
         </span>
         <button
           type="button"
@@ -353,6 +400,14 @@ export const OrangeStepper = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Oran
         </button>
       </div>
     );
+
+    if (name === undefined) return stepper;
+    return (
+      <>
+        <input type="hidden" name={name} value={currentValue} disabled={resolvedDisabled} />
+        {stepper}
+      </>
+    );
   },
 );
 OrangeStepper.displayName = 'OrangeStepper';
@@ -362,8 +417,9 @@ export interface OrangeRangeSliderProps
     React.ComponentPropsWithoutRef<typeof SliderPrimitive.Root>,
     'value' | 'defaultValue' | 'onValueChange' | 'onValueCommit'
   > {
-  value: [number, number];
-  onValueChange: (value: [number, number]) => void;
+  value?: [number, number];
+  defaultValue?: [number, number];
+  onValueChange?: (value: [number, number]) => void;
   onValueCommit?: (value: [number, number]) => void;
   startLabel?: string;
   endLabel?: string;
@@ -373,6 +429,7 @@ export const OrangeRangeSlider = /*#__PURE__*/ React.forwardRef<HTMLSpanElement,
   (
     {
       value,
+      defaultValue,
       onValueChange,
       onValueCommit,
       min = 0,
@@ -380,27 +437,47 @@ export const OrangeRangeSlider = /*#__PURE__*/ React.forwardRef<HTMLSpanElement,
       step = 1,
       minStepsBetweenThumbs = 1,
       disabled,
+      name,
+      id,
       startLabel,
       endLabel,
+      'aria-describedby': ariaDescribedBy,
+      'aria-invalid': ariaInvalid,
       className,
       ...props
     },
     ref,
   ) => {
     const locale = useOrangeLocale();
+    const field = useOrangeField();
     const safeMin = Number.isFinite(min) ? min : 0;
     const safeMax = Number.isFinite(max) && max > safeMin ? max : safeMin + 100;
-    const rawA = Number.isFinite(value[0]) ? Math.min(safeMax, Math.max(safeMin, value[0])) : safeMin;
-    const rawB = Number.isFinite(value[1]) ? Math.min(safeMax, Math.max(safeMin, value[1])) : safeMax;
+    const [currentValue, setCurrentValue] = useControllableState<[number, number]>({
+      value,
+      defaultValue: defaultValue ?? [safeMin, safeMax],
+      onChange: onValueChange,
+    });
+    const resolvedDisabled = disabled ?? field?.disabled;
+    const resolvedId = id ?? field?.id;
+    const describedBy =
+      [field?.describedBy, ariaDescribedBy].filter(Boolean).join(' ') || undefined;
+    const resolvedInvalid = ariaInvalid ?? (field?.invalid ? true : undefined);
+    const rawA = Number.isFinite(currentValue[0])
+      ? Math.min(safeMax, Math.max(safeMin, currentValue[0]))
+      : safeMin;
+    const rawB = Number.isFinite(currentValue[1])
+      ? Math.min(safeMax, Math.max(safeMin, currentValue[1]))
+      : safeMax;
     const safeValue: [number, number] = rawA <= rawB ? [rawA, rawB] : [rawB, rawA];
 
-    return (
+    const slider = (
       <SliderPrimitive.Root
         ref={ref}
+        id={resolvedId}
         value={safeValue}
         onValueChange={(vals) => {
           if (vals.length >= 2 && Number.isFinite(vals[0]) && Number.isFinite(vals[1])) {
-            onValueChange(vals[0] <= vals[1] ? [vals[0], vals[1]] : [vals[1], vals[0]]);
+            setCurrentValue(vals[0] <= vals[1] ? [vals[0], vals[1]] : [vals[1], vals[0]]);
           }
         }}
         onValueCommit={(vals) => {
@@ -412,10 +489,10 @@ export const OrangeRangeSlider = /*#__PURE__*/ React.forwardRef<HTMLSpanElement,
         max={safeMax}
         step={step}
         minStepsBetweenThumbs={minStepsBetweenThumbs}
-        disabled={disabled}
+        disabled={resolvedDisabled}
         className={cn(
           'relative flex min-h-[max(28px,var(--orange-target-min))] w-full touch-none select-none items-center',
-          disabled && 'opacity-45',
+          resolvedDisabled && 'opacity-45',
           className,
         )}
         {...props}
@@ -425,25 +502,45 @@ export const OrangeRangeSlider = /*#__PURE__*/ React.forwardRef<HTMLSpanElement,
         </SliderPrimitive.Track>
         <SliderPrimitive.Thumb
           aria-label={startLabel ?? locale.forms.minThumb}
+          aria-describedby={describedBy}
+          aria-invalid={resolvedInvalid}
           className="block h-[22px] w-[22px] rounded-full border-2 border-[var(--orange-primary)] bg-[var(--orange-slider-thumb)] shadow-[0_2px_8px_rgba(0,0,0,0.28)] transition-transform hover:scale-105 active:scale-110"
         />
         <SliderPrimitive.Thumb
           aria-label={endLabel ?? locale.forms.maxThumb}
+          aria-describedby={describedBy}
+          aria-invalid={resolvedInvalid}
           className="block h-[22px] w-[22px] rounded-full border-2 border-[var(--orange-primary)] bg-[var(--orange-slider-thumb)] shadow-[0_2px_8px_rgba(0,0,0,0.28)] transition-transform hover:scale-105 active:scale-110"
         />
       </SliderPrimitive.Root>
+    );
+
+    if (name === undefined) return slider;
+    return (
+      <>
+        <input
+          type="hidden"
+          name={name}
+          value={`${safeValue[0]},${safeValue[1]}`}
+          disabled={resolvedDisabled}
+        />
+        {slider}
+      </>
     );
   },
 );
 OrangeRangeSlider.displayName = 'OrangeRangeSlider';
 
 export interface OrangeOtpFieldProps
-  extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onChange'> {
-  value: string;
-  onValueChange: (value: string) => void;
+  extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onChange' | 'defaultValue'> {
+  value?: string;
+  defaultValue?: string;
+  onValueChange?: (value: string) => void;
   length?: number;
   masked?: boolean;
   disabled?: boolean;
+  required?: boolean;
+  name?: string;
   error?: string;
   onComplete?: (code: string) => void;
 }
@@ -452,19 +549,37 @@ export const OrangeOtpField = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
   (
     {
       value,
+      defaultValue = '',
       onValueChange,
       length = 6,
       masked = false,
-      disabled = false,
+      disabled,
+      required,
+      name,
+      id,
       error,
       onComplete,
-      'aria-label': ariaLabel = '验证码输入',
+      'aria-label': ariaLabel,
+      'aria-describedby': ariaDescribedBy,
+      'aria-invalid': ariaInvalid,
       className,
       ...props
     },
     ref,
   ) => {
     const locale = useOrangeLocale();
+    const field = useOrangeField();
+    const [currentValue, setCurrentValue] = useControllableState({
+      value,
+      defaultValue,
+      onChange: onValueChange,
+    });
+    const resolvedDisabled = disabled ?? field?.disabled ?? false;
+    const resolvedRequired = required ?? field?.required;
+    const isInvalid = Boolean(error) || Boolean(field?.invalid);
+    const resolvedAriaInvalid = error
+      ? true
+      : ariaInvalid ?? (field?.invalid ? true : undefined);
     const safeLen = Math.max(1, Math.floor(length));
     const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
     const isComposingRef = useRef(false);
@@ -472,6 +587,9 @@ export const OrangeOtpField = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
     const compTimerRef = useRef<number | null>(null);
     const [composing, setComposing] = useState<{ idx: number; text: string } | null>(null);
     const errorId = useId();
+    const describedBy =
+      [field?.describedBy, ariaDescribedBy, error ? errorId : undefined].filter(Boolean).join(' ') ||
+      undefined;
 
     useEffect(() => {
       return () => {
@@ -482,14 +600,14 @@ export const OrangeOtpField = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
       };
     }, []);
 
-    // Derive slots directly from controlled value so UI never drifts from value on sparse delete/paste
-    const cleanValue = parseOtpPaste(value, safeLen);
+    // Derive slots directly from value so UI never drifts from value on sparse delete/paste
+    const cleanValue = parseOtpPaste(currentValue, safeLen);
     const slots = syncOtpSlots(cleanValue, safeLen);
     const isDefaultOtpLabel = locale.forms.otpDigitLabel === DEFAULT_ORANGE_LOCALE.forms.otpDigitLabel;
 
     const commit = (nextSlots: string[], focusIdx?: number) => {
       const joined = nextSlots.join('').slice(0, safeLen);
-      onValueChange(joined);
+      setCurrentValue(joined);
       if (joined.length === safeLen) {
         onComplete?.(joined);
       }
@@ -536,11 +654,14 @@ export const OrangeOtpField = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
     };
 
     return (
-      <div ref={ref} className={cn('flex flex-col gap-1.5', className)} {...props}>
+      <div ref={ref} id={id} className={cn('flex flex-col gap-1.5', className)} {...props}>
+        {name !== undefined && (
+          <input type="hidden" name={name} value={cleanValue} disabled={resolvedDisabled} />
+        )}
         <div
           role="group"
-          aria-label={ariaLabel}
-          aria-describedby={error ? errorId : undefined}
+          aria-label={ariaLabel ?? locale.forms.otpGroup}
+          aria-describedby={describedBy}
           className="flex items-center gap-2"
         >
           {slots.map((char, idx) => {
@@ -551,6 +672,7 @@ export const OrangeOtpField = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
             return (
               <input
                 key={idx}
+                id={idx === 0 && !id ? field?.id : undefined}
                 ref={(el) => {
                   inputRefs.current[idx] = el;
                 }}
@@ -558,8 +680,9 @@ export const OrangeOtpField = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
                 inputMode="numeric"
                 autoComplete={idx === 0 ? 'one-time-code' : 'off'}
                 aria-label={slotAriaLabel}
-                aria-invalid={error ? true : undefined}
-                disabled={disabled}
+                aria-invalid={resolvedAriaInvalid}
+                required={idx === 0 ? resolvedRequired : undefined}
+                disabled={resolvedDisabled}
                 value={displayVal}
                 onFocus={(e) => e.currentTarget.select()}
                 onCompositionStart={() => {
@@ -637,7 +760,7 @@ export const OrangeOtpField = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
                 className={cn(
                   'h-[var(--orange-control-h-md)] w-10 rounded-[12px] border bg-[var(--orange-input-surface)] text-center text-[17px] font-semibold tabular-nums text-[var(--orange-text-primary)] transition-colors focus-visible:outline-none',
                   'disabled:cursor-not-allowed disabled:opacity-45',
-                  error
+                  isInvalid
                     ? 'border-[var(--orange-destructive)] focus:ring-2 focus:ring-[var(--orange-destructive)]/25'
                     : 'border-transparent focus:border-[var(--orange-primary)] focus:ring-2 focus:ring-[var(--orange-primary)]/20',
                 )}
@@ -657,33 +780,56 @@ export const OrangeOtpField = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
 OrangeOtpField.displayName = 'OrangeOtpField';
 
 export interface OrangeTagInputProps
-  extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onChange'> {
-  tags: string[];
-  onTagsChange: (tags: string[]) => void;
+  extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onChange' | 'defaultValue'> {
+  tags?: string[];
+  defaultTags?: string[];
+  onTagsChange?: (tags: string[]) => void;
   placeholder?: string;
   maxTags?: number;
   disabled?: boolean;
   readOnly?: boolean;
+  required?: boolean;
+  name?: string;
   error?: string;
 }
+
+const EMPTY_TAGS: string[] = [];
 
 export const OrangeTagInput = /*#__PURE__*/ React.forwardRef<HTMLDivElement, OrangeTagInputProps>(
   (
     {
       tags,
+      defaultTags,
       onTagsChange,
       placeholder,
       maxTags,
-      disabled = false,
+      disabled,
       readOnly = false,
+      required,
+      name,
+      id,
       error,
-      'aria-label': ariaLabel = '标签输入',
+      'aria-label': ariaLabel,
+      'aria-describedby': ariaDescribedBy,
+      'aria-invalid': ariaInvalid,
       className,
       ...props
     },
     ref,
   ) => {
     const locale = useOrangeLocale();
+    const field = useOrangeField();
+    const [currentTags, setCurrentTags] = useControllableState<string[]>({
+      value: tags,
+      defaultValue: defaultTags ?? EMPTY_TAGS,
+      onChange: onTagsChange,
+    });
+    const resolvedDisabled = disabled ?? field?.disabled ?? false;
+    const resolvedRequired = required ?? field?.required;
+    const isInvalid = Boolean(error) || Boolean(field?.invalid);
+    const resolvedAriaInvalid = error
+      ? true
+      : ariaInvalid ?? (field?.invalid ? true : undefined);
     const resolvedPlaceholder = placeholder ?? locale.forms.tagPlaceholder;
     const [draft, setDraft] = useState('');
     const inputRef = useRef<HTMLInputElement | null>(null);
@@ -691,8 +837,11 @@ export const OrangeTagInput = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
     const compositionEndGuardRef = useRef(false);
     const compTimerRef = useRef<number | null>(null);
     const errorId = useId();
-    const isInteractive = !disabled && !readOnly;
-    const atLimit = maxTags !== undefined && tags.length >= maxTags;
+    const describedBy =
+      [field?.describedBy, ariaDescribedBy, error ? errorId : undefined].filter(Boolean).join(' ') ||
+      undefined;
+    const isInteractive = !resolvedDisabled && !readOnly;
+    const atLimit = maxTags !== undefined && currentTags.length >= maxTags;
 
     useEffect(() => {
       return () => {
@@ -705,28 +854,36 @@ export const OrangeTagInput = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
 
     const commitDraft = () => {
       if (!isInteractive || atLimit || !draft.trim()) return;
-      const next = normalizeTagList(tags, draft, maxTags);
-      if (next !== tags) {
-        onTagsChange(next);
+      const next = normalizeTagList(currentTags, draft, maxTags);
+      if (next !== currentTags) {
+        setCurrentTags(next);
       }
       setDraft('');
     };
 
     return (
-      <div ref={ref} className={cn('flex flex-col gap-1.5', className)} {...props}>
+      <div ref={ref} id={id} className={cn('flex flex-col gap-1.5', className)} {...props}>
+        {name !== undefined && (
+          <input
+            type="hidden"
+            name={name}
+            value={currentTags.join(',')}
+            disabled={resolvedDisabled}
+          />
+        )}
         <div
           onClick={() => {
-            if (!disabled) inputRef.current?.focus();
+            if (!resolvedDisabled) inputRef.current?.focus();
           }}
           className={cn(
             'flex min-h-[var(--orange-control-h-md)] flex-wrap items-center gap-1.5 rounded-[12px] border bg-[var(--orange-input-surface)] px-2.5 py-1.5',
-            error
+            isInvalid
               ? 'border-[var(--orange-destructive)] focus-within:ring-2 focus-within:ring-[var(--orange-destructive)]/25'
               : 'border-transparent focus-within:border-[var(--orange-primary)] focus-within:ring-2 focus-within:ring-[var(--orange-primary)]/20',
-            disabled && 'pointer-events-none opacity-45',
+            resolvedDisabled && 'pointer-events-none opacity-45',
           )}
         >
-          {tags.map((tag, idx) => (
+          {currentTags.map((tag, idx) => (
             <span
               key={`${tag}-${idx}`}
               className="inline-flex h-7 items-center gap-1 rounded-full bg-[var(--orange-card-surface)] px-2.5 text-[12px] font-medium text-[var(--orange-text-primary)] shadow-2xs"
@@ -739,7 +896,7 @@ export const OrangeTagInput = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={(e) => {
                     e.stopPropagation();
-                    onTagsChange(tags.filter((_, i) => i !== idx));
+                    setCurrentTags(currentTags.filter((_, i) => i !== idx));
                   }}
                   className="orange-hit-expand flex h-4 w-4 items-center justify-center rounded-full text-[var(--orange-text-tertiary)] hover:bg-[var(--orange-button-gray-fill)] hover:text-[var(--orange-text-primary)]"
                 >
@@ -750,11 +907,13 @@ export const OrangeTagInput = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
           ))}
           <input
             ref={inputRef}
+            id={id ? undefined : field?.id}
             type="text"
-            aria-label={ariaLabel}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? errorId : undefined}
-            disabled={disabled}
+            aria-label={ariaLabel ?? locale.forms.tagInputGroup}
+            aria-invalid={resolvedAriaInvalid}
+            aria-describedby={describedBy}
+            required={resolvedRequired}
+            disabled={resolvedDisabled}
             readOnly={readOnly || atLimit}
             value={draft}
             onCompositionStart={() => {
@@ -781,8 +940,8 @@ export const OrangeTagInput = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
               const native = e.nativeEvent as InputEvent;
               const val = e.target.value;
               if (!isComposingRef.current && !native.isComposing && /[,\n，]/.test(val)) {
-                const next = normalizeTagList(tags, val, maxTags);
-                if (next !== tags) onTagsChange(next);
+                const next = normalizeTagList(currentTags, val, maxTags);
+                if (next !== currentTags) setCurrentTags(next);
                 setDraft('');
               } else {
                 setDraft(val);
@@ -800,12 +959,12 @@ export const OrangeTagInput = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Ora
               if (e.key === 'Enter') {
                 e.preventDefault();
                 commitDraft();
-              } else if (e.key === 'Backspace' && isInteractive && !draft && tags.length > 0) {
-                onTagsChange(tags.slice(0, -1));
+              } else if (e.key === 'Backspace' && isInteractive && !draft && currentTags.length > 0) {
+                setCurrentTags(currentTags.slice(0, -1));
               }
             }}
             onBlur={commitDraft}
-            placeholder={tags.length === 0 && !atLimit ? resolvedPlaceholder : ''}
+            placeholder={currentTags.length === 0 && !atLimit ? resolvedPlaceholder : ''}
             className="min-w-[64px] flex-1 bg-transparent py-1 text-[13px] text-[var(--orange-text-primary)] placeholder:text-[var(--orange-text-hint)] focus-visible:outline-none"
           />
         </div>
@@ -919,13 +1078,15 @@ const STAR_PATH =
   'M12 2.4l2.92 5.92 6.53.95-4.72 4.6 1.11 6.51L12 17.3l-5.84 3.08 1.11-6.51-4.72-4.6 6.53-.95L12 2.4z';
 
 export interface OrangeRatingBarProps
-  extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onChange'> {
-  value: number;
+  extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onChange' | 'defaultValue'> {
+  value?: number;
+  defaultValue?: number;
   onValueChange?: (value: number) => void;
   max?: number;
   allowHalf?: boolean;
   allowClear?: boolean;
   readOnly?: boolean;
+  name?: string;
   size?: number;
 }
 
@@ -933,22 +1094,38 @@ export const OrangeRatingBar = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Or
   (
     {
       value,
+      defaultValue = 0,
       onValueChange,
       max = 5,
       allowHalf = false,
       allowClear = false,
       readOnly = false,
+      name,
+      id,
       size = 22,
       className,
       'aria-label': ariaLabel,
+      'aria-describedby': ariaDescribedBy,
+      'aria-invalid': ariaInvalid,
       ...props
     },
     ref,
   ) => {
     const locale = useOrangeLocale();
+    const field = useOrangeField();
+    const [currentValue, setCurrentValue] = useControllableState<number>({
+      value,
+      defaultValue,
+      onChange: onValueChange,
+    });
+    const resolvedReadOnly = readOnly || Boolean(field?.disabled);
+    const resolvedId = id ?? field?.id;
+    const describedBy =
+      [field?.describedBy, ariaDescribedBy].filter(Boolean).join(' ') || undefined;
+    const resolvedInvalid = ariaInvalid ?? (field?.invalid ? true : undefined);
     const clipBaseId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
     const safeMax = Number.isFinite(max) && max >= 1 ? Math.floor(max) : 5;
-    const safeValue = normalizeRating(value, safeMax, allowHalf);
+    const safeValue = normalizeRating(currentValue, safeMax, allowHalf);
     const [hoverVal, setHoverVal] = useState<number | null>(null);
     const displayVal = hoverVal ?? safeValue;
     const stepVal = allowHalf ? 0.5 : 1;
@@ -963,37 +1140,41 @@ export const OrangeRatingBar = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Or
 
     const hitPad = Math.max(4, Math.round((Math.max(size, 32) - size) / 2));
 
-    return (
+    const bar = (
       <div
         ref={ref}
+        id={resolvedId}
         role="slider"
         aria-label={ariaLabel ?? locale.forms.ratingLabel}
+        aria-describedby={describedBy}
+        aria-invalid={resolvedInvalid}
         aria-valuemin={0}
         aria-valuemax={safeMax}
         aria-valuenow={safeValue}
         aria-valuetext={locale.forms.ratingValue(safeValue, safeMax)}
-        aria-readonly={readOnly}
-        tabIndex={readOnly ? -1 : 0}
+        aria-readonly={resolvedReadOnly}
+        tabIndex={resolvedReadOnly ? -1 : 0}
         onKeyDown={(e) => {
-          if (readOnly || !onValueChange) return;
+          if (resolvedReadOnly) return;
           if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
             e.preventDefault();
-            onValueChange(normalizeRating(safeValue + stepVal, safeMax, allowHalf));
+            setCurrentValue(normalizeRating(safeValue + stepVal, safeMax, allowHalf));
           } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
             e.preventDefault();
-            onValueChange(normalizeRating(safeValue - stepVal, safeMax, allowHalf));
+            setCurrentValue(normalizeRating(safeValue - stepVal, safeMax, allowHalf));
           } else if (e.key === 'Home') {
             e.preventDefault();
-            onValueChange(0);
+            setCurrentValue(0);
           } else if (e.key === 'End') {
             e.preventDefault();
-            onValueChange(safeMax);
+            setCurrentValue(safeMax);
           }
         }}
         onPointerLeave={() => setHoverVal(null)}
         className={cn(
           'inline-flex items-center rounded-lg select-none',
-          !readOnly && 'cursor-pointer',
+          !resolvedReadOnly && 'cursor-pointer',
+          field?.disabled && 'opacity-45',
           className,
         )}
         {...props}
@@ -1008,18 +1189,18 @@ export const OrangeRatingBar = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Or
               key={starIndex}
               aria-hidden="true"
               onPointerMove={(e) => {
-                if (!readOnly && e.pointerType !== 'touch') {
+                if (!resolvedReadOnly && e.pointerType !== 'touch') {
                   setHoverVal(pickFromStarEvent(starIndex, e));
                 }
               }}
               onClick={(e) => {
-                if (readOnly || !onValueChange) return;
+                if (resolvedReadOnly) return;
                 const picked = pickFromStarEvent(starIndex, e);
-                onValueChange(allowClear && picked === safeValue ? 0 : picked);
+                setCurrentValue(allowClear && picked === safeValue ? 0 : picked);
               }}
               className={cn(
                 'relative inline-flex items-center justify-center transition-transform',
-                !readOnly && 'min-h-[max(32px,var(--orange-target-min))] [@media(pointer:fine)]:min-h-0 hover:scale-110',
+                !resolvedReadOnly && 'min-h-[max(32px,var(--orange-target-min))] [@media(pointer:fine)]:min-h-0 hover:scale-110',
               )}
               style={{
                 width: size + hitPad * 2,
@@ -1057,6 +1238,14 @@ export const OrangeRatingBar = /*#__PURE__*/ React.forwardRef<HTMLDivElement, Or
           );
         })}
       </div>
+    );
+
+    if (name === undefined) return bar;
+    return (
+      <>
+        <input type="hidden" name={name} value={safeValue} disabled={Boolean(field?.disabled)} />
+        {bar}
+      </>
     );
   },
 );

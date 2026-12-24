@@ -12,9 +12,10 @@ import { cn } from './cn.js';
 import { OrangeGlassSurface } from '../glass/OrangeGlassSurface.js';
 import { useOrangeLocale } from '../theme/OrangeLocaleContext.js';
 import { useOrangeWindow } from '../theme/useOrangeWindow.js';
+import { useFoldSafeOverlay } from './useFoldSafeOverlay.js';
 
 export type OrangeToastTone = 'info' | 'success' | 'warning' | 'destructive';
-export type OrangeToastPlacement = 'auto' | 'top-center' | 'top-end' | 'bottom-center';
+export type OrangeToastPlacement = 'auto' | 'top-center' | 'top-end' | 'bottom-center' | 'bottom-end';
 
 export interface OrangeToastAction {
   label: string;
@@ -98,8 +99,17 @@ interface ToastTimerMeta {
 export function OrangeToastProvider({ children, placement = 'auto' }: OrangeToastProviderProps) {
   const locale = useOrangeLocale();
   const win = useOrangeWindow();
+  const foldLayout = useFoldSafeOverlay({ strategy: 'auto', enabled: true });
   const resolvedPlacement: Exclude<OrangeToastPlacement, 'auto'> =
-    placement === 'auto' ? (win.usePermanentSidebar ? 'top-end' : 'bottom-center') : placement;
+    placement === 'auto'
+      ? win.posture === 'book' || win.posture === 'tabletop'
+        ? 'bottom-center'
+        : win.formFactor === 'desktop' ||
+            win.formFactor === 'ultrawide' ||
+            (win.formFactor === 'fold-inner' && win.posture === 'flat')
+          ? 'top-end'
+          : 'bottom-center'
+      : placement;
 
   const [toasts, setToasts] = useState<OrangeToastItem[]>([]);
   const [promoteSeq, setPromoteSeq] = useState(0);
@@ -259,10 +269,12 @@ export function OrangeToastProvider({ children, placement = 'auto' }: OrangeToas
 
   const fallbackPositionClass =
     resolvedPlacement === 'top-end'
-      ? 'top-[calc(64px+env(safe-area-inset-top,0px))] right-[calc(16px+env(safe-area-inset-right,0px))] items-end'
-      : resolvedPlacement === 'bottom-center'
-        ? 'bottom-[calc(var(--orange-toast-bottom-offset,84px)+env(safe-area-inset-bottom,0px))] inset-x-0 items-center px-4'
-        : 'top-[calc(12px+env(safe-area-inset-top,0px))] inset-x-0 items-center px-4';
+      ? 'top-[calc(var(--orange-overlay-inset-top,0px)+64px+env(safe-area-inset-top,0px))] right-[calc(var(--orange-overlay-inset-right,0px)+16px+env(safe-area-inset-right,0px))] items-end'
+      : resolvedPlacement === 'bottom-end'
+        ? 'bottom-[calc(var(--orange-overlay-inset-bottom,0px)+16px+env(safe-area-inset-bottom,0px))] right-[calc(var(--orange-overlay-inset-right,0px)+16px+env(safe-area-inset-right,0px))] items-end'
+        : resolvedPlacement === 'bottom-center'
+          ? 'bottom-[calc(var(--orange-overlay-inset-bottom,0px)+var(--orange-toast-bottom-offset,84px)+env(safe-area-inset-bottom,0px))] left-[var(--orange-overlay-inset-left,0px)] right-[var(--orange-overlay-inset-right,0px)] items-center px-4'
+          : 'top-[calc(var(--orange-overlay-inset-top,0px)+12px+env(safe-area-inset-top,0px))] left-[var(--orange-overlay-inset-left,0px)] right-[var(--orange-overlay-inset-right,0px)] items-center px-4';
 
   return (
     <OrangeToastContext.Provider value={contextValue}>
@@ -272,6 +284,7 @@ export function OrangeToastProvider({ children, placement = 'auto' }: OrangeToas
         role="region"
         aria-label={locale.toast.regionLabel}
         data-placement={resolvedPlacement}
+        style={foldLayout.style}
         {...(supportsPopover ? ({ popover: 'manual' } as Record<string, string>) : {})}
         className={cn(
           supportsPopover

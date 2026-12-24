@@ -3,6 +3,7 @@ import { cn } from './cn.js';
 import { OrangeSwitch } from './OrangeControls.js';
 import type { OrangeSemanticTone } from './OrangeFeedback.js';
 import { OrangeSparkline } from './OrangeStructureAndViz.js';
+import { useOrangeLocale } from '../theme/OrangeLocaleContext.js';
 
 function finiteOrZero(n: number): number {
   return Number.isFinite(n) ? n : 0;
@@ -20,7 +21,7 @@ export function normalizeComparisonSegments(
 ): Array<OrangeComparisonSegment & { percent: number }> {
   const safeValues = items.map((item) => Math.max(0, finiteOrZero(item.value)));
   const total = safeValues.reduce((acc, v) => acc + v, 0);
-  if (total <= 0) {
+  if (!Number.isFinite(total) || total <= 0) {
     return items.map((item) => ({ ...item, percent: 0 }));
   }
   return items.map((item, idx) => ({
@@ -53,19 +54,21 @@ export function computeDonutArcs(
   gapDeg = 4,
 ): OrangeDonutArc[] {
   const safeRadius = Number.isFinite(radius) && radius > 0 ? radius : 1;
+  const safeGapDeg = Number.isFinite(gapDeg) ? Math.min(359, Math.max(0, gapDeg)) : 4;
   const circumference = 2 * Math.PI * safeRadius;
   const positive = items.map((i) => Math.max(0, finiteOrZero(i.value)));
   const total = positive.reduce((acc, v) => acc + v, 0);
-  if (total <= 0) return [];
+  if (!Number.isFinite(total) || total <= 0) return [];
 
   const nonZeroCount = positive.filter((v) => v > 0).length;
-  const gapLen = nonZeroCount > 1 ? (gapDeg / 360) * circumference : 0;
+  const rawGapLen = nonZeroCount > 1 ? (safeGapDeg / 360) * circumference : 0;
   let offsetAcc = 0;
 
   return items.map((item, idx) => {
     const val = positive[idx];
     const ratio = val / total;
     const rawLen = ratio * circumference;
+    const gapLen = val > 0 ? Math.min(rawGapLen, rawLen * 0.4) : 0;
     const arcLen = val > 0 ? Math.max(0, rawLen - gapLen) : 0;
     const arc: OrangeDonutArc = {
       ...item,
@@ -110,40 +113,43 @@ export function OrangeBarChart({
   onSelect,
   height = 160,
   unit = '',
-  'aria-label': ariaLabel = '柱状图',
+  'aria-label': ariaLabel,
   className,
 }: OrangeBarChartProps) {
+  const locale = useOrangeLocale();
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const safeHeight = Number.isFinite(height) && height > 24 ? height : 160;
   const safeValues = data.map((d) => Math.max(0, finiteOrZero(d.value)));
   const rawMax = safeValues.length > 0 ? Math.max(...safeValues) : 0;
-  const maxVal = rawMax > 0 ? rawMax : 1;
+  const maxVal = Number.isFinite(rawMax) && rawMax > 0 ? rawMax : 1;
+  const resolvedLabel = ariaLabel ?? locale.charts.barChartLabel;
 
   if (data.length === 0) {
     return (
       <div
-        role="img"
-        aria-label={ariaLabel}
-        style={{ height }}
+        role="figure"
+        aria-label={resolvedLabel}
+        style={{ height: safeHeight }}
         className={cn(
           'flex items-center justify-center rounded-[var(--orange-radius-card)] border border-[var(--orange-card-border)] bg-[var(--orange-card-surface)] p-4 text-[13px] text-[var(--orange-text-tertiary)]',
           className,
         )}
       >
-        暂无数据
+        {locale.charts.noData}
       </div>
     );
   }
 
   return (
     <div
-      role="img"
-      aria-label={ariaLabel}
+      role="figure"
+      aria-label={resolvedLabel}
       className={cn(
         'flex flex-col gap-3 rounded-[var(--orange-radius-card)] border border-[var(--orange-card-border)] bg-[var(--orange-card-surface)] p-4',
         className,
       )}
     >
-      <div className="flex items-end justify-between gap-2.5" style={{ height }}>
+      <div className="flex items-end justify-between gap-2.5" style={{ height: safeHeight }}>
         {data.map((item, idx) => {
           const val = safeValues[idx];
           const pct = val <= 0 ? 0 : Math.min(100, Math.round((val / maxVal) * 100));
@@ -169,11 +175,11 @@ export function OrangeBarChart({
                 {unit}
               </span>
               <div className="flex w-full flex-1 items-end justify-center">
-                {pct > 0 && (
+                {val > 0 && (
                   <div
                     style={{ height: `${pct}%` }}
                     className={cn(
-                      'w-full max-w-[26px] rounded-full transition-all duration-200',
+                      'min-h-[3px] w-full max-w-[26px] rounded-full transition-all duration-200',
                       active
                         ? 'bg-[var(--orange-primary)] shadow-sm'
                         : 'bg-[var(--orange-primary)]/28 group-hover:bg-[var(--orange-primary)]/55',
@@ -215,7 +221,8 @@ export function OrangeDonutChart({
 }: OrangeDonutChartProps) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const safeSize = Number.isFinite(size) && size > 16 ? size : 136;
-  const safeStroke = Math.min(Math.max(2, strokeWidth), safeSize / 3);
+  const safeStrokeInput = Number.isFinite(strokeWidth) ? strokeWidth : 14;
+  const safeStroke = Math.min(Math.max(2, safeStrokeInput), safeSize / 3);
   const radius = Math.max(2, (safeSize - safeStroke) / 2);
   const circumference = 2 * Math.PI * radius;
   const nonZeroCount = data.filter((d) => finiteOrZero(d.value) > 0).length;
@@ -236,7 +243,7 @@ export function OrangeDonutChart({
 
   return (
     <div
-      role="img"
+      role="figure"
       aria-label={ariaLabel}
       className={cn(
         'flex flex-wrap items-center gap-5 rounded-[var(--orange-radius-card)] border border-[var(--orange-card-border)] bg-[var(--orange-card-surface)] p-4',
@@ -248,6 +255,7 @@ export function OrangeDonutChart({
           width={safeSize}
           height={safeSize}
           viewBox={`0 0 ${safeSize} ${safeSize}`}
+          aria-hidden="true"
           className="-rotate-90 overflow-visible"
         >
           <circle
@@ -354,6 +362,7 @@ export function OrangeGauge({
   formatValue,
   className,
 }: OrangeGaugeProps) {
+  const locale = useOrangeLocale();
   const safeSize = Number.isFinite(size) && size > 24 ? size : 148;
   const strokeWidth = Math.min(11, safeSize / 6);
   const radius = Math.max(2, (safeSize - strokeWidth) / 2);
@@ -363,17 +372,18 @@ export function OrangeGauge({
   const safeMin = Number.isFinite(min) ? min : 0;
   const safeMax = Number.isFinite(max) && max > safeMin ? max : safeMin + 100;
   const safeValue = Number.isFinite(value) ? value : safeMin;
+  const clampedValue = Math.min(safeMax, Math.max(safeMin, safeValue));
   const span = Math.max(1e-5, safeMax - safeMin);
-  const progressRatio = Math.min(1, Math.max(0, (safeValue - safeMin) / span));
+  const progressRatio = Math.min(1, Math.max(0, (clampedValue - safeMin) / span));
   const activeLen = sweepLen * progressRatio;
 
   return (
     <div
       role="meter"
-      aria-label={label ?? '仪表盘'}
+      aria-label={label ?? locale.charts.gaugeLabel}
       aria-valuemin={safeMin}
       aria-valuemax={safeMax}
-      aria-valuenow={safeValue}
+      aria-valuenow={clampedValue}
       className={cn(
         'inline-flex flex-col items-center justify-center rounded-[var(--orange-radius-card)] border border-[var(--orange-card-border)] bg-[var(--orange-card-surface)] p-4',
         className,
@@ -384,6 +394,7 @@ export function OrangeGauge({
           width={safeSize}
           height={safeSize}
           viewBox={`0 0 ${safeSize} ${safeSize}`}
+          aria-hidden="true"
           className="overflow-visible"
         >
           <g transform={`rotate(150 ${safeSize / 2} ${safeSize / 2})`}>
@@ -441,6 +452,7 @@ export interface OrangeHeatmapGridProps {
   columns?: number;
   showLegend?: boolean;
   onCellClick?: (cell: OrangeHeatmapCell) => void;
+  'aria-label'?: string;
   className?: string;
 }
 
@@ -457,15 +469,19 @@ export function OrangeHeatmapGrid({
   columns = 14,
   showLegend = true,
   onCellClick,
+  'aria-label': ariaLabel,
   className,
 }: OrangeHeatmapGridProps) {
+  const locale = useOrangeLocale();
   const safeCols = Math.max(1, Math.floor(Number.isFinite(columns) ? columns : 14));
   const safeVals = cells.map((c) => Math.max(0, finiteOrZero(c.value)));
   const rawMax = safeVals.length > 0 ? Math.max(...safeVals) : 0;
-  const maxVal = rawMax > 0 ? rawMax : 1;
+  const maxVal = Number.isFinite(rawMax) && rawMax > 0 ? rawMax : 1;
 
   return (
     <div
+      role="figure"
+      aria-label={ariaLabel ?? locale.charts.heatmapLabel}
       className={cn(
         'flex flex-col gap-3 rounded-[var(--orange-radius-card)] border border-[var(--orange-card-border)] bg-[var(--orange-card-surface)] p-4',
         className,
@@ -526,15 +542,16 @@ export interface OrangeComparisonBarProps {
 export function OrangeComparisonBar({
   segments,
   showLegend = true,
-  'aria-label': ariaLabel = '占比对比条',
+  'aria-label': ariaLabel,
   className,
 }: OrangeComparisonBarProps) {
+  const locale = useOrangeLocale();
   const normalized = normalizeComparisonSegments(segments);
 
   return (
     <div
-      role="img"
-      aria-label={ariaLabel}
+      role="figure"
+      aria-label={ariaLabel ?? locale.charts.comparisonLabel}
       className={cn(
         'flex flex-col gap-2.5 rounded-[var(--orange-radius-card)] border border-[var(--orange-card-border)] bg-[var(--orange-card-surface)] p-4',
         className,
@@ -587,9 +604,10 @@ export interface OrangeMetricRingProps {
 export function OrangeMetricRing({ rings, size = 120, className }: OrangeMetricRingProps) {
   const safeSize = Number.isFinite(size) && size > 24 ? size : 120;
   const count = rings.length;
-  const gap = count > 3 ? 2 : 3;
-  const maxStepSpace = count > 0 ? (safeSize / 2 - 8) / count : 12;
-  const strokeWidth = Math.max(3, Math.min(9, maxStepSpace - gap));
+  const availRadius = Math.max(4, safeSize / 2 - 6);
+  const rawStep = count > 0 ? availRadius / count : 12;
+  const gap = count <= 1 ? 0 : Math.max(0.5, Math.min(count > 3 ? 2 : 3, rawStep * 0.25));
+  const strokeWidth = Math.max(1, Math.min(9, rawStep - gap));
 
   return (
     <div
@@ -598,7 +616,13 @@ export function OrangeMetricRing({ rings, size = 120, className }: OrangeMetricR
         className,
       )}
     >
-      <svg width={safeSize} height={safeSize} viewBox={`0 0 ${safeSize} ${safeSize}`} className="-rotate-90 shrink-0">
+      <svg
+        width={safeSize}
+        height={safeSize}
+        viewBox={`0 0 ${safeSize} ${safeSize}`}
+        aria-hidden="true"
+        className="-rotate-90 shrink-0"
+      >
         {rings.map((ring, idx) => {
           const radius = Math.max(2, safeSize / 2 - strokeWidth / 2 - idx * (strokeWidth + gap));
           const circumference = 2 * Math.PI * radius;
@@ -666,90 +690,91 @@ export interface OrangeAtomTileProps {
   className?: string;
 }
 
-export function OrangeAtomTile({
-  title,
-  value,
-  unit,
-  subtitle,
-  icon,
-  active = false,
-  onToggle,
-  sparklineData,
-  onClick,
-  className,
-}: OrangeAtomTileProps) {
-  return (
-    <div
-      role={onClick ? 'button' : undefined}
-      tabIndex={onClick ? 0 : undefined}
-      onClick={onClick}
-      onKeyDown={
-        onClick
-          ? (e) => {
-              if (e.target !== e.currentTarget) return;
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                onClick();
-              }
-            }
-          : undefined
-      }
-      className={cn(
-        'flex flex-col justify-between gap-3 rounded-[18px] border p-4 transition-colors',
-        active
-          ? 'border-[var(--orange-primary)]/35 bg-[var(--orange-primary)]/8'
-          : 'border-[var(--orange-card-border)] bg-[var(--orange-card-surface)]',
-        onClick && 'orange-press-card cursor-pointer',
-        className,
-      )}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          {icon && (
-            <span
-              className={cn(
-                'flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px]',
-                active
-                  ? 'bg-[var(--orange-primary)] text-[var(--orange-on-primary)]'
-                  : 'bg-[var(--orange-button-gray-fill)] text-[var(--orange-primary)]',
-              )}
-            >
-              {icon}
-            </span>
-          )}
-          <div className="min-w-0">
-            <div className="truncate text-[13px] font-semibold text-[var(--orange-text-primary)]">
-              {title}
-            </div>
-            {subtitle && (
-              <div className="truncate text-[11px] text-[var(--orange-text-secondary)]">
-                {subtitle}
+export const OrangeAtomTile = /*#__PURE__*/ React.forwardRef<HTMLDivElement, OrangeAtomTileProps>(
+  (
+    {
+      title,
+      value,
+      unit,
+      subtitle,
+      icon,
+      active = false,
+      onToggle,
+      sparklineData,
+      onClick,
+      className,
+    },
+    ref,
+  ) => {
+    return (
+      <div
+        ref={ref}
+        className={cn(
+          'relative flex flex-col justify-between gap-3 rounded-[18px] border p-4 transition-colors',
+          active
+            ? 'border-[var(--orange-primary)]/35 bg-[var(--orange-primary)]/8'
+            : 'border-[var(--orange-card-border)] bg-[var(--orange-card-surface)]',
+          onClick && 'orange-press-card',
+          className,
+        )}
+      >
+        {onClick && (
+          <button
+            type="button"
+            aria-label={`${title} ${value}${unit ?? ''}`}
+            onClick={onClick}
+            className="absolute inset-0 cursor-pointer rounded-[18px] focus-visible:outline-offset-[-2px]"
+          />
+        )}
+        <div className="pointer-events-none flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            {icon && (
+              <span
+                className={cn(
+                  'flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px]',
+                  active
+                    ? 'bg-[var(--orange-primary)] text-[var(--orange-on-primary)]'
+                    : 'bg-[var(--orange-button-gray-fill)] text-[var(--orange-primary)]',
+                )}
+              >
+                {icon}
+              </span>
+            )}
+            <div className="min-w-0">
+              <div className="truncate text-[13px] font-semibold text-[var(--orange-text-primary)]">
+                {title}
               </div>
+              {subtitle && (
+                <div className="truncate text-[11px] text-[var(--orange-text-secondary)]">
+                  {subtitle}
+                </div>
+              )}
+            </div>
+          </div>
+          {onToggle && (
+            <div className="pointer-events-auto relative z-10">
+              <OrangeSwitch checked={active} onCheckedChange={onToggle} aria-label={title} />
+            </div>
+          )}
+        </div>
+
+        <div className="pointer-events-none flex items-end justify-between gap-2">
+          <div className="flex items-baseline gap-1">
+            <span className="text-[24px] font-semibold tabular-nums leading-none text-[var(--orange-text-primary)]">
+              {value}
+            </span>
+            {unit && (
+              <span className="text-[12px] font-medium text-[var(--orange-text-secondary)]">
+                {unit}
+              </span>
             )}
           </div>
-        </div>
-        {onToggle && (
-          <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-            <OrangeSwitch checked={active} onCheckedChange={onToggle} aria-label={title} />
-          </div>
-        )}
-      </div>
-
-      <div className="flex items-end justify-between gap-2">
-        <div className="flex items-baseline gap-1">
-          <span className="text-[24px] font-semibold tabular-nums leading-none text-[var(--orange-text-primary)]">
-            {value}
-          </span>
-          {unit && (
-            <span className="text-[12px] font-medium text-[var(--orange-text-secondary)]">
-              {unit}
-            </span>
+          {sparklineData && sparklineData.length >= 2 && (
+            <OrangeSparkline data={sparklineData} width={88} height={28} />
           )}
         </div>
-        {sparklineData && sparklineData.length >= 2 && (
-          <OrangeSparkline data={sparklineData} width={88} height={28} />
-        )}
       </div>
-    </div>
-  );
-}
+    );
+  },
+);
+OrangeAtomTile.displayName = 'OrangeAtomTile';

@@ -55,28 +55,26 @@ export interface OrangeSectionHeaderProps {
   className?: string;
 }
 
-export function OrangeSectionHeader({
-  title,
-  count,
-  action,
-  className,
-}: OrangeSectionHeaderProps) {
-  return (
-    <div className={cn('flex items-center justify-between gap-2 px-1', className)}>
-      <div className="flex min-w-0 items-center gap-2">
-        <h3 className="min-w-0 truncate text-[13px] font-semibold text-[var(--orange-text-secondary)]">
-          {title}
-        </h3>
-        {count !== undefined && (
-          <span className="shrink-0 rounded-full bg-[var(--orange-button-gray-fill)] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[var(--orange-text-secondary)]">
-            {count}
-          </span>
-        )}
+export const OrangeSectionHeader = /*#__PURE__*/ React.forwardRef<HTMLDivElement, OrangeSectionHeaderProps>(
+  ({ title, count, action, className }, ref) => {
+    return (
+      <div ref={ref} className={cn('flex items-center justify-between gap-2 px-1', className)}>
+        <div className="flex min-w-0 items-center gap-2">
+          <h3 className="min-w-0 truncate text-[13px] font-semibold text-[var(--orange-text-secondary)]">
+            {title}
+          </h3>
+          {count !== undefined && (
+            <span className="shrink-0 rounded-full bg-[var(--orange-button-gray-fill)] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[var(--orange-text-secondary)]">
+              {count}
+            </span>
+          )}
+        </div>
+        {action && <div className="shrink-0">{action}</div>}
       </div>
-      {action && <div className="shrink-0">{action}</div>}
-    </div>
-  );
-}
+    );
+  },
+);
+OrangeSectionHeader.displayName = 'OrangeSectionHeader';
 
 export interface OrangeListItemProps {
   title: string;
@@ -140,29 +138,41 @@ export function OrangeListItem({
     </div>
   );
 
-  // Split clickable body from trailing/leading nodes when interactive to prevent nested <button>
+  // Use stretched-link button so leading avatars, gaps, and chevron stay clickable without nested interactive elements
   if (onClick && (trailing || leading)) {
     return (
-      <div aria-selected={selected || undefined} aria-disabled={disabled || undefined} className={baseClass}>
+      <div
+        aria-current={selected ? 'true' : undefined}
+        aria-disabled={disabled || undefined}
+        className={cn('relative', baseClass)}
+      >
         <div className="flex min-w-0 flex-1 items-center gap-3">
-          {leading && <div className="shrink-0">{leading}</div>}
+          {leading && (
+            <div className="pointer-events-none relative z-10 shrink-0 [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_input]:pointer-events-auto [&_label]:pointer-events-auto [&_select]:pointer-events-auto">
+              {leading}
+            </div>
+          )}
           <button
             type="button"
             disabled={disabled}
             onClick={onClick}
-            className="min-w-0 flex-1 rounded-lg text-left focus-visible:outline-offset-[-2px] disabled:cursor-not-allowed"
+            className="min-w-0 flex-1 rounded-lg text-left after:absolute after:inset-0 after:rounded-[var(--orange-radius-card)] after:content-[''] focus-visible:outline-offset-[-2px] disabled:cursor-not-allowed"
           >
             {labelBlock}
           </button>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="pointer-events-none flex shrink-0 items-center gap-2">
           {metaText && (
             <span className="text-[12px] tabular-nums text-[var(--orange-text-tertiary)]">
               {metaText}
             </span>
           )}
           {badgeCount !== undefined && badgeCount > 0 && <OrangeBadge count={badgeCount} />}
-          {trailing}
+          {trailing && (
+            <div className="relative z-10 [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_input]:pointer-events-auto [&_label]:pointer-events-auto [&_select]:pointer-events-auto">
+              {trailing}
+            </div>
+          )}
           {showChevron && <ChevronRight className="h-4 w-4 text-[var(--orange-text-tertiary)]" aria-hidden="true" />}
         </div>
       </div>
@@ -218,6 +228,13 @@ const AVATAR_SIZE: Record<'sm' | 'md' | 'lg', number> = {
   lg: 52,
 };
 
+function resolveAvatarPx(size: 'sm' | 'md' | 'lg' | number | undefined, fallback: number): number {
+  if (typeof size === 'number') {
+    return Number.isFinite(size) && size > 0 ? Math.max(12, Math.round(size)) : fallback;
+  }
+  return (size && AVATAR_SIZE[size]) || fallback;
+}
+
 export interface OrangeAvatarProps {
   name: string;
   src?: string;
@@ -228,62 +245,59 @@ export interface OrangeAvatarProps {
   className?: string;
 }
 
-export function OrangeAvatar({
-  name,
-  src,
-  size = 'md',
-  shape = 'circle',
-  statusTone,
-  compactText = false,
-  className,
-}: OrangeAvatarProps) {
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const px = typeof size === 'number' ? size : AVATAR_SIZE[size];
-  const radiusClass = shape === 'circle' ? 'rounded-full' : 'rounded-[12px]';
-  const showImage = Boolean(src) && failedSrc !== src;
-  const textScale = compactText ? 0.29 : 0.36;
-  const dotSize = Math.max(8, Math.min(16, Math.round(px * 0.28)));
+export const OrangeAvatar = /*#__PURE__*/ React.forwardRef<HTMLDivElement, OrangeAvatarProps>(
+  ({ name, src, size = 'md', shape = 'circle', statusTone, compactText = false, className }, ref) => {
+    const [failedSrc, setFailedSrc] = useState<string | null>(null);
+    const px = resolveAvatarPx(size, AVATAR_SIZE.md);
+    const radiusClass = shape === 'circle' ? 'rounded-full' : 'rounded-[12px]';
+    const showImage = Boolean(src) && failedSrc !== src;
+    const textScale = compactText ? 0.29 : 0.36;
+    const dotSize = Math.max(8, Math.min(16, Math.round(px * 0.28)));
 
-  return (
-    <div
-      style={{ width: px, height: px }}
-      className={cn('relative inline-flex shrink-0 select-none', radiusClass, className)}
-    >
-      {showImage ? (
-        <img
-          src={src}
-          alt={name}
-          onError={() => setFailedSrc(src ?? null)}
-          className={cn('h-full w-full object-cover', radiusClass)}
-        />
-      ) : (
-        <div
-          aria-label={name}
-          style={{
-            backgroundColor: pickAvatarColor(name),
-            fontSize: Math.max(10, Math.round(px * textScale)),
-          }}
-          className={cn(
-            'flex h-full w-full items-center justify-center font-semibold text-white',
-            radiusClass,
-          )}
-        >
-          {getAvatarInitials(name)}
-        </div>
-      )}
-      {statusTone && (
-        <span
-          aria-hidden="true"
-          style={{ width: dotSize, height: dotSize }}
-          className={cn(
-            'absolute -bottom-0.5 -right-0.5 rounded-full border-2 border-[var(--orange-card-surface)]',
-            STATUS_DOT_COLOR[statusTone],
-          )}
-        />
-      )}
-    </div>
-  );
-}
+    return (
+      <div
+        ref={ref}
+        style={{ width: px, height: px }}
+        className={cn('relative inline-flex shrink-0 select-none', radiusClass, className)}
+      >
+        {showImage ? (
+          <img
+            src={src}
+            alt={name}
+            onError={() => setFailedSrc(src ?? null)}
+            className={cn('h-full w-full object-cover', radiusClass)}
+          />
+        ) : (
+          <div
+            role="img"
+            aria-label={name}
+            style={{
+              backgroundColor: pickAvatarColor(name),
+              fontSize: Math.max(10, Math.round(px * textScale)),
+            }}
+            className={cn(
+              'flex h-full w-full items-center justify-center font-semibold text-white',
+              radiusClass,
+            )}
+          >
+            {getAvatarInitials(name)}
+          </div>
+        )}
+        {statusTone && (
+          <span
+            aria-hidden="true"
+            style={{ width: dotSize, height: dotSize }}
+            className={cn(
+              'absolute -bottom-0.5 -right-0.5 rounded-full border-2 border-[var(--orange-card-surface)]',
+              STATUS_DOT_COLOR[statusTone],
+            )}
+          />
+        )}
+      </div>
+    );
+  },
+);
+OrangeAvatar.displayName = 'OrangeAvatar';
 
 export interface OrangeAvatarItem {
   id: string;
@@ -294,7 +308,7 @@ export interface OrangeAvatarItem {
 export interface OrangeAvatarGroupProps {
   items: OrangeAvatarItem[];
   maxVisible?: number;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | number;
   className?: string;
 }
 
@@ -304,15 +318,16 @@ export function OrangeAvatarGroup({
   size = 'sm',
   className,
 }: OrangeAvatarGroupProps) {
-  const visible = items.slice(0, maxVisible);
+  const safeMaxVisible = Number.isFinite(maxVisible) ? Math.max(0, Math.floor(maxVisible)) : 4;
+  const visible = items.slice(0, safeMaxVisible);
   const overflow = Math.max(0, items.length - visible.length);
-  const px = AVATAR_SIZE[size];
+  const px = resolveAvatarPx(size, AVATAR_SIZE.sm);
 
   return (
     <div
       className={cn(
         'inline-flex items-center',
-        size === 'sm' ? '-space-x-1' : '-space-x-1.5',
+        px <= 32 ? '-space-x-1' : '-space-x-1.5',
         className,
       )}
     >
@@ -321,7 +336,7 @@ export function OrangeAvatarGroup({
           key={item.id}
           name={item.name}
           src={item.src}
-          size={size}
+          size={px}
           compactText
           className="ring-2 ring-[var(--orange-card-surface)]"
         />

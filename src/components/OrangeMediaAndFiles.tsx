@@ -1,17 +1,23 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, FileText, ImageOff, Upload, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { cn } from './cn.js';
 import { OrangeProgress } from './OrangeFeedback.js';
+import { OrangePortalProvider } from './OrangePortalContext.js';
 import { useModalDialogSync } from './useModalDialogSync.js';
+import { useOrangeLocale } from '../theme/OrangeLocaleContext.js';
+
+function stripMimeParams(value: string): string {
+  return value.split(';')[0].trim().toLowerCase();
+}
 
 function matchesAccept(file: File, accept?: string): boolean {
   if (!accept || !accept.trim()) return true;
   const rules = accept
     .split(',')
-    .map((r) => r.trim().toLowerCase())
+    .map((r) => stripMimeParams(r))
     .filter(Boolean);
   if (rules.length === 0) return true;
-  const mime = (file.type || '').toLowerCase();
+  const mime = stripMimeParams(file.type || '');
   const name = (file.name || '').toLowerCase();
 
   return rules.some((rule) => {
@@ -24,6 +30,11 @@ function matchesAccept(file: File, accept?: string): boolean {
     }
     return mime === rule;
   });
+}
+
+function hasDraggedFiles(dt: DataTransfer | null | undefined): boolean {
+  if (!dt || !dt.types) return false;
+  return Array.from(dt.types).includes('Files');
 }
 
 export interface OrangeFileDropzoneProps {
@@ -45,13 +56,27 @@ export function OrangeFileDropzone({
   multiple = true,
   maxSizeMB,
   disabled = false,
-  label = '拖拽文件到此处，或点击选择',
+  label,
   description,
   className,
 }: OrangeFileDropzoneProps) {
+  const locale = useOrangeLocale();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const dragDepthRef = useRef(0);
   const [dragging, setDragging] = useState(false);
+
+  const safeMaxSizeMB =
+    maxSizeMB !== undefined && Number.isFinite(maxSizeMB) && maxSizeMB > 0
+      ? maxSizeMB
+      : undefined;
+  const resolvedLabel = label ?? locale.media.dropzoneTitle;
+
+  useEffect(() => {
+    if (disabled) {
+      dragDepthRef.current = 0;
+      setDragging(false);
+    }
+  }, [disabled]);
 
   const filterAndEmit = (fileList: FileList | null) => {
     if (disabled || !fileList || fileList.length === 0) return;
@@ -65,7 +90,7 @@ export function OrangeFileDropzone({
         typeRejected.push(file);
         continue;
       }
-      if (maxSizeMB !== undefined && file.size > maxSizeMB * 1024 * 1024) {
+      if (safeMaxSizeMB !== undefined && file.size > safeMaxSizeMB * 1024 * 1024) {
         sizeRejected.push(file);
         continue;
       }
@@ -73,10 +98,20 @@ export function OrangeFileDropzone({
     }
 
     if (typeRejected.length > 0) {
-      onReject?.(typeRejected, `不支持的文件类型（需符合 ${accept}）`);
+      onReject?.(
+        typeRejected,
+        typeRejected.length === 1
+          ? locale.media.fileTypeError(typeRejected[0].name)
+          : `不支持的文件类型（需符合 ${accept}）`,
+      );
     }
     if (sizeRejected.length > 0) {
-      onReject?.(sizeRejected, `文件超出 ${maxSizeMB} MB 大小限制`);
+      onReject?.(
+        sizeRejected,
+        sizeRejected.length === 1 && safeMaxSizeMB !== undefined
+          ? locale.media.fileSizeError(sizeRejected[0].name, safeMaxSizeMB)
+          : `文件超出 ${safeMaxSizeMB} MB 大小限制`,
+      );
     }
 
     const finalFiles = multiple ? accepted : accepted.slice(0, 1);
@@ -95,7 +130,7 @@ export function OrangeFileDropzone({
       role="button"
       tabIndex={disabled ? -1 : 0}
       aria-disabled={disabled || undefined}
-      aria-label={label}
+      aria-label={resolvedLabel}
       onClick={(e) => {
         if (e.target instanceof HTMLInputElement) return;
         openPicker();
@@ -108,16 +143,18 @@ export function OrangeFileDropzone({
         }
       }}
       onDragEnter={(e) => {
+        if (disabled || !hasDraggedFiles(e.dataTransfer)) return;
         e.preventDefault();
-        if (disabled) return;
         dragDepthRef.current += 1;
         setDragging(true);
       }}
       onDragOver={(e) => {
+        if (disabled || !hasDraggedFiles(e.dataTransfer)) return;
         e.preventDefault();
-        if (!disabled && !dragging) setDragging(true);
+        if (!dragging) setDragging(true);
       }}
       onDragLeave={(e) => {
+        if (!hasDraggedFiles(e.dataTransfer) && dragDepthRef.current === 0) return;
         e.preventDefault();
         dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
         if (dragDepthRef.current === 0) setDragging(false);
@@ -126,7 +163,7 @@ export function OrangeFileDropzone({
         e.preventDefault();
         dragDepthRef.current = 0;
         setDragging(false);
-        filterAndEmit(e.dataTransfer.files);
+        filterAndEmit(e.dataTransfer?.files ?? null);
       }}
       className={cn(
         'flex flex-col items-center justify-center gap-2 rounded-[16px] border-2 border-dashed p-6 text-center transition-colors',
@@ -141,6 +178,8 @@ export function OrangeFileDropzone({
       <input
         ref={inputRef}
         type="file"
+        tabIndex={-1}
+        aria-hidden="true"
         accept={accept}
         multiple={multiple}
         disabled={disabled}
@@ -153,7 +192,9 @@ export function OrangeFileDropzone({
       <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--orange-primary)]/12 text-[var(--orange-primary)]">
         <Upload className="h-5 w-5" aria-hidden="true" />
       </div>
-      <span className="text-[14px] font-medium text-[var(--orange-text-primary)]">{label}</span>
+      <span className="text-[14px] font-medium text-[var(--orange-text-primary)]">
+        {dragging ? locale.media.dropzoneActive : resolvedLabel}
+      </span>
       {description && (
         <span className="text-[12px] text-[var(--orange-text-secondary)]">{description}</span>
       )}
@@ -172,74 +213,70 @@ export interface OrangeFileTileProps {
   className?: string;
 }
 
-export function OrangeFileTile({
-  name,
-  sizeText,
-  ext,
-  progress,
-  status = 'idle',
-  onRemove,
-  action,
-  className,
-}: OrangeFileTileProps) {
-  const dotIdx = name.lastIndexOf('.');
-  const derivedExt = dotIdx > 0 && dotIdx < name.length - 1 ? name.slice(dotIdx + 1) : '';
-  const badge = (ext ?? derivedExt).slice(0, 4).toUpperCase();
-  return (
-    <div
-      className={cn(
-        'flex flex-col gap-2 rounded-[var(--orange-radius-card)] border border-[var(--orange-card-border)] bg-[var(--orange-card-surface)] px-3.5 py-3',
-        status === 'error' && 'border-[var(--orange-destructive)]/45',
-        className,
-      )}
-    >
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <div
-            className={cn(
-              'flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] text-[10px] font-bold',
-              status === 'error'
-                ? 'bg-[var(--orange-destructive)]/12 text-[var(--orange-destructive)]'
-                : 'bg-[var(--orange-primary)]/12 text-[var(--orange-primary)]',
-            )}
-          >
-            {badge || <FileText className="h-4 w-4" aria-hidden="true" />}
-          </div>
-          <div className="min-w-0">
-            <div className="truncate text-[14px] font-medium text-[var(--orange-text-primary)]">
-              {name}
-            </div>
+export const OrangeFileTile = /*#__PURE__*/ React.forwardRef<HTMLDivElement, OrangeFileTileProps>(
+  ({ name, sizeText, ext, progress, status = 'idle', onRemove, action, className }, ref) => {
+    const locale = useOrangeLocale();
+    const dotIdx = name.lastIndexOf('.');
+    const derivedExt = dotIdx > 0 && dotIdx < name.length - 1 ? name.slice(dotIdx + 1) : '';
+    const badge = (ext ?? derivedExt).slice(0, 4).toUpperCase();
+    return (
+      <div
+        ref={ref}
+        className={cn(
+          'flex flex-col gap-2 rounded-[var(--orange-radius-card)] border border-[var(--orange-card-border)] bg-[var(--orange-card-surface)] px-3.5 py-3',
+          status === 'error' && 'border-[var(--orange-destructive)]/45',
+          className,
+        )}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <div
               className={cn(
-                'text-[12px]',
+                'flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] text-[10px] font-bold',
                 status === 'error'
-                  ? 'text-[var(--orange-destructive)]'
-                  : 'text-[var(--orange-text-secondary)]',
+                  ? 'bg-[var(--orange-destructive)]/12 text-[var(--orange-destructive)]'
+                  : 'bg-[var(--orange-primary)]/12 text-[var(--orange-primary)]',
               )}
             >
-              {sizeText}
-              {status === 'error' ? ' · 失败' : status === 'done' ? ' · 已完成' : ''}
+              {badge || <FileText className="h-4 w-4" aria-hidden="true" />}
+            </div>
+            <div className="min-w-0">
+              <div className="truncate text-[14px] font-medium text-[var(--orange-text-primary)]">
+                {name}
+              </div>
+              <div
+                className={cn(
+                  'text-[12px]',
+                  status === 'error'
+                    ? 'text-[var(--orange-destructive)]'
+                    : 'text-[var(--orange-text-secondary)]',
+                )}
+              >
+                {sizeText}
+                {status === 'error' ? ' · 失败' : status === 'done' ? ' · 已完成' : ''}
+              </div>
             </div>
           </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {action}
+            {onRemove && (
+              <button
+                type="button"
+                aria-label={locale.media.removeFile(name)}
+                onClick={onRemove}
+                className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--orange-text-secondary)] hover:bg-[var(--orange-button-gray-fill)]"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {action}
-          {onRemove && (
-            <button
-              type="button"
-              aria-label={`移除 ${name}`}
-              onClick={onRemove}
-              className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--orange-text-secondary)] hover:bg-[var(--orange-button-gray-fill)]"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          )}
-        </div>
+        {status === 'uploading' && progress !== undefined && <OrangeProgress value={progress} showValue />}
       </div>
-      {status === 'uploading' && progress !== undefined && <OrangeProgress value={progress} showValue />}
-    </div>
-  );
-}
+    );
+  },
+);
+OrangeFileTile.displayName = 'OrangeFileTile';
 
 export interface OrangeMediaItem {
   id: string;
@@ -263,10 +300,12 @@ export function OrangeMediaGrid({
   onItemClick,
   className,
 }: OrangeMediaGridProps) {
-  const [brokenIds, setBrokenIds] = useState<Set<string>>(() => new Set());
-  const shown = items.slice(0, maxVisible);
-  const extraCount = Math.max(0, items.length - maxVisible);
-  const safeCols = Math.max(1, Math.floor(columns));
+  const locale = useOrangeLocale();
+  const [brokenKeys, setBrokenKeys] = useState<Set<string>>(() => new Set());
+  const safeMaxVisible = Number.isFinite(maxVisible) ? Math.max(0, Math.floor(maxVisible)) : 6;
+  const safeCols = Number.isFinite(columns) ? Math.max(1, Math.floor(columns)) : 3;
+  const shown = items.slice(0, safeMaxVisible);
+  const extraCount = Math.max(0, items.length - safeMaxVisible);
 
   return (
     <div
@@ -275,7 +314,8 @@ export function OrangeMediaGrid({
     >
       {shown.map((item, idx) => {
         const isLastWithMore = idx === shown.length - 1 && extraCount > 0;
-        const broken = brokenIds.has(item.id);
+        const mediaKey = `${item.id}:${item.src}`;
+        const broken = brokenKeys.has(mediaKey);
         const content = (
           <>
             {broken ? (
@@ -288,9 +328,10 @@ export function OrangeMediaGrid({
                 alt={item.alt ?? item.caption ?? `媒体 ${idx + 1}`}
                 loading="lazy"
                 onError={() => {
-                  setBrokenIds((prev) => {
+                  setBrokenKeys((prev) => {
+                    if (prev.has(mediaKey)) return prev;
                     const next = new Set(prev);
-                    next.add(item.id);
+                    next.add(mediaKey);
                     return next;
                   });
                 }}
@@ -299,7 +340,7 @@ export function OrangeMediaGrid({
             )}
             {isLastWithMore && (
               <span className="absolute inset-0 flex items-center justify-center bg-black/65 text-[18px] font-semibold text-white backdrop-blur-[2px]">
-                +{extraCount}
+                {locale.media.moreMedia(extraCount)}
               </span>
             )}
           </>
@@ -345,16 +386,39 @@ export function OrangeImageViewer({
   index,
   onIndexChange,
 }: OrangeImageViewerProps) {
+  const locale = useOrangeLocale();
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const [dialogEl, setDialogEl] = useState<HTMLDialogElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
   const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [draggingPan, setDraggingPan] = useState(false);
+  const [failedKeys, setFailedKeys] = useState<Set<string>>(() => new Set());
   const [internalIndex, setInternalIndex] = useState(index ?? 0);
-  const touchStartXRef = useRef<number | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const panDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+  } | null>(null);
+
+  const setDialogNode = useCallback((node: HTMLDialogElement | null) => {
+    dialogRef.current = node;
+    setDialogEl(node);
+  }, []);
 
   const activeIndex = onIndexChange && index !== undefined ? index : internalIndex;
   const safeIndex = items.length === 0 ? 0 : Math.min(Math.max(activeIndex, 0), items.length - 1);
   const current = items[safeIndex];
+  const currentKey = current ? `${current.id}:${current.src}` : '';
+  const currentFailed = Boolean(currentKey && failedKeys.has(currentKey));
   const zoomed = zoom > 1.05;
+
+  const currentRef = useRef(current);
+  currentRef.current = current;
 
   useEffect(() => {
     if (index !== undefined) setInternalIndex(index);
@@ -368,6 +432,9 @@ export function OrangeImageViewer({
 
   useEffect(() => {
     setZoom(1);
+    setPan({ x: 0, y: 0 });
+    setDraggingPan(false);
+    panDragRef.current = null;
   }, [safeIndex, open]);
 
   const { handleClose, handleCancel } = useModalDialogSync({
@@ -377,9 +444,79 @@ export function OrangeImageViewer({
     lightDismiss: true,
   });
 
+  // Native non-passive wheel listener so zooming never scrolls the page behind the viewer
   useEffect(() => {
-    if (!open || items.length <= 1) return;
+    if (!open) return;
+    const el = stageRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!currentRef.current || !Number.isFinite(e.deltaY) || e.deltaY === 0) return;
+      e.preventDefault();
+      const delta = -e.deltaY * 0.0025;
+      setZoom((prev) => {
+        const next = Math.min(3, Math.max(1, Number((prev + delta).toFixed(2))));
+        if (next <= 1.05) setPan({ x: 0, y: 0 });
+        return next;
+      });
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [open]);
+
+  // Global pointer release safety net for pan dragging
+  useEffect(() => {
+    if (typeof window === 'undefined' || !open) return;
+    const endPan = () => {
+      panDragRef.current = null;
+      setDraggingPan(false);
+    };
+    window.addEventListener('pointerup', endPan);
+    window.addEventListener('pointercancel', endPan);
+    window.addEventListener('blur', endPan);
+    return () => {
+      window.removeEventListener('pointerup', endPan);
+      window.removeEventListener('pointercancel', endPan);
+      window.removeEventListener('blur', endPan);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        (target instanceof HTMLElement && target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === '+' || (e.key === '=' && !e.shiftKey)) {
+        if (!currentRef.current) return;
+        e.preventDefault();
+        setZoom((z) => Math.min(3, Number((z + 0.5).toFixed(2))));
+        return;
+      }
+      if (e.key === '-' && !e.shiftKey) {
+        if (!currentRef.current) return;
+        e.preventDefault();
+        setZoom((z) => {
+          const next = Math.max(1, Number((z - 0.5).toFixed(2)));
+          if (next <= 1.05) setPan({ x: 0, y: 0 });
+          return next;
+        });
+        return;
+      }
+      if (e.key === '0' && !e.shiftKey) {
+        if (!currentRef.current) return;
+        e.preventDefault();
+        setZoom(1);
+        setPan({ x: 0, y: 0 });
+        return;
+      }
+      if (e.shiftKey || zoomed || items.length <= 1) return;
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
         setIndexRef.current((safeIndex - 1 + items.length) % items.length);
@@ -390,127 +527,216 @@ export function OrangeImageViewer({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, safeIndex, items.length]);
+  }, [open, safeIndex, items.length, zoomed]);
 
-  const counterText = items.length > 0 ? ` (${safeIndex + 1}/${items.length})` : '';
+  const toggleZoom = () => {
+    setZoom((z) => {
+      if (z > 1.05) {
+        setPan({ x: 0, y: 0 });
+        return 1;
+      }
+      return 2;
+    });
+  };
+
+  const clampPan = (x: number, y: number) => {
+    const stage = stageRef.current;
+    const maxX = stage ? Math.max(120, stage.clientWidth * 0.65 * (zoom - 1)) : 600;
+    const maxY = stage ? Math.max(120, stage.clientHeight * 0.65 * (zoom - 1)) : 600;
+    return {
+      x: Math.min(maxX, Math.max(-maxX, x)),
+      y: Math.min(maxY, Math.max(-maxY, y)),
+    };
+  };
+
+  const counterText = items.length > 0 ? ` (${locale.media.imageCounter(safeIndex + 1, items.length)})` : '';
 
   return (
     <dialog
-      ref={dialogRef}
+      ref={setDialogNode}
       aria-labelledby={titleId}
       onClose={handleClose}
       onCancel={handleCancel}
       {...({ closedby: 'any' } as Record<string, string>)}
-      className="orange-dialog m-auto h-[100dvh] w-screen max-w-none overflow-hidden rounded-none border-none bg-black/92 text-white sm:h-[min(90dvh,760px)] sm:w-[min(94vw,960px)] sm:max-w-[960px] sm:rounded-[24px] sm:border sm:border-white/10"
+      className="orange-dialog m-auto h-[100dvh] max-h-none w-screen max-w-none overflow-hidden rounded-none border-none bg-black/92 text-white sm:h-[min(90dvh,760px)] sm:max-h-[90dvh] sm:w-[min(94vw,960px)] sm:max-w-[960px] sm:rounded-[24px] sm:border sm:border-white/10"
     >
-      <div className="flex h-full flex-col">
-        <div
-          style={{
-            paddingTop: 'max(0.75rem, env(safe-area-inset-top, 0px))',
-            paddingLeft: 'max(1rem, env(safe-area-inset-left, 0px))',
-            paddingRight: 'max(1rem, env(safe-area-inset-right, 0px))',
-          }}
-          className="flex shrink-0 items-center justify-between pb-3"
-        >
-          <h2 id={titleId} className="truncate text-[14px] font-medium text-white/90">
-            {current?.caption ?? current?.alt ?? '预览'}
-            {counterText}
-          </h2>
-          <div className="flex items-center gap-1.5">
-            {current && (
-              <button
-                type="button"
-                aria-label={zoomed ? '还原尺寸' : '放大'}
-                onClick={() => setZoom((z) => (z > 1.05 ? 1 : 2))}
-                className="orange-hit-expand flex h-8 w-8 items-center justify-center rounded-full bg-white/15 hover:bg-white/25"
-              >
-                {zoomed ? <ZoomOut className="h-4 w-4" aria-hidden="true" /> : <ZoomIn className="h-4 w-4" aria-hidden="true" />}
-              </button>
-            )}
-            <button
-              type="button"
-              aria-label="关闭预览"
-              onClick={() => onOpenChange(false)}
-              className="orange-hit-expand flex h-8 w-8 items-center justify-center rounded-full bg-white/15 hover:bg-white/25"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-        <div
-          className="relative flex min-h-0 flex-1 overflow-hidden"
-          onTouchStart={(e) => {
-            if (!zoomed && items.length > 1) {
-              touchStartXRef.current = e.touches[0]?.clientX ?? null;
-            }
-          }}
-          onTouchEnd={(e) => {
-            const startX = touchStartXRef.current;
-            touchStartXRef.current = null;
-            if (startX === null || zoomed || items.length <= 1) return;
-            const dx = (e.changedTouches[0]?.clientX ?? startX) - startX;
-            if (dx > 50) {
-              setIndexRef.current((safeIndex - 1 + items.length) % items.length);
-            } else if (dx < -50) {
-              setIndexRef.current((safeIndex + 1) % items.length);
-            }
-          }}
-          onWheel={(e) => {
-            if (!current) return;
-            if (e.ctrlKey || zoomed || e.deltaY < 0) {
-              const delta = -e.deltaY * 0.0025;
-              setZoom((prev) => Math.min(3, Math.max(1, Number((prev + delta).toFixed(2)))));
-            }
-          }}
-        >
+      <OrangePortalProvider value={dialogEl}>
+        <div className="flex h-full flex-col">
           <div
             style={{
-              paddingBottom: 'max(1rem, env(safe-area-inset-bottom, 0px))',
+              paddingTop: 'max(0.75rem, env(safe-area-inset-top, 0px))',
               paddingLeft: 'max(1rem, env(safe-area-inset-left, 0px))',
               paddingRight: 'max(1rem, env(safe-area-inset-right, 0px))',
             }}
-            className="flex h-full w-full overflow-auto pt-2"
+            className="flex shrink-0 items-center justify-between pb-3"
           >
-            {current ? (
-              <img
-                src={current.src}
-                alt={current.alt ?? current.caption ?? '预览图'}
-                onDoubleClick={() => setZoom((z) => (z > 1.05 ? 1 : 2))}
-                onClick={() => setZoom((z) => (z > 1.05 ? 1 : 1.75))}
-                style={zoomed ? { width: `${Math.round(zoom * 100)}%` } : undefined}
-                className={cn(
-                  'm-auto rounded-xl object-contain transition-transform duration-200',
-                  zoomed
-                    ? 'max-h-none max-w-none cursor-zoom-out'
-                    : 'max-h-full max-w-full cursor-zoom-in',
-                )}
-              />
-            ) : (
-              <div className="m-auto text-[14px] text-white/60">暂无可预览图片</div>
+            <h2 id={titleId} className="truncate text-[14px] font-medium text-white/90">
+              {current?.caption ?? current?.alt ?? locale.media.imageViewerTitle}
+              {counterText}
+            </h2>
+            <div className="flex items-center gap-1.5">
+              {current && !currentFailed && (
+                <button
+                  type="button"
+                  aria-label={zoomed ? locale.media.resetZoom : locale.media.zoomIn}
+                  onClick={toggleZoom}
+                  className="orange-hit-expand flex h-8 w-8 items-center justify-center rounded-full bg-white/15 hover:bg-white/25"
+                >
+                  {zoomed ? <ZoomOut className="h-4 w-4" aria-hidden="true" /> : <ZoomIn className="h-4 w-4" aria-hidden="true" />}
+                </button>
+              )}
+              <button
+                type="button"
+                aria-label={locale.common.close}
+                onClick={() => onOpenChange(false)}
+                className="orange-hit-expand flex h-8 w-8 items-center justify-center rounded-full bg-white/15 hover:bg-white/25"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+          <div
+            ref={stageRef}
+            className="relative flex min-h-0 flex-1 overflow-hidden"
+            onTouchStart={(e) => {
+              if (!zoomed && items.length > 1) {
+                const t = e.touches[0];
+                touchStartRef.current = t ? { x: t.clientX, y: t.clientY } : null;
+              }
+            }}
+            onTouchEnd={(e) => {
+              const start = touchStartRef.current;
+              touchStartRef.current = null;
+              if (!start || zoomed || items.length <= 1) return;
+              const t = e.changedTouches[0];
+              if (!t) return;
+              const dx = t.clientX - start.x;
+              const dy = t.clientY - start.y;
+              if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+                if (dx > 0) {
+                  setIndexRef.current((safeIndex - 1 + items.length) % items.length);
+                } else {
+                  setIndexRef.current((safeIndex + 1) % items.length);
+                }
+              }
+            }}
+          >
+            <div
+              style={{
+                paddingBottom: 'max(1rem, env(safe-area-inset-bottom, 0px))',
+                paddingLeft: 'max(1rem, env(safe-area-inset-left, 0px))',
+                paddingRight: 'max(1rem, env(safe-area-inset-right, 0px))',
+              }}
+              className="flex h-full w-full items-center justify-center overflow-hidden pt-2"
+            >
+              {!open ? null : current ? (
+                currentFailed ? (
+                  <div className="m-auto flex flex-col items-center gap-2 text-[14px] text-white/65">
+                    <ImageOff className="h-8 w-8 opacity-75" aria-hidden="true" />
+                    <span>{locale.media.imageLoadFailed}</span>
+                  </div>
+                ) : (
+                  <img
+                    src={current.src}
+                    alt={current.alt ?? current.caption ?? locale.media.imageViewerTitle}
+                    draggable={false}
+                    onDoubleClick={toggleZoom}
+                    onError={() => {
+                      if (!currentKey) return;
+                      setFailedKeys((prev) => {
+                        if (prev.has(currentKey)) return prev;
+                        const next = new Set(prev);
+                        next.add(currentKey);
+                        return next;
+                      });
+                    }}
+                    onPointerDown={(e) => {
+                      if (!zoomed || e.button !== 0) return;
+                      e.preventDefault();
+                      panDragRef.current = {
+                        pointerId: e.pointerId,
+                        startX: e.clientX,
+                        startY: e.clientY,
+                        origX: pan.x,
+                        origY: pan.y,
+                      };
+                      setDraggingPan(true);
+                      try {
+                        e.currentTarget.setPointerCapture?.(e.pointerId);
+                      } catch {
+                        // Ignore synthetic events without active pointerId
+                      }
+                    }}
+                    onPointerMove={(e) => {
+                      const drag = panDragRef.current;
+                      if (!drag || drag.pointerId !== e.pointerId) return;
+                      setPan(
+                        clampPan(
+                          drag.origX + (e.clientX - drag.startX),
+                          drag.origY + (e.clientY - drag.startY),
+                        ),
+                      );
+                    }}
+                    onPointerUp={(e) => {
+                      if (panDragRef.current?.pointerId === e.pointerId) {
+                        panDragRef.current = null;
+                        setDraggingPan(false);
+                        try {
+                          e.currentTarget.releasePointerCapture?.(e.pointerId);
+                        } catch {
+                          // Ignore
+                        }
+                      }
+                    }}
+                    onPointerCancel={(e) => {
+                      if (panDragRef.current?.pointerId === e.pointerId) {
+                        panDragRef.current = null;
+                        setDraggingPan(false);
+                        try {
+                          e.currentTarget.releasePointerCapture?.(e.pointerId);
+                        } catch {
+                          // Ignore
+                        }
+                      }
+                    }}
+                    style={
+                      zoomed
+                        ? { transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})` }
+                        : undefined
+                    }
+                    className={cn(
+                      'm-auto max-h-full max-w-full select-none rounded-xl object-contain will-change-transform',
+                      draggingPan ? 'cursor-grabbing' : zoomed ? 'cursor-grab touch-none' : 'cursor-default transition-transform duration-200',
+                    )}
+                  />
+                )
+              ) : (
+                <div className="m-auto text-[14px] text-white/60">{locale.common.noData}</div>
+              )}
+            </div>
+            {items.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  aria-label={locale.media.prevImage}
+                  onClick={() => setIndexRef.current((safeIndex - 1 + items.length) % items.length)}
+                  className="orange-hit-expand absolute left-3 top-1/2 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/75 sm:flex"
+                >
+                  <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={locale.media.nextImage}
+                  onClick={() => setIndexRef.current((safeIndex + 1) % items.length)}
+                  className="orange-hit-expand absolute right-3 top-1/2 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/75 sm:flex"
+                >
+                  <ChevronRight className="h-5 w-5" aria-hidden="true" />
+                </button>
+              </>
             )}
           </div>
-          {items.length > 1 && (
-            <>
-              <button
-                type="button"
-                aria-label="上一张"
-                onClick={() => setIndexRef.current((safeIndex - 1 + items.length) % items.length)}
-                className="orange-hit-expand absolute left-3 top-1/2 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/75 sm:flex"
-              >
-                <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                aria-label="下一张"
-                onClick={() => setIndexRef.current((safeIndex + 1) % items.length)}
-                className="orange-hit-expand absolute right-3 top-1/2 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/75 sm:flex"
-              >
-                <ChevronRight className="h-5 w-5" aria-hidden="true" />
-              </button>
-            </>
-          )}
         </div>
-      </div>
+      </OrangePortalProvider>
     </dialog>
   );
 }

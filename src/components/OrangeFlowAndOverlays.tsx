@@ -8,6 +8,11 @@ import { OrangeProgress } from './OrangeFeedback.js';
 import { useOrangeLocale } from '../theme/OrangeLocaleContext.js';
 import { useScrollEdgeFade } from './useScrollEdgeFade.js';
 import { useModalDialogSync } from './useModalDialogSync.js';
+import {
+  useFoldSafeOverlay,
+  type OrangeAnchorPoint,
+  type OrangeHingeStrategy,
+} from './useFoldSafeOverlay.js';
 
 const localOverlayStack: symbol[] = [];
 
@@ -269,14 +274,22 @@ export interface OrangeLoadingOverlayProps {
   cancellable?: boolean;
   onCancel?: () => void;
   fullscreen?: boolean;
+  hingeStrategy?: OrangeHingeStrategy;
+  anchorPoint?: OrangeAnchorPoint | null;
   className?: string;
+  style?: React.CSSProperties;
 }
 
 export const OrangeLoadingOverlay = /*#__PURE__*/ React.forwardRef<
   HTMLDialogElement | HTMLDivElement,
   OrangeLoadingOverlayProps
->(({ open, message, cancellable = false, onCancel, fullscreen = true, className }, forwardedRef) => {
+>(({ open, message, cancellable = false, onCancel, fullscreen = true, hingeStrategy, anchorPoint, className, style }, forwardedRef) => {
   const locale = useOrangeLocale();
+  const foldLayout = useFoldSafeOverlay({
+    strategy: hingeStrategy,
+    anchorPoint,
+    enabled: fullscreen && open,
+  });
   const resolvedMessage = message ?? locale.dialog.loading;
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const localRef = useRef<HTMLDivElement | null>(null);
@@ -399,6 +412,7 @@ export const OrangeLoadingOverlay = /*#__PURE__*/ React.forwardRef<
             handleCancel(e);
           }
         }}
+        style={{ ...foldLayout.style, ...style }}
         {...({ closedby: cancellable ? 'closerequest' : 'none' } as Record<string, string>)}
         className={cn(
           'orange-dialog m-auto border-none bg-transparent p-0 shadow-none',
@@ -422,6 +436,7 @@ export const OrangeLoadingOverlay = /*#__PURE__*/ React.forwardRef<
       aria-labelledby={titleId}
       onClick={(e) => e.stopPropagation()}
       onPointerDown={(e) => e.stopPropagation()}
+      style={style}
       className={cn(
         'pointer-events-auto absolute inset-0 z-30 flex items-center justify-center rounded-[inherit] bg-[var(--orange-scrim)] p-4 backdrop-blur-xs focus:outline-none',
         className,
@@ -451,12 +466,20 @@ export interface OrangeActionSheetProps {
   description?: string;
   actions: OrangeActionSheetItem[];
   cancelLabel?: string;
+  hingeStrategy?: OrangeHingeStrategy;
+  anchorPoint?: OrangeAnchorPoint | null;
   className?: string;
+  style?: React.CSSProperties;
 }
 
 export const OrangeActionSheet = /*#__PURE__*/ React.forwardRef<HTMLDialogElement, OrangeActionSheetProps>(
-  ({ open, onOpenChange, title, description, actions, cancelLabel, className }, forwardedRef) => {
+  ({ open, onOpenChange, title, description, actions, cancelLabel, hingeStrategy, anchorPoint, className, style }, forwardedRef) => {
     const locale = useOrangeLocale();
+    const foldLayout = useFoldSafeOverlay({
+      strategy: hingeStrategy,
+      anchorPoint,
+      enabled: open,
+    });
     const resolvedCancelLabel = cancelLabel ?? locale.common.cancel;
     const dialogRef = useRef<HTMLDialogElement | null>(null);
     const [portalEl, setPortalEl] = useState<HTMLDialogElement | null>(null);
@@ -485,9 +508,10 @@ export const OrangeActionSheet = /*#__PURE__*/ React.forwardRef<HTMLDialogElemen
         ref={setDialogRef}
         aria-labelledby={title ? titleId : undefined}
         aria-describedby={description ? descId : undefined}
-        aria-label={title ? undefined : '操作菜单'}
+        aria-label={title ? undefined : locale.contextMenu.mobileTitle}
         onClose={handleClose}
         onCancel={handleCancel}
+        style={{ ...foldLayout.style, ...style }}
         {...({ closedby: 'any' } as Record<string, string>)}
         className={cn('orange-action-sheet', className)}
       >

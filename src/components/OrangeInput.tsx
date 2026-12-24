@@ -2,12 +2,15 @@ import React, { useRef } from 'react';
 import { Search, X } from 'lucide-react';
 import { cn } from './cn.js';
 import { useOrangeLocale } from '../theme/OrangeLocaleContext.js';
+import { useControllableState } from './useControllableState.js';
+import { useOrangeField } from './OrangeField.js';
 
 export interface OrangeTextFieldProps
-  extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'size'> {
+  extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'size' | 'value' | 'defaultValue'> {
   label?: string;
-  value: string;
-  onChange: (value: string) => void;
+  value?: string;
+  defaultValue?: string;
+  onChange?: (value: string) => void;
   error?: string;
   clearable?: boolean;
   size?: 'xs' | 'sm' | 'md';
@@ -19,6 +22,7 @@ export const OrangeTextField = /*#__PURE__*/ React.forwardRef<HTMLInputElement, 
     {
       label,
       value,
+      defaultValue = '',
       onChange,
       error,
       clearable = true,
@@ -28,6 +32,7 @@ export const OrangeTextField = /*#__PURE__*/ React.forwardRef<HTMLInputElement, 
       className,
       disabled,
       readOnly,
+      required,
       'aria-describedby': ariaDescribedBy,
       'aria-invalid': ariaInvalid,
       ...props
@@ -35,12 +40,26 @@ export const OrangeTextField = /*#__PURE__*/ React.forwardRef<HTMLInputElement, 
     forwardedRef,
   ) => {
     const locale = useOrangeLocale();
+    const field = useOrangeField();
+    const [currentValue, setCurrentValue] = useControllableState({
+      value,
+      defaultValue,
+      onChange,
+    });
     const autoId = React.useId();
-    const inputId = id ?? autoId;
+    const inputId = id ?? field?.id ?? autoId;
     const errorId = `${inputId}-error`;
-    const describedBy = [ariaDescribedBy, error ? errorId : undefined].filter(Boolean).join(' ') || undefined;
+    const resolvedDisabled = disabled ?? field?.disabled;
+    const resolvedRequired = required ?? field?.required;
+    const isInvalid = Boolean(error) || Boolean(field?.invalid);
+    const resolvedAriaInvalid = error
+      ? true
+      : ariaInvalid ?? (field?.invalid ? true : undefined);
+    const describedBy =
+      [field?.describedBy, ariaDescribedBy, error ? errorId : undefined].filter(Boolean).join(' ') ||
+      undefined;
     const localRef = useRef<HTMLInputElement | null>(null);
-    const safeValue = value ?? '';
+    const safeValue = currentValue ?? '';
 
     const setRef = (el: HTMLInputElement | null) => {
       localRef.current = el;
@@ -67,8 +86,8 @@ export const OrangeTextField = /*#__PURE__*/ React.forwardRef<HTMLInputElement, 
                 ? 'h-[var(--orange-control-h-sm)] rounded-[11px] px-[var(--orange-control-px-sm)]'
                 : 'h-[var(--orange-control-h-md)] rounded-[12px] px-[var(--orange-control-px-md)]',
             'bg-[var(--orange-input-surface)]',
-            disabled && 'cursor-not-allowed opacity-45',
-            error
+            resolvedDisabled && 'cursor-not-allowed opacity-45',
+            isInvalid
               ? 'border-[var(--orange-destructive)] focus-within:ring-2 focus-within:ring-[var(--orange-destructive)]/25'
               : bordered
                 ? 'border-[var(--orange-divider)] focus-within:border-[var(--orange-primary)] focus-within:ring-2 focus-within:ring-[var(--orange-primary)]/20'
@@ -79,23 +98,24 @@ export const OrangeTextField = /*#__PURE__*/ React.forwardRef<HTMLInputElement, 
             ref={setRef}
             id={inputId}
             value={safeValue}
-            disabled={disabled}
+            disabled={resolvedDisabled}
             readOnly={readOnly}
-            aria-invalid={error ? true : ariaInvalid}
+            required={resolvedRequired}
+            aria-invalid={resolvedAriaInvalid}
             aria-describedby={describedBy}
-            onChange={(e) => onChange(e.target.value)}
+            onChange={(e) => setCurrentValue(e.target.value)}
             className={cn(
               'w-full min-w-0 bg-transparent text-[var(--orange-text-primary)] placeholder:text-[var(--orange-text-hint)] focus-visible:outline-none disabled:cursor-not-allowed',
               size === 'xs' ? 'text-[12px]' : size === 'sm' ? 'text-[13px]' : 'text-[15px]',
             )}
             {...props}
           />
-          {clearable && safeValue.length > 0 && !disabled && !readOnly && (
+          {clearable && safeValue.length > 0 && !resolvedDisabled && !readOnly && (
             <button
               type="button"
               aria-label={locale.common.clear}
               onClick={() => {
-                onChange('');
+                setCurrentValue('');
                 localRef.current?.focus();
               }}
               className="orange-hit-expand flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--orange-text-tertiary)]/30 text-[var(--orange-text-primary)] hover:bg-[var(--orange-text-tertiary)]/50"
@@ -116,9 +136,10 @@ export const OrangeTextField = /*#__PURE__*/ React.forwardRef<HTMLInputElement, 
 OrangeTextField.displayName = 'OrangeTextField';
 
 export interface OrangeSearchBarProps
-  extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'size' | 'type' | 'value'> {
-  value: string;
-  onChange: (value: string) => void;
+  extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'size' | 'type' | 'value' | 'defaultValue'> {
+  value?: string;
+  defaultValue?: string;
+  onChange?: (value: string) => void;
   onClear?: () => void;
   placeholder?: string;
   shortcutHint?: string;
@@ -131,24 +152,41 @@ export const OrangeSearchBar = /*#__PURE__*/ React.forwardRef<HTMLInputElement, 
   (
     {
       value,
+      defaultValue = '',
       onChange,
       onClear,
       placeholder,
       shortcutHint,
       size = 'md',
       bordered = false,
+      id,
       disabled,
       readOnly,
+      required,
       className,
       'aria-label': ariaLabel,
+      'aria-describedby': ariaDescribedBy,
+      'aria-invalid': ariaInvalid,
       ...props
     },
     forwardedRef,
   ) => {
     const locale = useOrangeLocale();
+    const field = useOrangeField();
+    const [currentValue, setCurrentValue] = useControllableState({
+      value,
+      defaultValue,
+      onChange,
+    });
     const resolvedPlaceholder = placeholder ?? locale.common.search;
+    const resolvedDisabled = disabled ?? field?.disabled;
+    const resolvedRequired = required ?? field?.required;
+    const resolvedId = id ?? field?.id;
+    const describedBy =
+      [field?.describedBy, ariaDescribedBy].filter(Boolean).join(' ') || undefined;
+    const resolvedAriaInvalid = ariaInvalid ?? (field?.invalid ? true : undefined);
     const localRef = useRef<HTMLInputElement | null>(null);
-    const safeValue = value ?? '';
+    const safeValue = currentValue ?? '';
 
     const setRef = (el: HTMLInputElement | null) => {
       localRef.current = el;
@@ -165,21 +203,27 @@ export const OrangeSearchBar = /*#__PURE__*/ React.forwardRef<HTMLInputElement, 
             : size === 'sm'
               ? 'h-[var(--orange-control-h-sm)] px-[var(--orange-control-px-sm)]'
               : 'h-[var(--orange-control-h-md)] px-[var(--orange-control-px-md)]',
-          bordered
-            ? 'border border-[var(--orange-divider)] focus-within:border-[var(--orange-primary)] focus-within:ring-2 focus-within:ring-[var(--orange-primary)]/20'
-            : 'border border-transparent focus-within:border-[var(--orange-primary)] focus-within:ring-2 focus-within:ring-[var(--orange-primary)]/20',
-          disabled && 'cursor-not-allowed opacity-45',
+          field?.invalid
+            ? 'border border-[var(--orange-destructive)] focus-within:ring-2 focus-within:ring-[var(--orange-destructive)]/25'
+            : bordered
+              ? 'border border-[var(--orange-divider)] focus-within:border-[var(--orange-primary)] focus-within:ring-2 focus-within:ring-[var(--orange-primary)]/20'
+              : 'border border-transparent focus-within:border-[var(--orange-primary)] focus-within:ring-2 focus-within:ring-[var(--orange-primary)]/20',
+          resolvedDisabled && 'cursor-not-allowed opacity-45',
           className,
         )}
       >
         <Search className={cn('shrink-0 text-[var(--orange-text-secondary)]', size === 'xs' ? 'h-3.5 w-3.5' : 'h-4 w-4')} aria-hidden="true" />
         <input
           ref={setRef}
+          id={resolvedId}
           type="search"
           value={safeValue}
-          disabled={disabled}
+          disabled={resolvedDisabled}
           readOnly={readOnly}
-          onChange={(e) => onChange(e.target.value)}
+          required={resolvedRequired}
+          aria-describedby={describedBy}
+          aria-invalid={resolvedAriaInvalid}
+          onChange={(e) => setCurrentValue(e.target.value)}
           placeholder={resolvedPlaceholder}
           aria-label={ariaLabel ?? resolvedPlaceholder}
           className={cn(
@@ -189,12 +233,12 @@ export const OrangeSearchBar = /*#__PURE__*/ React.forwardRef<HTMLInputElement, 
           )}
           {...props}
         />
-        {safeValue && !disabled && !readOnly ? (
+        {safeValue && !resolvedDisabled && !readOnly ? (
           <button
             type="button"
             aria-label={locale.forms.clearSearch}
             onClick={() => {
-              onChange('');
+              setCurrentValue('');
               onClear?.();
               localRef.current?.focus();
             }}

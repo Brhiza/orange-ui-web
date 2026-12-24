@@ -8,6 +8,9 @@ import { useOrangePortalContainer } from './OrangePortalContext.js';
 import { useOrangeLocale } from '../theme/OrangeLocaleContext.js';
 import { formatShortcut, useOrangeRuntime } from '../theme/useOrangeRuntime.js';
 import { OrangeGlassSurface } from '../glass/OrangeGlassSurface.js';
+import { useFoldCollisionPadding } from './useFoldSafeOverlay.js';
+import { useControllableState } from './useControllableState.js';
+import { useOrangeField } from './OrangeField.js';
 
 export interface OrangeSelectOption {
   value: string;
@@ -37,8 +40,9 @@ export function filterSelectOptions(
 }
 
 export interface OrangeSelectProps {
-  value: string;
-  onValueChange: (value: string) => void;
+  value?: string;
+  defaultValue?: string;
+  onValueChange?: (value: string) => void;
   options: OrangeSelectOption[];
   placeholder?: string;
   disabled?: boolean;
@@ -59,10 +63,11 @@ export const OrangeSelect = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, Or
   (
     {
       value,
+      defaultValue = '',
       onValueChange,
       options,
       placeholder,
-      disabled = false,
+      disabled,
       size = 'md',
       searchable,
       searchPlaceholder,
@@ -78,6 +83,18 @@ export const OrangeSelect = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, Or
     forwardedRef,
   ) => {
     const locale = useOrangeLocale();
+    const field = useOrangeField();
+    const [currentValue, setCurrentValue] = useControllableState({
+      value,
+      defaultValue,
+      onChange: onValueChange,
+    });
+    const resolvedDisabled = disabled ?? field?.disabled ?? false;
+    const resolvedId = id ?? field?.id;
+    const resolvedRequired = required ?? field?.required;
+    const resolvedDescribedBy =
+      [field?.describedBy, ariaDescribedBy].filter(Boolean).join(' ') || undefined;
+    const resolvedInvalid = ariaInvalid ?? (field?.invalid ? true : undefined);
     const resolvedPlaceholder = placeholder ?? locale.select.placeholder;
     const resolvedSearchPlaceholder = searchPlaceholder ?? locale.select.searchPlaceholder;
     const portalContainer = useOrangePortalContainer();
@@ -90,6 +107,7 @@ export const OrangeSelect = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, Or
     const [query, setQuery] = useState('');
     const [activeIndex, setActiveIndex] = useState(0);
     const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+    const collisionPadding = useFoldCollisionPadding(triggerRef, open);
 
     const setTriggerRef = (el: HTMLButtonElement | null) => {
       triggerRef.current = el;
@@ -99,8 +117,8 @@ export const OrangeSelect = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, Or
 
     const isSearchable = searchable ?? options.length >= 10;
     const selectedOption = useMemo(
-      () => options.find((opt) => opt.value === value),
-      [options, value],
+      () => options.find((opt) => opt.value === currentValue),
+      [options, currentValue],
     );
     const filteredOptions = useMemo(
       () => (isSearchable ? filterSelectOptions(options, query) : options),
@@ -113,10 +131,12 @@ export const OrangeSelect = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, Or
 
     useEffect(() => {
       if (!open) return;
-      const selectedIdx = filteredOptions.findIndex((opt) => opt.value === value && !opt.disabled);
+      const selectedIdx = filteredOptions.findIndex(
+        (opt) => opt.value === currentValue && !opt.disabled,
+      );
       const firstEnabled = filteredOptions.findIndex((opt) => !opt.disabled);
       setActiveIndex(selectedIdx >= 0 ? selectedIdx : Math.max(0, firstEnabled));
-    }, [open, query, filteredOptions, value]);
+    }, [open, query, filteredOptions, currentValue]);
 
     useEffect(() => {
       if (!open) return;
@@ -161,7 +181,7 @@ export const OrangeSelect = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, Or
 
     const selectOption = (opt: OrangeSelectOption) => {
       if (opt.disabled) return;
-      onValueChange(opt.value);
+      setCurrentValue(opt.value);
       setOpen(false);
       setQuery('');
       requestAnimationFrame(() => triggerRef.current?.focus());
@@ -204,12 +224,12 @@ export const OrangeSelect = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, Or
     return (
       <>
         {name !== undefined && (
-          <input type="hidden" name={name} value={value} disabled={disabled} />
+          <input type="hidden" name={name} value={currentValue} disabled={resolvedDisabled} />
         )}
         <PopoverPrimitive.Root
-          open={disabled ? false : open}
+          open={resolvedDisabled ? false : open}
           onOpenChange={(next) => {
-            if (disabled) return;
+            if (resolvedDisabled) return;
             setOpen(next);
             if (!next) setQuery('');
           }}
@@ -217,22 +237,22 @@ export const OrangeSelect = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, Or
           <PopoverPrimitive.Trigger asChild>
             <button
               ref={setTriggerRef}
-              id={id}
+              id={resolvedId}
               type="button"
               role="combobox"
               aria-expanded={open}
               aria-haspopup="listbox"
               aria-controls={open ? listboxId : undefined}
               aria-activedescendant={open && !isSearchable ? activeOptionId : undefined}
-              aria-required={required || undefined}
+              aria-required={resolvedRequired || undefined}
               aria-label={ariaLabel}
               aria-labelledby={ariaLabelledBy}
-              aria-describedby={ariaDescribedBy}
-              aria-invalid={ariaInvalid}
-              disabled={disabled}
+              aria-describedby={resolvedDescribedBy}
+              aria-invalid={resolvedInvalid}
+              disabled={resolvedDisabled}
               title={selectedOption?.label ?? resolvedPlaceholder}
               onKeyDown={(e) => {
-                if (disabled) return;
+                if (resolvedDisabled) return;
                 if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
                   e.preventDefault();
                   setOpen(true);
@@ -255,7 +275,7 @@ export const OrangeSelect = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, Or
             <PopoverPrimitive.Content
               align="start"
               sideOffset={6}
-              collisionPadding={12}
+              collisionPadding={collisionPadding}
               onOpenAutoFocus={(e) => {
                 if (isSearchable) {
                   if (runtime.pointer !== 'coarse') {
@@ -323,7 +343,7 @@ export const OrangeSelect = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, Or
                   </div>
                 ) : (
                   filteredOptions.map((opt, idx) => {
-                    const active = opt.value === value;
+                    const active = opt.value === currentValue;
                     const highlighted = idx === safeActiveIndex;
                     return (
                       <button
@@ -412,15 +432,24 @@ export function OrangeDropdownMenu({
 }: OrangeDropdownMenuProps) {
   const portalContainer = useOrangePortalContainer();
   const runtime = useOrangeRuntime();
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const [isOpen, setIsOpen] = useControllableState({
+    value: open,
+    defaultValue: false,
+    onChange: onOpenChange,
+  });
+  const collisionPadding = useFoldCollisionPadding(triggerRef, isOpen);
   return (
-    <DropdownMenuPrimitive.Root open={open} onOpenChange={onOpenChange} modal={modal}>
-      <DropdownMenuPrimitive.Trigger asChild>{trigger}</DropdownMenuPrimitive.Trigger>
+    <DropdownMenuPrimitive.Root open={isOpen} onOpenChange={setIsOpen} modal={modal}>
+      <DropdownMenuPrimitive.Trigger ref={triggerRef} asChild>
+        {trigger}
+      </DropdownMenuPrimitive.Trigger>
       <DropdownMenuPrimitive.Portal container={portalContainer}>
         <DropdownMenuPrimitive.Content
           align={align}
           side={side}
           sideOffset={sideOffset}
-          collisionPadding={12}
+          collisionPadding={collisionPadding}
           className={cn(
             'orange-popover-anim z-50 min-w-[180px] max-w-[min(92vw,320px)] overflow-y-auto overscroll-contain rounded-[17px] border border-[var(--orange-divider)] bg-[var(--orange-floating-surface)]/95 p-1.5 shadow-[0_14px_38px_rgba(0,0,0,0.22)] backdrop-blur-xl',
             !maxHeight && 'max-h-[min(70dvh,28rem,var(--radix-dropdown-menu-content-available-height))]',
@@ -508,6 +537,13 @@ export function OrangeTooltip({
 }: OrangeTooltipProps) {
   const portalContainer = useOrangePortalContainer();
   const runtime = useOrangeRuntime();
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const [isOpen, setIsOpen] = useControllableState({
+    value: open,
+    defaultValue: false,
+    onChange: onOpenChange,
+  });
+  const collisionPadding = useFoldCollisionPadding(triggerRef, isOpen);
   if (
     disabled ||
     content === null ||
@@ -518,14 +554,16 @@ export function OrangeTooltip({
     return <>{children}</>;
   }
   return (
-    <TooltipPrimitive.Root open={open} onOpenChange={onOpenChange}>
-      <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
+    <TooltipPrimitive.Root open={isOpen} onOpenChange={setIsOpen}>
+      <TooltipPrimitive.Trigger ref={triggerRef} asChild>
+        {children}
+      </TooltipPrimitive.Trigger>
       <TooltipPrimitive.Portal container={portalContainer}>
         <TooltipPrimitive.Content
           side={side}
           align={align}
           sideOffset={sideOffset}
-          collisionPadding={12}
+          collisionPadding={collisionPadding}
           className={cn(
             'orange-popover-anim z-50 max-w-[260px] break-words rounded-[10px] border border-[var(--orange-divider)] bg-[var(--orange-floating-surface)] px-2.5 py-1.5 text-[12px] font-medium text-[var(--orange-text-primary)] shadow-md',
             className,
@@ -562,15 +600,24 @@ export function OrangePopover({
   className,
 }: OrangePopoverProps) {
   const portalContainer = useOrangePortalContainer();
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const [isOpen, setIsOpen] = useControllableState({
+    value: open,
+    defaultValue: false,
+    onChange: onOpenChange,
+  });
+  const collisionPadding = useFoldCollisionPadding(triggerRef, isOpen);
   return (
-    <PopoverPrimitive.Root open={open} onOpenChange={onOpenChange}>
-      <PopoverPrimitive.Trigger asChild>{trigger}</PopoverPrimitive.Trigger>
+    <PopoverPrimitive.Root open={isOpen} onOpenChange={setIsOpen}>
+      <PopoverPrimitive.Trigger ref={triggerRef} asChild>
+        {trigger}
+      </PopoverPrimitive.Trigger>
       <PopoverPrimitive.Portal container={portalContainer}>
         <PopoverPrimitive.Content
           align={align}
           side={side}
           sideOffset={sideOffset}
-          collisionPadding={12}
+          collisionPadding={collisionPadding}
           className="orange-popover-anim z-50 focus:outline-none"
         >
           <OrangeGlassSurface
@@ -591,10 +638,11 @@ export function OrangePopover({
 }
 
 export interface OrangeTextAreaProps
-  extends Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, 'onChange'> {
+  extends Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, 'onChange' | 'value' | 'defaultValue'> {
   label?: string;
-  value: string;
-  onChange: (value: string) => void;
+  value?: string;
+  defaultValue?: string;
+  onChange?: (value: string) => void;
   error?: string;
   autoResize?: boolean;
 }
@@ -604,6 +652,7 @@ export const OrangeTextArea = /*#__PURE__*/ React.forwardRef<HTMLTextAreaElement
     {
       label,
       value,
+      defaultValue = '',
       onChange,
       error,
       maxLength,
@@ -612,17 +661,33 @@ export const OrangeTextArea = /*#__PURE__*/ React.forwardRef<HTMLTextAreaElement
       id,
       className,
       disabled,
+      required,
       'aria-describedby': ariaDescribedBy,
       'aria-invalid': ariaInvalid,
       ...props
     },
     forwardedRef,
   ) => {
+    const field = useOrangeField();
+    const [currentValue, setCurrentValue] = useControllableState({
+      value,
+      defaultValue,
+      onChange,
+    });
     const autoId = React.useId();
-    const fieldId = id ?? autoId;
+    const fieldId = id ?? field?.id ?? autoId;
     const errorId = `${fieldId}-error`;
-    const describedBy = [ariaDescribedBy, error ? errorId : undefined].filter(Boolean).join(' ') || undefined;
+    const resolvedDisabled = disabled ?? field?.disabled;
+    const resolvedRequired = required ?? field?.required;
+    const isInvalid = Boolean(error) || Boolean(field?.invalid);
+    const resolvedAriaInvalid = error
+      ? true
+      : ariaInvalid ?? (field?.invalid ? true : undefined);
+    const describedBy =
+      [field?.describedBy, ariaDescribedBy, error ? errorId : undefined].filter(Boolean).join(' ') ||
+      undefined;
     const localRef = useRef<HTMLTextAreaElement | null>(null);
+    const safeValue = currentValue ?? '';
 
     const setRef = (el: HTMLTextAreaElement | null) => {
       localRef.current = el;
@@ -662,7 +727,7 @@ export const OrangeTextArea = /*#__PURE__*/ React.forwardRef<HTMLTextAreaElement
           cancelAnimationFrame(rafId);
         }
       };
-    }, [value, autoResize]);
+    }, [safeValue, autoResize]);
 
     const showFooter = Boolean(error) || maxLength !== undefined;
 
@@ -681,15 +746,16 @@ export const OrangeTextArea = /*#__PURE__*/ React.forwardRef<HTMLTextAreaElement
           id={fieldId}
           rows={rows}
           maxLength={maxLength}
-          disabled={disabled}
-          value={value ?? ''}
-          aria-invalid={error ? true : ariaInvalid}
+          disabled={resolvedDisabled}
+          required={resolvedRequired}
+          value={safeValue}
+          aria-invalid={resolvedAriaInvalid}
           aria-describedby={describedBy}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => setCurrentValue(e.target.value)}
           className={cn(
             'w-full resize-none rounded-[12px] border bg-[var(--orange-input-surface)] px-3 py-2.5 text-[14px] leading-[1.55] text-[var(--orange-text-primary)] placeholder:text-[var(--orange-text-hint)] focus-visible:outline-none',
             'disabled:cursor-not-allowed disabled:opacity-45',
-            error
+            isInvalid
               ? 'border-[var(--orange-destructive)] focus:ring-2 focus:ring-[var(--orange-destructive)]/25'
               : 'border-transparent focus:border-[var(--orange-primary)] focus:ring-2 focus:ring-[var(--orange-primary)]/20',
           )}
@@ -702,7 +768,7 @@ export const OrangeTextArea = /*#__PURE__*/ React.forwardRef<HTMLTextAreaElement
             </span>
             {maxLength !== undefined && (
               <span className="tabular-nums text-[var(--orange-text-secondary)]">
-                {(value ?? '').length}/{maxLength}
+                {safeValue.length}/{maxLength}
               </span>
             )}
           </div>

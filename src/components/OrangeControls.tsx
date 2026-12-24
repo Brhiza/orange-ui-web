@@ -4,6 +4,9 @@ import * as SliderPrimitive from '@radix-ui/react-slider';
 import * as CheckboxPrimitive from '@radix-ui/react-checkbox';
 import { Check, Minus } from 'lucide-react';
 import { cn } from './cn.js';
+import { useOrangeLocale } from '../theme/OrangeLocaleContext.js';
+import { useControllableState } from './useControllableState.js';
+import { useOrangeField } from './OrangeField.js';
 
 export interface OrangeSwitchProps {
   checked?: boolean;
@@ -39,8 +42,10 @@ export const OrangeSwitch = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, Or
     },
     ref,
   ) => {
+    const field = useOrangeField();
     const autoId = React.useId();
-    const controlId = label ? (id ?? autoId) : id;
+    const controlId = id ?? field?.id ?? (label ? autoId : undefined);
+    const resolvedDisabled = disabled ?? field?.disabled;
     const isSm = size === 'sm';
 
     const control = (
@@ -50,8 +55,11 @@ export const OrangeSwitch = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, Or
         checked={checked}
         defaultChecked={defaultChecked}
         aria-label={ariaLabel ?? label}
+        aria-describedby={field?.describedBy}
+        aria-invalid={field?.invalid || undefined}
+        required={field?.required || undefined}
         onCheckedChange={onCheckedChange}
-        disabled={disabled}
+        disabled={resolvedDisabled}
         className={cn(
           'group orange-hit-expand relative inline-flex shrink-0 cursor-pointer items-center rounded-full transition-colors',
           'disabled:cursor-not-allowed disabled:opacity-45',
@@ -80,7 +88,7 @@ export const OrangeSwitch = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, Or
         htmlFor={controlId}
         className={cn(
           'inline-flex select-none items-center gap-2',
-          disabled ? 'cursor-not-allowed opacity-45' : 'cursor-pointer',
+          resolvedDisabled ? 'cursor-not-allowed opacity-45' : 'cursor-pointer',
           className,
         )}
       >
@@ -109,8 +117,9 @@ export function applyBipolarDetent(
 }
 
 export interface OrangeSliderProps {
-  value: number;
-  onValueChange: (value: number) => void;
+  value?: number;
+  defaultValue?: number;
+  onValueChange?: (value: number) => void;
   onValueCommit?: (value: number) => void;
   min?: number;
   max?: number;
@@ -122,8 +131,12 @@ export interface OrangeSliderProps {
   onDoubleClickReset?: () => void;
   trackGradient?: string;
   compact?: boolean;
+  id?: string;
+  name?: string;
   'aria-label'?: string;
   'aria-labelledby'?: string;
+  'aria-describedby'?: string;
+  'aria-invalid'?: React.AriaAttributes['aria-invalid'];
   className?: string;
 }
 
@@ -145,6 +158,7 @@ export const OrangeSlider = /*#__PURE__*/ React.forwardRef<HTMLSpanElement, Oran
   (
     {
       value,
+      defaultValue,
       onValueChange,
       onValueCommit,
       min = 0,
@@ -157,15 +171,32 @@ export const OrangeSlider = /*#__PURE__*/ React.forwardRef<HTMLSpanElement, Oran
       onDoubleClickReset,
       trackGradient,
       compact = false,
+      id,
+      name,
       'aria-label': ariaLabel,
       'aria-labelledby': ariaLabelledBy,
+      'aria-describedby': ariaDescribedBy,
+      'aria-invalid': ariaInvalid,
       className,
     },
     ref,
   ) => {
+    const field = useOrangeField();
     const safeMin = Number.isFinite(min) ? min : 0;
     const safeMax = Number.isFinite(max) && max > safeMin ? max : safeMin + 100;
-    const safeValue = Number.isFinite(value) ? Math.min(safeMax, Math.max(safeMin, value)) : safeMin;
+    const [currentValue, setCurrentValue] = useControllableState<number>({
+      value,
+      defaultValue: defaultValue ?? safeMin,
+      onChange: onValueChange,
+    });
+    const resolvedDisabled = disabled ?? field?.disabled;
+    const resolvedId = id ?? field?.id;
+    const resolvedDescribedBy =
+      [field?.describedBy, ariaDescribedBy].filter(Boolean).join(' ') || undefined;
+    const resolvedInvalid = ariaInvalid ?? (field?.invalid ? true : undefined);
+    const safeValue = Number.isFinite(currentValue)
+      ? Math.min(safeMax, Math.max(safeMin, currentValue))
+      : safeMin;
     const span = Math.max(safeMax - safeMin, 1e-6);
     const hasZeroCenter =
       bipolarCenter !== undefined && bipolarCenter > safeMin && bipolarCenter < safeMax;
@@ -191,9 +222,10 @@ export const OrangeSlider = /*#__PURE__*/ React.forwardRef<HTMLSpanElement, Oran
         ? applyBipolarDetent(raw, safeMin, safeMax, bipolarCenter, detentFraction)
         : raw;
 
-    return (
+    const slider = (
       <SliderPrimitive.Root
         ref={ref}
+        id={resolvedId}
         value={[safeValue]}
         onPointerDown={() => {
           isKeyboardRef.current = false;
@@ -204,21 +236,21 @@ export const OrangeSlider = /*#__PURE__*/ React.forwardRef<HTMLSpanElement, Oran
           }
         }}
         onValueChange={(vals) => {
-          if (vals[0] !== undefined) onValueChange(snapIfPointer(vals[0]));
+          if (vals[0] !== undefined) setCurrentValue(snapIfPointer(vals[0]));
         }}
         onValueCommit={(vals) => {
           if (vals[0] !== undefined) onValueCommit?.(snapIfPointer(vals[0]));
           isKeyboardRef.current = false;
         }}
-        onDoubleClick={disabled ? undefined : onDoubleClickReset}
+        onDoubleClick={resolvedDisabled ? undefined : onDoubleClickReset}
         min={safeMin}
         max={safeMax}
         step={step}
-        disabled={disabled}
+        disabled={resolvedDisabled}
         className={cn(
           'relative flex w-full touch-none select-none items-center cursor-pointer',
           compact ? 'min-h-[max(24px,var(--orange-target-min))] [@media(pointer:fine)]:min-h-[20px]' : 'min-h-[max(28px,var(--orange-target-min))]',
-          disabled && 'opacity-45 cursor-not-allowed',
+          resolvedDisabled && 'opacity-45 cursor-not-allowed',
           className,
         )}
       >
@@ -267,6 +299,8 @@ export const OrangeSlider = /*#__PURE__*/ React.forwardRef<HTMLSpanElement, Oran
         <SliderPrimitive.Thumb
           aria-label={ariaLabel}
           aria-labelledby={ariaLabelledBy}
+          aria-describedby={resolvedDescribedBy}
+          aria-invalid={resolvedInvalid}
           className={cn(
             'block rounded-full transition-transform hover:scale-105 active:scale-[1.14]',
             compact
@@ -276,13 +310,22 @@ export const OrangeSlider = /*#__PURE__*/ React.forwardRef<HTMLSpanElement, Oran
         />
       </SliderPrimitive.Root>
     );
+
+    if (name === undefined) return slider;
+    return (
+      <>
+        <input type="hidden" name={name} value={safeValue} disabled={resolvedDisabled} />
+        {slider}
+      </>
+    );
   },
 );
 OrangeSlider.displayName = 'OrangeSlider';
 
 export interface OrangeCheckboxProps {
-  checked: boolean | 'indeterminate';
-  onCheckedChange: (checked: boolean) => void;
+  checked?: boolean | 'indeterminate';
+  defaultChecked?: boolean | 'indeterminate';
+  onCheckedChange?: (checked: boolean) => void;
   label?: string;
   disabled?: boolean;
   id?: string;
@@ -290,6 +333,8 @@ export interface OrangeCheckboxProps {
   value?: string;
   required?: boolean;
   'aria-label'?: string;
+  'aria-describedby'?: string;
+  'aria-invalid'?: React.AriaAttributes['aria-invalid'];
   className?: string;
 }
 
@@ -297,6 +342,7 @@ export const OrangeCheckbox = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, 
   (
     {
       checked,
+      defaultChecked = false,
       onCheckedChange,
       label,
       disabled,
@@ -305,25 +351,40 @@ export const OrangeCheckbox = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, 
       value,
       required,
       'aria-label': ariaLabel,
+      'aria-describedby': ariaDescribedBy,
+      'aria-invalid': ariaInvalid,
       className,
     },
     ref,
   ) => {
+    const field = useOrangeField();
+    const [currentChecked, setCurrentChecked] = useControllableState<boolean | 'indeterminate'>({
+      value: checked,
+      defaultValue: defaultChecked,
+      onChange: (next) => onCheckedChange?.(next === true),
+    });
     const autoId = React.useId();
-    const controlId = id ?? autoId;
-    const isActive = checked === true || checked === 'indeterminate';
+    const controlId = id ?? field?.id ?? autoId;
+    const resolvedDisabled = disabled ?? field?.disabled;
+    const resolvedRequired = required ?? field?.required;
+    const resolvedDescribedBy =
+      [field?.describedBy, ariaDescribedBy].filter(Boolean).join(' ') || undefined;
+    const resolvedInvalid = ariaInvalid ?? (field?.invalid ? true : undefined);
+    const isActive = currentChecked === true || currentChecked === 'indeterminate';
     return (
-      <div className={cn('inline-flex items-center gap-2.5', disabled && 'opacity-45', className)}>
+      <div className={cn('inline-flex items-center gap-2.5', resolvedDisabled && 'opacity-45', className)}>
         <CheckboxPrimitive.Root
           ref={ref}
           id={controlId}
           name={name}
           value={value}
-          required={required}
-          checked={checked}
-          onCheckedChange={(v) => onCheckedChange(v === true)}
-          disabled={disabled}
+          required={resolvedRequired}
+          checked={currentChecked}
+          onCheckedChange={(v) => setCurrentChecked(v === true)}
+          disabled={resolvedDisabled}
           aria-label={ariaLabel}
+          aria-describedby={resolvedDescribedBy}
+          aria-invalid={resolvedInvalid}
           className={cn(
             'orange-hit-expand flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[7px] border-[1.5px] transition-colors',
             'disabled:cursor-not-allowed',
@@ -333,7 +394,7 @@ export const OrangeCheckbox = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, 
           )}
         >
           <CheckboxPrimitive.Indicator>
-            {checked === 'indeterminate' ? (
+            {currentChecked === 'indeterminate' ? (
               <Minus className="h-3.5 w-3.5 stroke-[2.6]" aria-hidden="true" />
             ) : (
               <Check className="h-3.5 w-3.5 stroke-[2.6]" aria-hidden="true" />
@@ -345,7 +406,7 @@ export const OrangeCheckbox = /*#__PURE__*/ React.forwardRef<HTMLButtonElement, 
             htmlFor={controlId}
             className={cn(
               'select-none text-[15px] text-[var(--orange-text-primary)]',
-              disabled ? 'cursor-not-allowed' : 'cursor-pointer',
+              resolvedDisabled ? 'cursor-not-allowed' : 'cursor-pointer',
             )}
           >
             {label}
@@ -366,13 +427,16 @@ export interface OrangeSegmentedTabOption {
 }
 
 export interface OrangeSegmentedTabsProps
-  extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onChange'> {
-  value: string;
-  onValueChange: (value: string) => void;
+  extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onChange' | 'defaultValue'> {
+  value?: string;
+  defaultValue?: string;
+  onValueChange?: (value: string) => void;
   options: OrangeSegmentedTabOption[];
   size?: 'xs' | 'sm' | 'md';
   accentSelected?: boolean;
   fullWidth?: boolean;
+  name?: string;
+  disabled?: boolean;
 }
 
 const SEG_LIST_SIZE: Record<'xs' | 'sm' | 'md', string> = {
@@ -394,22 +458,40 @@ export const OrangeSegmentedTabs = /*#__PURE__*/ React.forwardRef<HTMLDivElement
   (
     {
       value,
+      defaultValue,
       onValueChange,
       options,
       size = 'md',
       accentSelected = false,
       fullWidth = true,
-      'aria-label': ariaLabel = '分段切换',
+      name,
+      disabled,
+      id,
+      'aria-label': ariaLabel,
+      'aria-describedby': ariaDescribedBy,
+      'aria-invalid': ariaInvalid,
       className,
       ...props
     },
     ref,
   ) => {
+    const locale = useOrangeLocale();
+    const field = useOrangeField();
+    const [currentValue, setCurrentValue] = useControllableState({
+      value,
+      defaultValue: defaultValue ?? options[0]?.value ?? '',
+      onChange: onValueChange,
+    });
+    const resolvedDisabled = disabled ?? field?.disabled ?? false;
+    const resolvedId = id ?? field?.id;
+    const resolvedDescribedBy =
+      [field?.describedBy, ariaDescribedBy].filter(Boolean).join(' ') || undefined;
+    const resolvedInvalid = ariaInvalid ?? (field?.invalid ? true : undefined);
     const listRef = useRef<HTMLDivElement | null>(null);
     const btnRefs = useRef<Array<HTMLButtonElement | null>>([]);
     const [indicator, setIndicator] = useState<{ left: number; width: number } | null>(null);
 
-    const activeIdx = options.findIndex((opt) => opt.value === value);
+    const activeIdx = options.findIndex((opt) => opt.value === currentValue);
     const hasSelected = activeIdx >= 0 && !options[activeIdx]?.disabled;
     const firstEnabledIndex = options.findIndex((opt) => !opt.disabled);
     const optionsFingerprint = options
@@ -461,6 +543,7 @@ export const OrangeSegmentedTabs = /*#__PURE__*/ React.forwardRef<HTMLDivElement
     }, [activeIdx, optionsFingerprint, size, fullWidth]);
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
+      if (resolvedDisabled) return;
       const enabledIndices = options
         .map((opt, idx) => (opt.disabled ? -1 : idx))
         .filter((idx) => idx >= 0);
@@ -479,19 +562,24 @@ export const OrangeSegmentedTabs = /*#__PURE__*/ React.forwardRef<HTMLDivElement
       }
       if (nextIndex >= 0) {
         e.preventDefault();
-        onValueChange(options[nextIndex].value);
+        setCurrentValue(options[nextIndex].value);
         btnRefs.current[nextIndex]?.focus();
       }
     };
 
-    return (
+    const tablist = (
       <div
         ref={setMergedRef}
+        id={resolvedId}
         role="tablist"
-        aria-label={ariaLabel}
+        aria-label={ariaLabel ?? locale.forms.segmentedLabel}
+        aria-describedby={resolvedDescribedBy}
+        aria-invalid={resolvedInvalid}
+        aria-disabled={resolvedDisabled || undefined}
         className={cn(
           'relative inline-flex items-center rounded-full bg-[var(--orange-input-surface)]',
           fullWidth ? 'w-full' : 'w-auto',
+          resolvedDisabled && 'opacity-45',
           SEG_LIST_SIZE[size],
           className,
         )}
@@ -514,7 +602,8 @@ export const OrangeSegmentedTabs = /*#__PURE__*/ React.forwardRef<HTMLDivElement
           />
         )}
         {options.map((opt, idx) => {
-          const active = opt.value === value;
+          const active = opt.value === currentValue;
+          const isDisabled = resolvedDisabled || opt.disabled;
           const isTabbable = hasSelected ? active : idx === firstEnabledIndex;
           return (
             <button
@@ -525,11 +614,11 @@ export const OrangeSegmentedTabs = /*#__PURE__*/ React.forwardRef<HTMLDivElement
               type="button"
               role="tab"
               aria-selected={active}
-              tabIndex={isTabbable ? 0 : -1}
-              disabled={opt.disabled}
+              tabIndex={isDisabled ? -1 : isTabbable ? 0 : -1}
+              disabled={isDisabled}
               data-state={active ? 'active' : 'inactive'}
               onClick={() => {
-                if (!opt.disabled) onValueChange(opt.value);
+                if (!isDisabled) setCurrentValue(opt.value);
               }}
               onKeyDown={(e) => handleKeyDown(e, idx)}
               className={cn(
@@ -559,6 +648,14 @@ export const OrangeSegmentedTabs = /*#__PURE__*/ React.forwardRef<HTMLDivElement
           );
         })}
       </div>
+    );
+
+    if (name === undefined) return tablist;
+    return (
+      <>
+        <input type="hidden" name={name} value={currentValue} disabled={resolvedDisabled} />
+        {tablist}
+      </>
     );
   },
 );

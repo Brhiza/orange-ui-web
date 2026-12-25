@@ -12,6 +12,7 @@ import {
 import { useOrangeWindow } from '../theme/useOrangeWindow.js';
 
 export type OrangeDialogSize = 'sm' | 'md' | 'lg' | 'xl';
+export type OrangeOverlayPadding = 'default' | 'compact' | 'none';
 
 export const DIALOG_SIZE_MAX_W: Record<OrangeDialogSize, string> = {
   sm: '420px',
@@ -28,6 +29,9 @@ export interface OrangeDialogProps {
   children: React.ReactNode;
   footer?: React.ReactNode;
   size?: OrangeDialogSize;
+  /** 内边距档位（容器已自带内边距，业务层无需再包外层水平 padding）。 */
+  padding?: OrangeOverlayPadding;
+  bodyClassName?: string;
   lightDismiss?: boolean;
   showCloseButton?: boolean;
   unmountOnClose?: boolean;
@@ -38,7 +42,8 @@ export interface OrangeDialogProps {
 }
 
 /**
- * 原生 `<dialog>` 弹窗（支持 sm/md/lg/xl、安全区适配、固定头尾滚动内容区、弹簧进出场动效）。
+ * 原生 `<dialog>` 弹窗（支持 sm/md/lg/xl、padding 档位、安全区适配、固定头尾滚动内容区、弹簧进出场动效）。
+ * 注意：正文区已自带内边距（`default` / `compact`），请勿在 `children` 外层重复叠加水平 padding；需要全宽内容时传入 `padding="none"`。
  */
 export const OrangeDialog = /*#__PURE__*/ React.forwardRef<HTMLDialogElement, OrangeDialogProps>(
   (
@@ -50,6 +55,8 @@ export const OrangeDialog = /*#__PURE__*/ React.forwardRef<HTMLDialogElement, Or
       children,
       footer,
       size = 'sm',
+      padding = 'default',
+      bodyClassName,
       lightDismiss = true,
       showCloseButton = true,
       unmountOnClose = false,
@@ -107,7 +114,14 @@ export const OrangeDialog = /*#__PURE__*/ React.forwardRef<HTMLDialogElement, Or
         <OrangePortalProvider value={portalEl}>
           {shouldRenderBody && (
             <>
-              <div className="flex shrink-0 items-start justify-between gap-3 rounded-t-[inherit] px-4 pt-4 pb-3 sm:px-6 sm:pt-5">
+              <div
+                className={cn(
+                  'flex shrink-0 items-start justify-between gap-3 rounded-t-[inherit]',
+                  padding === 'compact'
+                    ? 'px-3.5 pt-3.5 pb-2.5 sm:px-5 sm:pt-4'
+                    : 'px-4 pt-4 pb-3 sm:px-6 sm:pt-5',
+                )}
+              >
                 <div className="min-w-0 flex-1">
                   <h2
                     id={titleId}
@@ -136,15 +150,29 @@ export const OrangeDialog = /*#__PURE__*/ React.forwardRef<HTMLDialogElement, Or
                 )}
               </div>
               <div
+                data-orange-overlay-padding={padding}
                 className={cn(
-                  'min-h-0 flex-1 overflow-y-auto px-4 pb-4 text-[15px] leading-[22px] text-[var(--orange-text-secondary)] sm:px-6 sm:pb-5',
+                  'min-h-0 flex-1 overflow-y-auto text-[15px] leading-[22px] text-[var(--orange-text-secondary)]',
+                  padding === 'none'
+                    ? 'p-0'
+                    : padding === 'compact'
+                      ? 'px-3.5 pb-3.5 sm:px-5 sm:pb-4'
+                      : 'px-4 pb-4 sm:px-6 sm:pb-5',
                   !footer && 'rounded-b-[inherit]',
+                  bodyClassName,
                 )}
               >
                 {children}
               </div>
               {footer && (
-                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 rounded-b-[inherit] border-t border-[var(--orange-divider)] px-4 py-3.5 sm:gap-2.5 sm:px-6 sm:py-4">
+                <div
+                  className={cn(
+                    'flex shrink-0 flex-wrap items-center justify-end gap-2 rounded-b-[inherit] border-t border-[var(--orange-divider)]',
+                    padding === 'compact'
+                      ? 'px-3.5 py-2.5 sm:gap-2 sm:px-5 sm:py-3'
+                      : 'px-4 py-3.5 sm:gap-2.5 sm:px-6 sm:py-4',
+                  )}
+                >
                   {footer}
                 </div>
               )}
@@ -165,6 +193,9 @@ export interface OrangeSheetProps {
   children: React.ReactNode;
   footer?: React.ReactNode;
   side?: 'bottom' | 'right' | 'auto';
+  /** 内边距档位（容器已自带安全区外边距，业务层无需重复包裹水平 padding）。 */
+  padding?: OrangeOverlayPadding;
+  bodyClassName?: string;
   hingeStrategy?: OrangeHingeStrategy;
   anchorPoint?: OrangeAnchorPoint | null;
   lightDismiss?: boolean;
@@ -175,7 +206,8 @@ export interface OrangeSheetProps {
 }
 
 /**
- * 底部操作面板（支持顶部拖条真实下拉关闭与弹性回弹）/ 右侧抽屉面板（支持 `--orange-sheet-w` 与安全区适配）。
+ * 底部操作面板（支持顶部拖条真实下拉关闭与弹性回弹）/ 右侧抽屉面板（支持 `--orange-sheet-w`、`padding` 档位与安全区适配）。
+ * 注意：容器已自带安全区内边距，请勿在 `children` 外层重复叠加水平 padding；需要全宽内容时传入 `padding="none"`。
  */
 export const OrangeSheet = /*#__PURE__*/ React.forwardRef<HTMLDialogElement, OrangeSheetProps>(
   (
@@ -187,6 +219,8 @@ export const OrangeSheet = /*#__PURE__*/ React.forwardRef<HTMLDialogElement, Ora
       children,
       footer,
       side = 'bottom',
+      padding = 'default',
+      bodyClassName,
       hingeStrategy,
       anchorPoint,
       lightDismiss = true,
@@ -321,26 +355,27 @@ export const OrangeSheet = /*#__PURE__*/ React.forwardRef<HTMLDialogElement, Ora
         : effectiveSide === 'left'
           ? 'mr-auto ml-0 my-0 h-[var(--orange-overlay-avail-h,100dvh)] max-h-[var(--orange-overlay-avail-h,100dvh)] w-[min(90vw,var(--orange-overlay-avail-w,100vw),var(--orange-sheet-w,360px))] rounded-r-[28px]'
           : 'mt-auto mb-0 mx-auto w-[min(100vw,var(--orange-overlay-avail-w,100vw),560px)] max-h-[min(88dvh,calc(var(--orange-overlay-avail-h,100dvh)-env(safe-area-inset-bottom,0px)))] rounded-t-[28px]';
+    const edgePad = padding === 'compact' ? '0.875rem' : '1.25rem';
     const safeAreaStyle: React.CSSProperties =
       effectiveSide === 'right'
         ? {
-            paddingTop: 'max(1.25rem, env(safe-area-inset-top, 0px))',
-            paddingRight: 'max(1.25rem, env(safe-area-inset-right, 0px))',
-            paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom, 0px))',
-            paddingLeft: '1.25rem',
+            paddingTop: `max(${edgePad}, env(safe-area-inset-top, 0px))`,
+            paddingRight: `max(${edgePad}, env(safe-area-inset-right, 0px))`,
+            paddingBottom: `max(${edgePad}, env(safe-area-inset-bottom, 0px))`,
+            paddingLeft: edgePad,
           }
         : effectiveSide === 'left'
           ? {
-              paddingTop: 'max(1.25rem, env(safe-area-inset-top, 0px))',
-              paddingRight: '1.25rem',
-              paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom, 0px))',
-              paddingLeft: 'max(1.25rem, env(safe-area-inset-left, 0px))',
+              paddingTop: `max(${edgePad}, env(safe-area-inset-top, 0px))`,
+              paddingRight: edgePad,
+              paddingBottom: `max(${edgePad}, env(safe-area-inset-bottom, 0px))`,
+              paddingLeft: `max(${edgePad}, env(safe-area-inset-left, 0px))`,
             }
           : {
-              paddingTop: '0.75rem',
-              paddingRight: 'max(1.25rem, env(safe-area-inset-right, 0px))',
-              paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom, 0px))',
-              paddingLeft: 'max(1.25rem, env(safe-area-inset-left, 0px))',
+              paddingTop: padding === 'compact' ? '0.625rem' : '0.75rem',
+              paddingRight: `max(${edgePad}, env(safe-area-inset-right, 0px))`,
+              paddingBottom: `max(${edgePad}, env(safe-area-inset-bottom, 0px))`,
+              paddingLeft: `max(${edgePad}, env(safe-area-inset-left, 0px))`,
             };
     const shouldRenderBody = !unmountOnClose || open;
 
@@ -407,7 +442,15 @@ export const OrangeSheet = /*#__PURE__*/ React.forwardRef<HTMLDialogElement, Ora
                   )}
                 </div>
               </div>
-              <div className={cn('mt-3 min-h-0 flex-1 overflow-y-auto', !footer && 'rounded-b-[inherit]')}>
+              <div
+                data-orange-overlay-padding={padding}
+                className={cn(
+                  'min-h-0 flex-1 overflow-y-auto',
+                  padding === 'none' ? 'mt-0' : padding === 'compact' ? 'mt-2.5' : 'mt-3',
+                  !footer && 'rounded-b-[inherit]',
+                  bodyClassName,
+                )}
+              >
                 {children}
               </div>
               {footer && (

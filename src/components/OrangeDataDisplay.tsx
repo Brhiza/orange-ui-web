@@ -101,6 +101,12 @@ export interface OrangeDataTableProps<T> {
   rowKey: (row: T, index: number) => string;
   label?: string;
   mobileMode?: 'cards' | 'scroll';
+  /** 移动端卡片/列表视图自定义每行渲染（保留分页、排序、加载态、空态与勾选逻辑）。 */
+  renderMobileItem?: (row: T, index: number) => React.ReactNode;
+  /** 移动端外层容器：`cards` 为独立卡片间距，`list` 为单张分割线列表容器。 */
+  mobileContainer?: 'cards' | 'list';
+  /** 切换到移动端视图的容器宽度阈值（px），默认 520。 */
+  mobileBreakpoint?: number;
   /** 横向溢出或窄于桌面档位时吸顶首列（若开启勾选列则同步吸顶勾选列）。 */
   stickyFirstColumn?: boolean;
   onRowClick?: (row: T) => void;
@@ -159,6 +165,9 @@ function OrangeDataTableInner<T>(
     rowKey,
     label,
     mobileMode = 'cards',
+    renderMobileItem,
+    mobileContainer = 'cards',
+    mobileBreakpoint = 520,
     stickyFirstColumn = false,
     onRowClick,
     emptyTitle,
@@ -303,8 +312,8 @@ function OrangeDataTableInner<T>(
     }
   }, [loading, manualPagination, totalItems, currentPage, paged.totalPages, setCurrentPage]);
 
-  const isCompactContainer = win.width < 520;
-  const isMediumContainer = win.width >= 520 && win.width < 900;
+  const isCompactContainer = win.width < mobileBreakpoint;
+  const isMediumContainer = win.width >= mobileBreakpoint && win.width < 900;
   const isCardMode = mobileMode === 'cards' && isCompactContainer;
 
   const visibleColumns = useMemo(() => {
@@ -544,58 +553,154 @@ function OrangeDataTableInner<T>(
             )}
           </div>
         )}
-        {pageEntries.map(({ row, key }) => {
-          const firstCol = visibleColumns[0];
-          const cardLabel = firstCol
-            ? String((row as Record<string, unknown>)[firstCol.key] ?? firstCol.header)
-            : resolvedLabel;
-          const isSelected = selectable && selectedSet.has(key);
-          return (
-            <div
-              key={key}
-              className={cn(
-                'relative flex w-full flex-col gap-1.5 rounded-[var(--orange-radius-card)] border bg-[var(--orange-card-surface)] p-3.5 text-left',
-                isSelected ? 'border-[var(--orange-primary)]/60 bg-[var(--orange-primary)]/5' : 'border-[var(--orange-card-border)]',
-                onRowClick && 'orange-press-card cursor-pointer',
-              )}
-            >
-              {onRowClick && (
-                <button
-                  type="button"
-                  aria-label={cardLabel}
-                  onClick={() => onRowClick(row)}
-                  className="absolute inset-0 cursor-pointer rounded-[var(--orange-radius-card)] focus-visible:outline-offset-[-2px]"
-                />
-              )}
-              {selectable && (
-                <div className="pointer-events-auto relative z-20 mb-0.5 flex items-center justify-between">
-                  <OrangeCheckbox
-                    checked={isSelected}
-                    onCheckedChange={(checked) => toggleRowSelection(key, checked)}
-                    aria-label={locale.dataTable.selectRow(cardLabel)}
-                  />
-                </div>
-              )}
-              {visibleColumns.map((col) => (
+        {renderMobileItem ? (
+          mobileContainer === 'list' ? (
+            <div className="divide-y divide-[var(--orange-divider)] overflow-hidden rounded-[var(--orange-radius-card)] border border-[var(--orange-card-border)] bg-[var(--orange-card-surface)]">
+              {pageEntries.map(({ row, key }, idx) => {
+                const firstCol = visibleColumns[0];
+                const cardLabel = firstCol
+                  ? String((row as Record<string, unknown>)[firstCol.key] ?? firstCol.header)
+                  : resolvedLabel;
+                const isSelected = selectable && selectedSet.has(key);
+                return (
+                  <div
+                    key={key}
+                    className={cn(
+                      'relative flex w-full items-center',
+                      isSelected && 'bg-[var(--orange-primary)]/5',
+                      onRowClick && 'cursor-pointer hover:bg-[var(--orange-hover-subtle)]',
+                    )}
+                  >
+                    {onRowClick && (
+                      <button
+                        type="button"
+                        aria-label={cardLabel}
+                        onClick={() => onRowClick(row)}
+                        className="absolute inset-0 cursor-pointer focus-visible:outline-offset-[-2px]"
+                      />
+                    )}
+                    {selectable && (
+                      <div className="pointer-events-auto relative z-20 shrink-0 pl-3">
+                        <OrangeCheckbox
+                          checked={isSelected}
+                          onCheckedChange={(checked) => toggleRowSelection(key, checked)}
+                          aria-label={locale.dataTable.selectRow(cardLabel)}
+                        />
+                      </div>
+                    )}
+                    <div
+                      className={cn(
+                        'min-w-0 flex-1',
+                        onRowClick &&
+                          'pointer-events-none relative z-10 [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_input]:pointer-events-auto [&_select]:pointer-events-auto [&_textarea]:pointer-events-auto',
+                      )}
+                    >
+                      {renderMobileItem(row, idx)}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            pageEntries.map(({ row, key }, idx) => {
+              const firstCol = visibleColumns[0];
+              const cardLabel = firstCol
+                ? String((row as Record<string, unknown>)[firstCol.key] ?? firstCol.header)
+                : resolvedLabel;
+              const isSelected = selectable && selectedSet.has(key);
+              return (
                 <div
-                  key={col.key}
+                  key={key}
                   className={cn(
-                    'flex items-center justify-between gap-3 text-[13px]',
-                    onRowClick &&
-                      'pointer-events-none relative z-10 [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_input]:pointer-events-auto [&_select]:pointer-events-auto [&_textarea]:pointer-events-auto',
+                    'relative flex w-full flex-col gap-1.5 rounded-[var(--orange-radius-card)] border bg-[var(--orange-card-surface)] p-3 text-left',
+                    isSelected ? 'border-[var(--orange-primary)]/60 bg-[var(--orange-primary)]/5' : 'border-[var(--orange-card-border)]',
+                    onRowClick && 'orange-press-card cursor-pointer',
                   )}
                 >
-                  <span className="shrink-0 text-[var(--orange-text-secondary)]">{col.header}</span>
-                  <span className="min-w-0 truncate font-medium text-[var(--orange-text-primary)]">
-                    {col.render
-                      ? col.render(row)
-                      : String((row as Record<string, unknown>)[col.key] ?? '')}
-                  </span>
+                  {onRowClick && (
+                    <button
+                      type="button"
+                      aria-label={cardLabel}
+                      onClick={() => onRowClick(row)}
+                      className="absolute inset-0 cursor-pointer rounded-[var(--orange-radius-card)] focus-visible:outline-offset-[-2px]"
+                    />
+                  )}
+                  {selectable && (
+                    <div className="pointer-events-auto relative z-20 mb-0.5 flex items-center justify-between">
+                      <OrangeCheckbox
+                        checked={isSelected}
+                        onCheckedChange={(checked) => toggleRowSelection(key, checked)}
+                        aria-label={locale.dataTable.selectRow(cardLabel)}
+                      />
+                    </div>
+                  )}
+                  <div
+                    className={cn(
+                      'min-w-0',
+                      onRowClick &&
+                        'pointer-events-none relative z-10 [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_input]:pointer-events-auto [&_select]:pointer-events-auto [&_textarea]:pointer-events-auto',
+                    )}
+                  >
+                    {renderMobileItem(row, idx)}
+                  </div>
                 </div>
-              ))}
-            </div>
-          );
-        })}
+              );
+            })
+          )
+        ) : (
+          pageEntries.map(({ row, key }) => {
+            const firstCol = visibleColumns[0];
+            const cardLabel = firstCol
+              ? String((row as Record<string, unknown>)[firstCol.key] ?? firstCol.header)
+              : resolvedLabel;
+            const isSelected = selectable && selectedSet.has(key);
+            return (
+              <div
+                key={key}
+                className={cn(
+                  'relative flex w-full flex-col gap-1.5 rounded-[var(--orange-radius-card)] border bg-[var(--orange-card-surface)] p-3.5 text-left',
+                  isSelected ? 'border-[var(--orange-primary)]/60 bg-[var(--orange-primary)]/5' : 'border-[var(--orange-card-border)]',
+                  onRowClick && 'orange-press-card cursor-pointer',
+                )}
+              >
+                {onRowClick && (
+                  <button
+                    type="button"
+                    aria-label={cardLabel}
+                    onClick={() => onRowClick(row)}
+                    className="absolute inset-0 cursor-pointer rounded-[var(--orange-radius-card)] focus-visible:outline-offset-[-2px]"
+                  />
+                )}
+                {selectable && (
+                  <div className="pointer-events-auto relative z-20 mb-0.5 flex items-center justify-between">
+                    <OrangeCheckbox
+                      checked={isSelected}
+                      onCheckedChange={(checked) => toggleRowSelection(key, checked)}
+                      aria-label={locale.dataTable.selectRow(cardLabel)}
+                    />
+                  </div>
+                )}
+                {visibleColumns.map((col) => (
+                  <div
+                    key={col.key}
+                    className={cn(
+                      'flex items-center justify-between gap-3 text-[13px]',
+                      onRowClick &&
+                        'pointer-events-none relative z-10 [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_input]:pointer-events-auto [&_select]:pointer-events-auto [&_textarea]:pointer-events-auto',
+                    )}
+                  >
+                    <span className="shrink-0 text-[var(--orange-text-secondary)]">{col.header}</span>
+                    <span className="min-w-0 truncate font-medium text-[var(--orange-text-primary)]">
+                      {col.render
+                        ? col.render(row)
+                        : String((row as Record<string, unknown>)[col.key] ?? '')}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            );
+          })
+        )}
         {paginationBar}
       </div>
     );

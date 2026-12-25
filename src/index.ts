@@ -213,6 +213,7 @@ export {
   OrangeSheet,
   type OrangeDialogProps,
   type OrangeDialogSize,
+  type OrangeOverlayPadding,
   type OrangeSheetProps,
 } from './components/OrangeDialog.js';
 

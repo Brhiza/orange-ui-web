@@ -613,7 +613,7 @@ export const OrangeSegmentedTabs = /*#__PURE__*/ React.forwardRef<HTMLDivElement
         aria-invalid={resolvedInvalid}
         aria-disabled={resolvedDisabled || undefined}
         className={cn(
-          'relative inline-flex items-center rounded-full bg-[var(--orange-input-surface)]',
+          'relative inline-flex items-center rounded-full bg-[var(--orange-segmented-track,var(--orange-input-surface))]',
           fullWidth ? 'w-full' : 'w-auto',
           resolvedDisabled && 'opacity-45',
           SEG_LIST_SIZE[size],
@@ -633,7 +633,7 @@ export const OrangeSegmentedTabs = /*#__PURE__*/ React.forwardRef<HTMLDivElement
               size === 'xs' ? 'inset-y-[2px]' : size === 'sm' ? 'inset-y-[2.5px]' : 'inset-y-[3px]',
               accentSelected
                 ? 'bg-[var(--orange-primary)]/16 ring-1 ring-[var(--orange-primary)]/45'
-                : 'bg-[var(--orange-card-surface)] shadow-sm',
+                : 'bg-[var(--orange-segmented-pill,var(--orange-card-surface))] ring-1 ring-[var(--orange-segmented-pill-border,transparent)] shadow-sm',
             )}
           />
         )}
@@ -665,14 +665,14 @@ export const OrangeSegmentedTabs = /*#__PURE__*/ React.forwardRef<HTMLDivElement
                 active
                   ? accentSelected
                     ? 'font-semibold text-[var(--orange-primary)]'
-                    : 'text-[var(--orange-text-primary)]'
+                    : 'font-semibold text-[var(--orange-text-primary)]'
                   : 'text-[var(--orange-text-secondary)] hover:text-[var(--orange-text-primary)]',
                 // SSR / before measurement fallback
-                !indicator &&
+                !(indicator && indicator.width > 0) &&
                   active &&
                   (accentSelected
                     ? 'bg-[var(--orange-primary)]/16 ring-1 ring-[var(--orange-primary)]/45'
-                    : 'bg-[var(--orange-card-surface)] shadow-sm'),
+                    : 'bg-[var(--orange-segmented-pill,var(--orange-card-surface))] ring-1 ring-[var(--orange-segmented-pill-border,transparent)] shadow-sm'),
               )}
             >
               {opt.icon}

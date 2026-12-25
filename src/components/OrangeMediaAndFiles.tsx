@@ -58,6 +58,14 @@ export interface OrangeFileDropzoneProps {
   disabled?: boolean;
   label?: string;
   description?: string;
+  /** 布局形态：`dropzone` 为大拖拽框，`bar` 为单行紧凑选图条，`auto` 在手机端自动切为 `bar`。 */
+  layout?: 'dropzone' | 'bar' | 'auto';
+  /** 紧凑条按钮文案（缺省回退 `label`）。 */
+  compactLabel?: string;
+  /** 紧凑条左侧预览缩略图插槽。 */
+  preview?: React.ReactNode;
+  /** 紧凑条右侧附加操作插槽（如「AI 识图」按钮，点击不冒泡触发文件选择）。 */
+  trailingAction?: React.ReactNode;
   className?: string;
 }
 
@@ -72,11 +80,16 @@ export const OrangeFileDropzone = /*#__PURE__*/ React.forwardRef<HTMLDivElement,
       disabled = false,
       label,
       description,
+      layout = 'dropzone',
+      compactLabel,
+      preview,
+      trailingAction,
       className,
     },
     ref,
   ) => {
     const locale = useOrangeLocale();
+    const win = useOrangeWindow();
     const inputRef = useRef<HTMLInputElement | null>(null);
     const dragDepthRef = useRef(0);
     const [dragging, setDragging] = useState(false);
@@ -86,6 +99,7 @@ export const OrangeFileDropzone = /*#__PURE__*/ React.forwardRef<HTMLDivElement,
         ? maxSizeMB
         : undefined;
     const resolvedLabel = label ?? locale.media.dropzoneTitle;
+    const isBarMode = layout === 'bar' || (layout === 'auto' && win.formFactor === 'phone');
 
     useEffect(() => {
       if (disabled) {
@@ -139,9 +153,86 @@ export const OrangeFileDropzone = /*#__PURE__*/ React.forwardRef<HTMLDivElement,
       if (!disabled) inputRef.current?.click();
     };
 
+    if (isBarMode) {
+      return (
+        <div
+          ref={ref}
+          data-orange-dropzone-layout="bar"
+          onDragEnter={(e) => {
+            if (disabled || !hasDraggedFiles(e.dataTransfer)) return;
+            e.preventDefault();
+            dragDepthRef.current += 1;
+            setDragging(true);
+          }}
+          onDragOver={(e) => {
+            if (disabled || !hasDraggedFiles(e.dataTransfer)) return;
+            e.preventDefault();
+            if (!dragging) setDragging(true);
+          }}
+          onDragLeave={(e) => {
+            if (!hasDraggedFiles(e.dataTransfer) && dragDepthRef.current === 0) return;
+            e.preventDefault();
+            dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+            if (dragDepthRef.current === 0) setDragging(false);
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            dragDepthRef.current = 0;
+            setDragging(false);
+            filterAndEmit(e.dataTransfer?.files ?? null);
+          }}
+          className={cn(
+            'flex items-center gap-2 rounded-[12px] border p-2 transition-colors',
+            disabled
+              ? 'cursor-not-allowed opacity-45 border-[var(--orange-divider)] bg-[var(--orange-input-surface)]/50'
+              : dragging
+                ? 'border-[var(--orange-primary)] bg-[var(--orange-primary)]/8'
+                : 'border-[var(--orange-card-border)] bg-[var(--orange-input-surface)]/60',
+            className,
+          )}
+        >
+          <input
+            ref={inputRef}
+            type="file"
+            tabIndex={-1}
+            aria-hidden="true"
+            accept={accept}
+            multiple={multiple}
+            disabled={disabled}
+            className="sr-only"
+            onChange={(e) => {
+              filterAndEmit(e.target.files);
+              e.currentTarget.value = '';
+            }}
+          />
+          {preview && <div className="shrink-0">{preview}</div>}
+          <button
+            type="button"
+            disabled={disabled}
+            aria-label={resolvedLabel}
+            onClick={openPicker}
+            className="orange-press-button inline-flex h-[var(--orange-control-h-sm)] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[11px] bg-[var(--orange-button-gray-fill)] px-3 text-[13px] font-medium text-[var(--orange-button-gray-text)] hover:bg-[var(--orange-button-gray-hover)] disabled:cursor-not-allowed"
+          >
+            <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="truncate">{dragging ? locale.media.dropzoneActive : (compactLabel ?? resolvedLabel)}</span>
+          </button>
+          {trailingAction && (
+            <div
+              className="shrink-0"
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => e.stopPropagation()}
+            >
+              {trailingAction}
+            </div>
+          )}
+        </div>
+      );
+    }
+
     return (
       <div
         ref={ref}
+        data-orange-dropzone-layout="dropzone"
         role="button"
         tabIndex={disabled ? -1 : 0}
         aria-disabled={disabled || undefined}

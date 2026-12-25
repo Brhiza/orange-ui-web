@@ -128,6 +128,10 @@ export interface OrangeAdaptiveColumnsProps {
   alignToHinge?: boolean;
   masonry?: boolean;
   getItemWeight?: (index: number) => number;
+  /** 非瀑布流模式下开启同行等高拉伸（`items-stretch [&>*]:h-full`）。 */
+  equalHeight?: boolean;
+  /** 分列断点基准：`container` 走容器宽 `@container`，`window` 走窗口形态 `win.formFactor`（防折叠屏中缝错位）。 */
+  breakpointMode?: 'container' | 'window';
   gap?: number;
   useContainerWidth?: boolean;
   simulatedWidth?: number;
@@ -150,6 +154,8 @@ export function OrangeAdaptiveColumns({
   alignToHinge = false,
   masonry = false,
   getItemWeight,
+  equalHeight = false,
+  breakpointMode = 'container',
   gap = 12,
   useContainerWidth = false,
   simulatedWidth,
@@ -160,7 +166,7 @@ export function OrangeAdaptiveColumns({
   const isSimulatedMode = simulatedWidth !== undefined || contextSim !== null;
   const win = useOrangeWindow(
     simulatedWidth,
-    useContainerWidth || alignToHinge || masonry ? containerRef : undefined,
+    useContainerWidth || (alignToHinge && breakpointMode !== 'window') ? containerRef : undefined,
   );
   const [containerBox, setContainerBox] = useState<OrangeContainerBox | null>(null);
 
@@ -218,7 +224,8 @@ export function OrangeAdaptiveColumns({
 
   const useHingeGrid = isBookHinge && (projectedHinge === null || projectedHinge.intersects);
   const hasMinItemWidth = minItemWidth !== undefined && Number.isFinite(minItemWidth) && minItemWidth > 0;
-  const useCssContainerQueries = !masonry && !useHingeGrid && !hasMinItemWidth && !isSimulatedMode;
+  const useCssContainerQueries =
+    !masonry && !useHingeGrid && !hasMinItemWidth && !isSimulatedMode && breakpointMode !== 'window';
 
   let gridStyle: React.CSSProperties;
   let masonryColCount = 1;
@@ -312,8 +319,10 @@ export function OrangeAdaptiveColumns({
     <div ref={containerRef} className="orange-container-inline w-full min-w-0">
       <div
         style={gridStyle}
+        data-orange-breakpoint-mode={breakpointMode}
         className={cn(
           'grid w-full min-w-0',
+          equalHeight && 'items-stretch [&>*]:h-full',
           useCssContainerQueries &&
             'grid-cols-[repeat(var(--orange-cols-compact),minmax(0,1fr))] @[600px]:grid-cols-[repeat(var(--orange-cols-fold),minmax(0,1fr))] @[900px]:grid-cols-[repeat(var(--orange-cols-desktop),minmax(0,1fr))] @[1440px]:grid-cols-[repeat(var(--orange-cols-ultrawide),minmax(0,1fr))]',
           className,

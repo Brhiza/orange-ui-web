@@ -23,6 +23,9 @@
   --orange-floating-surface: #ffffff;
   --orange-bottom-nav-surface: #ffffff;
   --orange-input-surface: rgba(0, 0, 0, 0.05);
+  --orange-segmented-track: rgba(0, 0, 0, 0.055);
+  --orange-segmented-pill: #ffffff;
+  --orange-segmented-pill-border: rgba(0, 0, 0, 0.06);
   --orange-divider: rgba(0, 0, 0, 0.15);
   --orange-primary: #0f77ff;
   --orange-on-primary: #ffffff;
@@ -164,6 +167,9 @@
   --orange-floating-surface: #333333;
   --orange-bottom-nav-surface: #282828;
   --orange-input-surface: rgba(255, 255, 255, 0.15);
+  --orange-segmented-track: rgba(255, 255, 255, 0.08);
+  --orange-segmented-pill: #3f3f46;
+  --orange-segmented-pill-border: rgba(255, 255, 255, 0.14);
   --orange-divider: rgba(255, 255, 255, 0.15);
   --orange-primary: #2785ff;
   --orange-on-primary: #ffffff;
@@ -224,6 +230,9 @@
     --orange-floating-surface: #333333;
     --orange-bottom-nav-surface: #282828;
     --orange-input-surface: rgba(255, 255, 255, 0.15);
+    --orange-segmented-track: rgba(255, 255, 255, 0.08);
+    --orange-segmented-pill: #3f3f46;
+    --orange-segmented-pill-border: rgba(255, 255, 255, 0.14);
     --orange-divider: rgba(255, 255, 255, 0.15);
     --orange-primary: #2785ff;
     --orange-on-primary: #ffffff;

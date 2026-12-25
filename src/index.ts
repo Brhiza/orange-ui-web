@@ -130,6 +130,7 @@ export {
   OrangeAdaptiveColumns,
   OrangeCenteredContent,
   OrangeThreePaneLayout,
+  distributeMasonryColumns,
   resolveAdaptiveColumnCount,
   type OrangeAdaptiveColumnsProps,
   type OrangeCenteredContentProps,

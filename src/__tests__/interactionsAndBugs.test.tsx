@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { render, fireEvent, act, cleanup, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  OrangeAdaptiveColumns,
   OrangeAdaptiveScaffold,
   OrangeAudioPlayerBar,
   OrangeAvatar,
@@ -33,6 +34,7 @@ import {
   accumulateNavScroll,
   clampStepValue,
   detectOS,
+  distributeMasonryColumns,
   getAvatarInitials,
   normalizeTagList,
   useOrangeToast,
@@ -445,5 +447,32 @@ describe('P0/P1 regression tests', () => {
     );
     expect((container.firstElementChild as HTMLElement).className).not.toContain('min-h-[100dvh]');
     expect((container.querySelector('aside') as HTMLElement).className).not.toContain('h-[100dvh]');
+  });
+
+  it('distributeMasonryColumns and OrangeAdaptiveColumns masonry balance columns cleanly', () => {
+    expect(distributeMasonryColumns(['a', 'b', 'c', 'd', 'e'], 3)).toEqual([
+      ['a', 'd'],
+      ['b', 'e'],
+      ['c'],
+    ]);
+    const weights = [3, 1, 1, 1, 1];
+    expect(distributeMasonryColumns(['a', 'b', 'c', 'd', 'e'], 3, (i) => weights[i])).toEqual([
+      ['a'],
+      ['b', 'd'],
+      ['c', 'e'],
+    ]);
+    expect(distributeMasonryColumns(['a', 'b'], 1)).toEqual([['a', 'b']]);
+
+    const { container, getByText } = render(
+      <OrangeAdaptiveColumns masonry simulatedWidth={1280} desktopColumns={3} gap={10}>
+        <div>c1</div>
+        <div>c2</div>
+        <div>c3</div>
+        <div>c4</div>
+      </OrangeAdaptiveColumns>,
+    );
+    const cols = container.querySelectorAll('[data-orange-masonry-col]');
+    expect(cols.length).toBe(3);
+    expect(getByText('c4')).toBeTruthy();
   });
 });

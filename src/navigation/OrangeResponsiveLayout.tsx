@@ -86,6 +86,38 @@ export function resolveAdaptiveColumnCount(
   }
 }
 
+export function distributeMasonryColumns<T>(
+  items: T[],
+  columnCount: number,
+  getItemWeight?: (index: number) => number,
+): T[][] {
+  const cols = Math.max(1, Math.floor(columnCount));
+  if (cols <= 1) return [items.slice()];
+  const buckets: T[][] = Array.from({ length: cols }, () => []);
+  if (!getItemWeight) {
+    items.forEach((item, idx) => {
+      buckets[idx % cols].push(item);
+    });
+    return buckets;
+  }
+  const heights = new Array<number>(cols).fill(0);
+  items.forEach((item, idx) => {
+    let targetCol = 0;
+    let minHeight = heights[0];
+    for (let c = 1; c < cols; c++) {
+      if (heights[c] < minHeight) {
+        minHeight = heights[c];
+        targetCol = c;
+      }
+    }
+    const raw = getItemWeight(idx);
+    const weight = Number.isFinite(raw) && raw > 0 ? raw : 1;
+    buckets[targetCol].push(item);
+    heights[targetCol] += weight;
+  });
+  return buckets;
+}
+
 export interface OrangeAdaptiveColumnsProps {
   children: React.ReactNode;
   compactColumns?: number;
@@ -94,6 +126,8 @@ export interface OrangeAdaptiveColumnsProps {
   ultrawideColumns?: number;
   minItemWidth?: number;
   alignToHinge?: boolean;
+  masonry?: boolean;
+  getItemWeight?: (index: number) => number;
   gap?: number;
   useContainerWidth?: boolean;
   simulatedWidth?: number;
@@ -102,8 +136,9 @@ export interface OrangeAdaptiveColumnsProps {
 
 /**
  * 全端自适应列数网格：
- * - 无 `simulatedWidth` 时优先走 CSS `@container`（`.orange-container-inline`）及 `minItemWidth` 流式算列
+ * - 默认无 `simulatedWidth` 时优先走 CSS `@container`（`.orange-container-inline`）及 `minItemWidth` 流式算列
  * - `alignToHinge` 在 `book` 半折态强制 2 列对齐物理竖铰链，列间距等于真实铰链宽，卡片绝不压折痕
+ * - `masonry` 启用多列瀑布流排布，消除不同高度卡片同行时的大面积底部空白
  */
 export function OrangeAdaptiveColumns({
   children,
@@ -113,6 +148,8 @@ export function OrangeAdaptiveColumns({
   ultrawideColumns = 4,
   minItemWidth,
   alignToHinge = false,
+  masonry = false,
+  getItemWeight,
   gap = 12,
   useContainerWidth = false,
   simulatedWidth,
@@ -123,7 +160,7 @@ export function OrangeAdaptiveColumns({
   const isSimulatedMode = simulatedWidth !== undefined || contextSim !== null;
   const win = useOrangeWindow(
     simulatedWidth,
-    useContainerWidth || alignToHinge ? containerRef : undefined,
+    useContainerWidth || alignToHinge || masonry ? containerRef : undefined,
   );
   const [containerBox, setContainerBox] = useState<OrangeContainerBox | null>(null);
 
@@ -181,10 +218,12 @@ export function OrangeAdaptiveColumns({
 
   const useHingeGrid = isBookHinge && (projectedHinge === null || projectedHinge.intersects);
   const hasMinItemWidth = minItemWidth !== undefined && Number.isFinite(minItemWidth) && minItemWidth > 0;
-  const useCssContainerQueries = !useHingeGrid && !hasMinItemWidth && !isSimulatedMode;
+  const useCssContainerQueries = !masonry && !useHingeGrid && !hasMinItemWidth && !isSimulatedMode;
 
   let gridStyle: React.CSSProperties;
+  let masonryColCount = 1;
   if (useHingeGrid) {
+    masonryColCount = 2;
     const hingeGap =
       projectedHinge && projectedHinge.intersects
         ? projectedHinge.gapPx
@@ -209,8 +248,9 @@ export function OrangeAdaptiveColumns({
     }
   } else if (hasMinItemWidth) {
     const safeMin = Math.max(80, Math.round(minItemWidth));
-    if (isSimulatedMode) {
+    if (isSimulatedMode || masonry) {
       const simCols = Math.max(1, Math.floor((win.width + gap) / (safeMin + gap)));
+      masonryColCount = simCols;
       gridStyle = {
         gridTemplateColumns: `repeat(${simCols}, minmax(0, 1fr))`,
         gap: `${gap}px`,
@@ -237,10 +277,35 @@ export function OrangeAdaptiveColumns({
       desktopColumns,
       ultrawideColumns,
     );
+    masonryColCount = cols;
     gridStyle = {
       gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
       gap: `${gap}px`,
     };
+  }
+
+  if (masonry) {
+    const items = React.Children.toArray(children);
+    const buckets = distributeMasonryColumns(items, masonryColCount, getItemWeight);
+    return (
+      <div ref={containerRef} className="orange-container-inline w-full min-w-0">
+        <div
+          style={gridStyle}
+          className={cn('grid w-full min-w-0 items-start', className)}
+        >
+          {buckets.map((colItems, colIdx) => (
+            <div
+              key={colIdx}
+              data-orange-masonry-col={colIdx}
+              className="flex min-w-0 flex-col"
+              style={{ gap: `${gap}px` }}
+            >
+              {colItems}
+            </div>
+          ))}
+        </div>
+      </div>
+    );
   }
 
   return (

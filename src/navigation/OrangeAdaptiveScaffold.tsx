@@ -405,7 +405,11 @@ export function OrangeAdaptiveScaffold({
     <div
       ref={rootRef}
       style={rootStyle}
-      className={cn('relative grid min-h-0 min-w-0 flex-1 bg-[var(--orange-page-bg)]', className)}
+      className={cn(
+        'relative grid min-h-0 min-w-0 flex-1 bg-[var(--orange-page-bg)]',
+        !contained && 'min-h-[100dvh]',
+        className,
+      )}
     >
       {/* 唯一常驻主内容槽位：始终位于首位并固定 key="main"，避免形态切换卸载业务子树 */}
       <main
@@ -428,7 +432,7 @@ export function OrangeAdaptiveScaffold({
           style={sideRailStyle}
           className={cn(
             'flex min-h-0 shrink-0 flex-col border-r border-[var(--orange-divider)] bg-[var(--orange-card-surface)] py-4 transition-[width] duration-200',
-            !contained && 'sticky top-0 max-h-[100dvh]',
+            !contained && 'sticky top-0 h-[100dvh]',
             isDesktopSidebar
               ? sidebarCollapsed
                 ? 'items-center pr-2'

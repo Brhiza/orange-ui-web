@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { render, fireEvent, act, cleanup, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  OrangeAdaptiveScaffold,
   OrangeAudioPlayerBar,
   OrangeAvatar,
   OrangeBarChart,
@@ -421,5 +422,28 @@ describe('P0/P1 regression tests', () => {
     expect(getByText('触发按钮')).toBeTruthy();
     const layer = container.querySelector('[data-placement]');
     expect(['top-end', 'bottom-center']).toContain(layer?.getAttribute('data-placement'));
+  });
+
+  it('OrangeAdaptiveScaffold keeps desktop sidebar full viewport height when not contained', () => {
+    const items = [
+      { id: 'home', label: '总览', icon: () => <span>H</span> },
+    ];
+    const { container, rerender } = render(
+      <OrangeAdaptiveScaffold items={items} selectedId="home" onSelect={() => {}} simulatedWidth={1280}>
+        <div>短内容</div>
+      </OrangeAdaptiveScaffold>,
+    );
+    const root = container.firstElementChild as HTMLElement;
+    const aside = container.querySelector('aside') as HTMLElement;
+    expect(root.className).toContain('min-h-[100dvh]');
+    expect(aside.className).toContain('h-[100dvh]');
+
+    rerender(
+      <OrangeAdaptiveScaffold items={items} selectedId="home" onSelect={() => {}} simulatedWidth={1280} contained>
+        <div>短内容</div>
+      </OrangeAdaptiveScaffold>,
+    );
+    expect((container.firstElementChild as HTMLElement).className).not.toContain('min-h-[100dvh]');
+    expect((container.querySelector('aside') as HTMLElement).className).not.toContain('h-[100dvh]');
   });
 });

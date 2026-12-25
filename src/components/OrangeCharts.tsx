@@ -167,22 +167,24 @@ export function OrangeBarChart({
             >
               <span
                 className={cn(
-                  'max-w-full truncate text-[10px] font-medium tabular-nums transition-opacity',
-                  active ? 'text-[var(--orange-primary)] opacity-100' : 'text-[var(--orange-text-tertiary)] opacity-80',
+                  'max-w-full truncate text-[11px] tabular-nums transition-colors',
+                  active
+                    ? 'font-semibold text-[var(--orange-primary)]'
+                    : 'font-medium text-[var(--orange-text-secondary)]',
                 )}
               >
-                {finiteOrZero(item.value)}
+                {finiteOrZero(item.value).toLocaleString('zh-CN')}
                 {unit}
               </span>
-              <div className="flex w-full flex-1 items-end justify-center">
+              <div className="flex w-full flex-1 items-end justify-center rounded-t-[8px] rounded-b-[3px] bg-[var(--orange-input-surface)]/55">
                 {val > 0 && (
                   <div
                     style={{ height: `${pct}%` }}
                     className={cn(
-                      'min-h-[3px] w-full max-w-[26px] rounded-full transition-all duration-200',
+                      'min-h-[4px] w-full max-w-[34px] rounded-t-[8px] rounded-b-[3px] transition-all duration-200',
                       active
                         ? 'bg-[var(--orange-primary)] shadow-sm'
-                        : 'bg-[var(--orange-primary)]/28 group-hover:bg-[var(--orange-primary)]/55',
+                        : 'bg-[var(--orange-primary)]/72 group-hover:bg-[var(--orange-primary)]',
                     )}
                   />
                 )}

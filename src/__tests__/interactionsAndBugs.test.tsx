@@ -298,7 +298,11 @@ describe('P0/P1 regression tests', () => {
   it('helper edge cases: clampStepValue, getAvatarInitials, detectOS iPadOS, Avatar root rounding', () => {
     expect(clampStepValue(Number.NaN, 0.25, 10, 1)).toBe(0.25);
     expect(clampStepValue(0.0000002, 0, 1, 1e-7)).toBe(0.0000002);
-    expect(getAvatarInitials('Alice 张')).toBe('e张');
+    expect(getAvatarInitials('Alice 张')).toBe('张');
+    expect(getAvatarInitials('云中也恣意^0^')).toBe('恣意');
+    expect(getAvatarInitials('霖霖(^O^)')).toBe('霖霖');
+    expect(getAvatarInitials('文山🌻')).toBe('文山');
+    expect(getAvatarInitials('*i')).toBe('I');
     expect(getAvatarInitials('😀👍')).toBe('😀👍');
     expect(detectOS('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 5)).toBe('ios');
 

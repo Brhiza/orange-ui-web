@@ -24,18 +24,26 @@ describe('OrangeColorScheme & Seed Derivation', () => {
     expect(dark.textHint).toBe('rgba(255, 255, 255, 0.35)');
   });
 
-  it('chooses dark foreground for bright warm gold seeds', () => {
-    const goldDark = orangeColorSchemeFromSeed('#E5B869', true);
+  it('chooses dark foreground only for genuinely bright seeds', () => {
+    const goldDark = orangeColorSchemeFromSeed('#F2D27A', true);
     expect(goldDark.onPrimary).toBe('#0A0A0A');
+    const yellowDark = orangeColorSchemeFromSeed('#FFEA00', true);
+    expect(yellowDark.onPrimary).toBe('#0A0A0A');
+    const yellowLight = orangeColorSchemeFromSeed('#FFEA00', false);
+    expect(yellowLight.onPrimary).toBe('#FFFFFF');
   });
 
-  it('derives accessible primary, onPrimary, and switchTrackOn from Tangerine seed', () => {
+  it('derives crisp white-on-brand primary and switchTrackOn from Tangerine and warm orange seeds', () => {
     const light = orangeColorSchemeFromSeed('#FF6A1A', false);
     const dark = orangeColorSchemeFromSeed('#FF6A1A', true);
+    const warmLight = orangeColorSchemeFromSeed('#E07A3C', false);
+    const warmDark = orangeColorSchemeFromSeed('#E07A3C', true);
 
     expect(light.primary).not.toBe('#0F77FF');
-    // Tangerine (#FF6A1A) has higher WCAG contrast with #0A0A0A (~6.91:1) than #FFFFFF (~2.87:1)
-    expect(light.onPrimary).toBe('#0A0A0A');
+    expect(light.onPrimary).toBe('#FFFFFF');
+    expect(dark.onPrimary).toBe('#FFFFFF');
+    expect(warmLight.onPrimary).toBe('#FFFFFF');
+    expect(warmDark.onPrimary).toBe('#FFFFFF');
     expect(orangeColorSchemeFromSeed('#0033AA', false).onPrimary).toBe('#FFFFFF');
     expect(light.switchTrackOn).toContain('0.20)');
     expect(dark.switchTrackOn).toContain('0.30)');

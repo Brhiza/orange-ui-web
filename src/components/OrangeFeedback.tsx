@@ -34,8 +34,8 @@ export const OrangeTag = /*#__PURE__*/ React.forwardRef<HTMLSpanElement, OrangeT
       <span
         ref={ref}
         className={cn(
-          'inline-flex shrink-0 items-center gap-1 rounded-full font-medium leading-none whitespace-nowrap select-none',
-          size === 'sm' ? 'h-5 px-2 text-[11px]' : 'h-6 px-2.5 text-[12px]',
+          'inline-flex min-w-0 max-w-full shrink-0 items-center gap-1 overflow-hidden rounded-full font-medium leading-tight whitespace-nowrap text-ellipsis select-none',
+          size === 'sm' ? 'min-h-5 px-2 py-0.5 text-[11px]' : 'min-h-6 px-2.5 py-1 text-[12px]',
           variant === 'filled' ? TAG_FILLED[tone] : TAG_OUTLINE[tone],
           className,
         )}

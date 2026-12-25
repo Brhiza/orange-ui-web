@@ -78,12 +78,12 @@ export const OrangeMetricCard = /*#__PURE__*/ React.forwardRef<HTMLDivElement, O
           </span>
           {icon && <span className="shrink-0 text-[var(--orange-primary)]">{icon}</span>}
         </div>
-        <div className="flex items-baseline justify-between gap-2">
-          <span className="text-[24px] font-semibold leading-tight tracking-tight tabular-nums text-[var(--orange-text-primary)]">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+          <span className="min-w-0 break-words text-[20px] font-semibold leading-tight tracking-tight tabular-nums text-[var(--orange-text-primary)] sm:text-[24px]">
             {value}
           </span>
           {delta && (
-            <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums', deltaClass)}>
+            <span className={cn('max-w-full truncate rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums', deltaClass)}>
               {delta}
             </span>
           )}

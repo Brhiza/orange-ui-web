@@ -26,16 +26,19 @@ const STATUS_DOT_COLOR: Record<OrangeSemanticTone, string> = {
 export function getAvatarInitials(name: string): string {
   const trimmed = name.trim();
   if (!trimmed) return '?';
-  if (/[\u4e00-\u9fff]/.test(trimmed)) {
-    const compact = trimmed.replace(/\s+/g, '');
-    const chars = Array.from(compact);
-    return chars.length <= 2 ? chars.join('') : chars.slice(-2).join('');
+  const hanMatches = trimmed.match(/\p{Script=Han}+/gu);
+  if (hanMatches && hanMatches.length > 0) {
+    const han = Array.from(hanMatches.join(''));
+    return han.length <= 2 ? han.join('') : han.slice(-2).join('');
   }
-  const parts = trimmed.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    const first = Array.from(parts[0])[0] ?? '';
-    const second = Array.from(parts[1])[0] ?? '';
-    return `${first}${second}`.toUpperCase();
+  const wordMatches = trimmed.match(/[\p{L}\p{N}]+/gu);
+  if (wordMatches && wordMatches.length > 0) {
+    if (wordMatches.length >= 2) {
+      const first = Array.from(wordMatches[0])[0] ?? '';
+      const second = Array.from(wordMatches[1])[0] ?? '';
+      return `${first}${second}`.toUpperCase();
+    }
+    return Array.from(wordMatches[0]).slice(0, 2).join('').toUpperCase();
   }
   return Array.from(trimmed).slice(0, 2).join('').toUpperCase();
 }

@@ -356,7 +356,7 @@ function ensureContrastAgainstBg(
 function normalizePrimaryForMode(seedRgb: Rgb, darkTheme: boolean): Rgb {
   const [h, s, l] = rgbToHsl(seedRgb);
   const saturation = s < 0.08 ? s : Math.max(s, 0.55);
-  const lightness = darkTheme ? clamp(l, 0.52, 0.68) : clamp(l, 0.36, 0.52);
+  const lightness = darkTheme ? clamp(l, 0.45, 0.68) : clamp(l, 0.36, 0.52);
   return hslToRgb(h, saturation, lightness);
 }
 
@@ -369,12 +369,9 @@ function shiftHueAndClamp(primaryRgb: Rgb, hueDelta: number, darkTheme: boolean)
 }
 
 function accessibleOnColor(bg: Rgb): string {
-  const bgLum = relativeLuminance(bg);
-  const whiteContrast = contrastRatio(1, bgLum);
-  const darkLum = relativeLuminance({ r: 10 / 255, g: 10 / 255, b: 10 / 255 });
-  const darkContrast = contrastRatio(bgLum, darkLum);
-  // Align with Android OrangeDynamicColor.kt: choose whichever ink has higher WCAG contrast ratio
-  return darkContrast > whiteContrast ? '#0A0A0A' : '#FFFFFF';
+  // Only switch to dark ink on genuinely bright colors (yellow, bright warm gold, pastel cyan);
+  // keep crisp pure white on standard saturated brand colors (blue, orange, red, green, amber).
+  return relativeLuminance(bg) > 0.45 ? '#0A0A0A' : '#FFFFFF';
 }
 
 /**
@@ -399,9 +396,21 @@ export function orangeColorSchemeFromSeed(
 
   const cardBgLum = relativeLuminance(parseHexToRgb(cardSurface));
   // Ensure primary graphics/focus ring meet >= 3.0:1 against card surface (fixes neon yellow/cyan seeds)
-  const primaryRgb = ensureContrastAgainstBg(initialPrimary, cardBgLum, darkTheme, 3.0);
+  let primaryRgb = ensureContrastAgainstBg(initialPrimary, cardBgLum, darkTheme, 3.0);
+  let onPrimary = accessibleOnColor(primaryRgb);
+  // Keep saturated brand colors legible with white text by gently darkening overly light seeds
+  if (onPrimary === '#FFFFFF' && contrastRatio(1, relativeLuminance(primaryRgb)) < 3.15) {
+    const darkened = ensureContrastAgainstBg(primaryRgb, 1, false, 3.2);
+    if (darkTheme) {
+      // Keep dark-mode primary vivid against dark card surfaces as well
+      primaryRgb =
+        contrastRatio(relativeLuminance(darkened), cardBgLum) >= 3.0 ? darkened : primaryRgb;
+    } else {
+      primaryRgb = darkened;
+    }
+    onPrimary = accessibleOnColor(primaryRgb);
+  }
   const primaryHex = rgbToHex(primaryRgb);
-  const onPrimary = accessibleOnColor(primaryRgb);
 
   // Ensure actionLink text meets WCAG AA >= 4.5:1 against card surface
   const rawActionLink = shiftHueAndClamp(primaryRgb, 10, darkTheme);

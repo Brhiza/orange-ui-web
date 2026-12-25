@@ -22,6 +22,7 @@ import {
   OrangeMediaGrid,
   OrangeSegmentedTabs,
   OrangeSheet,
+  OrangeSupportingPaneLayout,
   OrangeTagInput,
   OrangeTextField,
   OrangeThemeProvider,
@@ -34,6 +35,7 @@ import {
   useFoldCollisionPadding,
   useOrangeHotkeys,
   useOrangeMasterDetail,
+  useOrangeRailMinimizeRequest,
   useOrangeToast,
   useOrangeTwoPaneContext,
 } from '../index';
@@ -734,5 +736,86 @@ describe('practical foldable UX & DX upgrades', () => {
     expect(actionList).not.toBeNull();
     expect(actionList?.className).toContain('min-h-0');
     expect(actionList?.className).toContain('flex-1');
+  });
+
+  it('auto-minimizes Fold6 Duo rail when docked supporting pane requests it, supports manual expand and ref-counting', () => {
+    const items = [
+      { id: 'home', label: '首页', icon: <span>H</span> },
+      { id: 'settings', label: '设置', icon: <span>S</span> },
+    ];
+    function RefProbe({ active }: { active: boolean }) {
+      useOrangeRailMinimizeRequest(active);
+      return null;
+    }
+
+    const view = render(
+      <OrangeFoldSimulationProvider simulation={{ width: 841, height: 900, posture: 'flat' }}>
+        <OrangeAdaptiveScaffold items={items} selectedId="home" onSelect={() => {}}>
+          <OrangeSupportingPaneLayout
+            open
+            onOpenChange={() => {}}
+            supportingTitle="属性"
+            supporting={<div>辅助面板</div>}
+            main={<div>主画布</div>}
+          />
+          <RefProbe active />
+        </OrangeAdaptiveScaffold>
+      </OrangeFoldSimulationProvider>,
+    );
+    // Both SupportingPaneLayout (side-by-side: 841 >= 420+320+1) and RefProbe hold minimize requests -> collapsed to circular button
+    expect(view.getByRole('button', { name: /展开/ })).toBeTruthy();
+
+    // User manually expands the floating rail over the pane
+    fireEvent.click(view.getByRole('button', { name: /展开/ }));
+    expect(view.getByRole('button', { name: /收起/ })).toBeTruthy();
+
+    // Removing only one of the two requests keeps minimize request active (ref-count = 1)
+    view.rerender(
+      <OrangeFoldSimulationProvider simulation={{ width: 841, height: 900, posture: 'flat' }}>
+        <OrangeAdaptiveScaffold items={items} selectedId="home" onSelect={() => {}}>
+          <OrangeSupportingPaneLayout
+            open={false}
+            onOpenChange={() => {}}
+            supportingTitle="属性"
+            supporting={<div>辅助面板</div>}
+            main={<div>主画布</div>}
+          />
+          <RefProbe active />
+        </OrangeAdaptiveScaffold>
+      </OrangeFoldSimulationProvider>,
+    );
+    // Closing both releases all requests cleanly and stays expanded
+    view.rerender(
+      <OrangeFoldSimulationProvider simulation={{ width: 841, height: 900, posture: 'flat' }}>
+        <OrangeAdaptiveScaffold items={items} selectedId="home" onSelect={() => {}}>
+          <OrangeSupportingPaneLayout
+            open={false}
+            onOpenChange={() => {}}
+            supportingTitle="属性"
+            supporting={<div>辅助面板</div>}
+            main={<div>主画布</div>}
+          />
+          <RefProbe active={false} />
+        </OrangeAdaptiveScaffold>
+      </OrangeFoldSimulationProvider>,
+    );
+    expect(view.getByRole('button', { name: /收起/ })).toBeTruthy();
+
+    // Re-opening supporting pane auto-minimizes again (userExpandedOverPane reset when count dropped to 0)
+    view.rerender(
+      <OrangeFoldSimulationProvider simulation={{ width: 841, height: 900, posture: 'flat' }}>
+        <OrangeAdaptiveScaffold items={items} selectedId="home" onSelect={() => {}}>
+          <OrangeSupportingPaneLayout
+            open
+            onOpenChange={() => {}}
+            supportingTitle="属性"
+            supporting={<div>辅助面板</div>}
+            main={<div>主画布</div>}
+          />
+          <RefProbe active={false} />
+        </OrangeAdaptiveScaffold>
+      </OrangeFoldSimulationProvider>,
+    );
+    expect(view.getByRole('button', { name: /展开/ })).toBeTruthy();
   });
 });

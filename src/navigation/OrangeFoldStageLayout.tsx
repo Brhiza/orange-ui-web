@@ -4,6 +4,7 @@ import {
   useOrangeFoldSimulationViewport,
   useOrangeWindow,
 } from '../theme/useOrangeWindow.js';
+import { useOrangeRailMinimizeRequest } from './OrangeAdaptiveScaffold.js';
 import { projectHingeToContainer, type OrangeContainerBox } from './OrangeTwoPaneLayout.js';
 
 export type OrangeFoldStageHeightMode = 'viewport' | 'fill' | 'auto';
@@ -155,6 +156,7 @@ export function OrangeFoldStageLayout({
       ? flatControlsPlacement
       : 'bottom';
   const isSideControls = !isTabletop && !isBookSplit && placement === 'end';
+  useOrangeRailMinimizeRequest(isSideControls && win.isFoldInner);
   const safeControlsSize = Math.max(200, Math.round(controlsSize));
   const guideVisible = showHingeGuide ?? (win.isSimulated && win.hinge.isSeparating);
 

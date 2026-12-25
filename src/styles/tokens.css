@@ -12,8 +12,8 @@
   --orange-card-hover: #e6e6e9;
   --orange-card-border: rgba(0, 0, 0, 0.04);
   --orange-hover-subtle: rgba(0, 0, 0, 0.05);
-  --orange-hover-overlay: rgba(0, 0, 0, 0.05);
-  --orange-hairline: rgba(0, 0, 0, 0.15);
+  --orange-hover-overlay: var(--orange-hover-subtle);
+  --orange-hairline: var(--orange-divider);
   --orange-outline: rgba(0, 0, 0, 0.16);
   --orange-detent-tick: rgba(0, 0, 0, 0.35);
   --orange-thumb-border: rgba(0, 0, 0, 0.12);
@@ -151,32 +151,27 @@
 [data-orange-theme="dark"] {
   color-scheme: dark;
   --orange-page-bg: #000000;
-  --orange-card-surface: #202020;
+  --orange-card-surface: #1c1c1e;
   --orange-card-pressed: #2e2e30;
   --orange-card-hover: #2a2a2d;
   --orange-card-border: rgba(255, 255, 255, 0.06);
   --orange-hover-subtle: rgba(255, 255, 255, 0.1);
-  --orange-hover-overlay: rgba(255, 255, 255, 0.1);
-  --orange-hairline: rgba(255, 255, 255, 0.15);
   --orange-outline: rgba(255, 255, 255, 0.18);
   --orange-detent-tick: rgba(255, 255, 255, 0.65);
   --orange-thumb-border: rgba(255, 255, 255, 0.28);
   --orange-button-gray-hover: rgba(255, 255, 255, 0.18);
-  --orange-sheet-surface: #1c1c1e;
-  --orange-dialog-surface: #282828;
+  --orange-sheet-surface: #242426;
+  --orange-dialog-surface: #2c2c2e;
   --orange-floating-surface: #333333;
-  --orange-bottom-nav-surface: #282828;
+  --orange-bottom-nav-surface: #262629;
   --orange-input-surface: rgba(255, 255, 255, 0.15);
-  --orange-segmented-track: rgba(255, 255, 255, 0.08);
-  --orange-segmented-pill: #3f3f46;
-  --orange-segmented-pill-border: rgba(255, 255, 255, 0.14);
+  --orange-segmented-track: rgba(255, 255, 255, 0.06);
+  --orange-segmented-pill: #63636e;
+  --orange-segmented-pill-border: rgba(255, 255, 255, 0.24);
   --orange-divider: rgba(255, 255, 255, 0.15);
   --orange-primary: #2785ff;
-  --orange-on-primary: #ffffff;
-  --orange-action-link: #5c81ff;
+  --orange-action-link: #7aa2ff;
   --orange-destructive: #ff4a4a;
-  --orange-on-destructive: #ffffff;
-  --orange-badge: #f41222;
   --orange-text-primary: rgba(255, 255, 255, 0.9);
   --orange-text-toolbar: rgba(255, 255, 255, 0.85);
   --orange-text-secondary: rgba(255, 255, 255, 0.65);
@@ -184,7 +179,7 @@
   --orange-text-hint: rgba(255, 255, 255, 0.35);
   --orange-text-disabled: rgba(255, 255, 255, 0.3);
   --orange-surface-disabled: rgba(255, 255, 255, 0.06);
-  --orange-focus-ring: var(--orange-primary);
+  --orange-focus-ring: #7aa2ff;
   --orange-button-gray-fill: rgba(255, 255, 255, 0.12);
   --orange-button-gray-text: rgba(255, 255, 255, 0.95);
   --orange-switch-track-off: rgba(115, 115, 115, 0.72);
@@ -196,15 +191,13 @@
   --orange-slider-active: #2785ff;
   --orange-slider-thumb: #000000;
   --orange-checkbox-frame: rgba(255, 255, 255, 0.5);
-  --orange-nav-selection-pill: rgba(224, 224, 224, 0.2);
+  --orange-nav-selection-pill: rgba(28, 111, 230, 0.22);
   --orange-nav-normal-text: rgba(255, 255, 255, 0.65);
   --orange-scrim: rgba(0, 0, 0, 0.45);
   --orange-banner-surface: #282828;
-  --orange-toast-surface: #171717;
+  --orange-toast-surface: #2e2e32;
   --orange-success: #22c96b;
-  --orange-on-success: #06210f;
   --orange-warning: #ffa41c;
-  --orange-on-warning: #1a1200;
   --orange-info: #4797ff;
   --orange-on-info: #041a33;
   --orange-scrollbar-thumb: rgba(255, 255, 255, 0.24);
@@ -214,32 +207,27 @@
   :root:not([data-orange-theme="light"]) {
     color-scheme: dark;
     --orange-page-bg: #000000;
-    --orange-card-surface: #202020;
+    --orange-card-surface: #1c1c1e;
     --orange-card-pressed: #2e2e30;
     --orange-card-hover: #2a2a2d;
     --orange-card-border: rgba(255, 255, 255, 0.06);
     --orange-hover-subtle: rgba(255, 255, 255, 0.1);
-    --orange-hover-overlay: rgba(255, 255, 255, 0.1);
-    --orange-hairline: rgba(255, 255, 255, 0.15);
     --orange-outline: rgba(255, 255, 255, 0.18);
     --orange-detent-tick: rgba(255, 255, 255, 0.65);
     --orange-thumb-border: rgba(255, 255, 255, 0.28);
     --orange-button-gray-hover: rgba(255, 255, 255, 0.18);
-    --orange-sheet-surface: #1c1c1e;
-    --orange-dialog-surface: #282828;
+    --orange-sheet-surface: #242426;
+    --orange-dialog-surface: #2c2c2e;
     --orange-floating-surface: #333333;
-    --orange-bottom-nav-surface: #282828;
+    --orange-bottom-nav-surface: #262629;
     --orange-input-surface: rgba(255, 255, 255, 0.15);
-    --orange-segmented-track: rgba(255, 255, 255, 0.08);
-    --orange-segmented-pill: #3f3f46;
-    --orange-segmented-pill-border: rgba(255, 255, 255, 0.14);
+    --orange-segmented-track: rgba(255, 255, 255, 0.06);
+    --orange-segmented-pill: #63636e;
+    --orange-segmented-pill-border: rgba(255, 255, 255, 0.24);
     --orange-divider: rgba(255, 255, 255, 0.15);
     --orange-primary: #2785ff;
-    --orange-on-primary: #ffffff;
-    --orange-action-link: #5c81ff;
+    --orange-action-link: #7aa2ff;
     --orange-destructive: #ff4a4a;
-    --orange-on-destructive: #ffffff;
-    --orange-badge: #f41222;
     --orange-text-primary: rgba(255, 255, 255, 0.9);
     --orange-text-toolbar: rgba(255, 255, 255, 0.85);
     --orange-text-secondary: rgba(255, 255, 255, 0.65);
@@ -247,7 +235,7 @@
     --orange-text-hint: rgba(255, 255, 255, 0.35);
     --orange-text-disabled: rgba(255, 255, 255, 0.3);
     --orange-surface-disabled: rgba(255, 255, 255, 0.06);
-    --orange-focus-ring: var(--orange-primary);
+    --orange-focus-ring: #7aa2ff;
     --orange-button-gray-fill: rgba(255, 255, 255, 0.12);
     --orange-button-gray-text: rgba(255, 255, 255, 0.95);
     --orange-switch-track-off: rgba(115, 115, 115, 0.72);
@@ -259,15 +247,13 @@
     --orange-slider-active: #2785ff;
     --orange-slider-thumb: #000000;
     --orange-checkbox-frame: rgba(255, 255, 255, 0.5);
-    --orange-nav-selection-pill: rgba(224, 224, 224, 0.2);
+    --orange-nav-selection-pill: rgba(28, 111, 230, 0.22);
     --orange-nav-normal-text: rgba(255, 255, 255, 0.65);
     --orange-scrim: rgba(0, 0, 0, 0.45);
     --orange-banner-surface: #282828;
-    --orange-toast-surface: #171717;
+    --orange-toast-surface: #2e2e32;
     --orange-success: #22c96b;
-    --orange-on-success: #06210f;
     --orange-warning: #ffa41c;
-    --orange-on-warning: #1a1200;
     --orange-info: #4797ff;
     --orange-on-info: #041a33;
     --orange-scrollbar-thumb: rgba(255, 255, 255, 0.24);
@@ -492,105 +478,93 @@
     --orange-glass-sat: 1.12;
     --orange-glass-bg: rgba(255, 255, 255, 0.22);
     --orange-glass-rim: rgba(255, 255, 255, 0.55);
-    --orange-glass-border: rgba(15, 23, 42, 0.08);
   }
   .orange-glass-l1 {
     --orange-glass-blur: 16px;
     --orange-glass-sat: 1.32;
     --orange-glass-bg: rgba(235, 236, 240, 0.58);
     --orange-glass-rim: rgba(255, 255, 255, 0.68);
-    --orange-glass-border: rgba(15, 23, 42, 0.08);
   }
   .orange-glass-l2 {
     --orange-glass-blur: 20px;
     --orange-glass-sat: 1.24;
     --orange-glass-bg: rgba(242, 242, 245, 0.64);
     --orange-glass-rim: rgba(255, 255, 255, 0.62);
-    --orange-glass-border: rgba(15, 23, 42, 0.08);
   }
   .orange-glass-l3 {
     --orange-glass-blur: 24px;
     --orange-glass-sat: 1.3;
     --orange-glass-bg: rgba(232, 234, 240, 0.72);
     --orange-glass-rim: rgba(255, 255, 255, 0.42);
-    --orange-glass-border: rgba(15, 23, 42, 0.08);
   }
   .orange-glass-l4 {
     --orange-glass-blur: 28px;
     --orange-glass-sat: 1.38;
     --orange-glass-bg: rgba(248, 248, 250, 0.78);
     --orange-glass-rim: rgba(255, 255, 255, 0.76);
-    --orange-glass-border: rgba(15, 23, 42, 0.08);
   }
   .orange-glass-l5 {
     --orange-glass-blur: 18px;
     --orange-glass-sat: 1.32;
     --orange-glass-bg: rgba(244, 244, 248, 0.68);
     --orange-glass-rim: rgba(255, 255, 255, 0.66);
-    --orange-glass-border: rgba(15, 23, 42, 0.08);
   }
 
+  [data-orange-theme="dark"] :is(.orange-glass-l0, .orange-glass-l1, .orange-glass-l2, .orange-glass-l3, .orange-glass-l4, .orange-glass-l5) {
+    --orange-glass-border: rgba(255, 255, 255, 0.14);
+  }
   [data-orange-theme="dark"] .orange-glass-l0 {
     --orange-glass-bg: rgba(24, 24, 28, 0.34);
     --orange-glass-rim: rgba(255, 255, 255, 0.14);
-    --orange-glass-border: rgba(255, 255, 255, 0.14);
   }
   [data-orange-theme="dark"] .orange-glass-l1 {
     --orange-glass-bg: rgba(24, 24, 28, 0.62);
     --orange-glass-rim: rgba(255, 255, 255, 0.2);
-    --orange-glass-border: rgba(255, 255, 255, 0.14);
   }
   [data-orange-theme="dark"] .orange-glass-l2 {
     --orange-glass-bg: rgba(20, 20, 24, 0.68);
     --orange-glass-rim: rgba(255, 255, 255, 0.18);
-    --orange-glass-border: rgba(255, 255, 255, 0.14);
   }
   [data-orange-theme="dark"] .orange-glass-l3 {
     --orange-glass-bg: rgba(18, 18, 22, 0.72);
     --orange-glass-rim: rgba(255, 255, 255, 0.16);
-    --orange-glass-border: rgba(255, 255, 255, 0.14);
   }
   [data-orange-theme="dark"] .orange-glass-l4 {
     --orange-glass-bg: rgba(28, 28, 32, 0.8);
     --orange-glass-rim: rgba(255, 255, 255, 0.22);
-    --orange-glass-border: rgba(255, 255, 255, 0.14);
   }
   [data-orange-theme="dark"] .orange-glass-l5 {
     --orange-glass-bg: rgba(22, 22, 26, 0.7);
     --orange-glass-rim: rgba(255, 255, 255, 0.18);
-    --orange-glass-border: rgba(255, 255, 255, 0.14);
   }
 
   @media (prefers-color-scheme: dark) {
+    :root:not([data-orange-theme="light"]) :is(.orange-glass-l0, .orange-glass-l1, .orange-glass-l2, .orange-glass-l3, .orange-glass-l4, .orange-glass-l5) {
+      --orange-glass-border: rgba(255, 255, 255, 0.14);
+    }
     :root:not([data-orange-theme="light"]) .orange-glass-l0 {
       --orange-glass-bg: rgba(24, 24, 28, 0.34);
       --orange-glass-rim: rgba(255, 255, 255, 0.14);
-      --orange-glass-border: rgba(255, 255, 255, 0.14);
     }
     :root:not([data-orange-theme="light"]) .orange-glass-l1 {
       --orange-glass-bg: rgba(24, 24, 28, 0.62);
       --orange-glass-rim: rgba(255, 255, 255, 0.2);
-      --orange-glass-border: rgba(255, 255, 255, 0.14);
     }
     :root:not([data-orange-theme="light"]) .orange-glass-l2 {
       --orange-glass-bg: rgba(20, 20, 24, 0.68);
       --orange-glass-rim: rgba(255, 255, 255, 0.18);
-      --orange-glass-border: rgba(255, 255, 255, 0.14);
     }
     :root:not([data-orange-theme="light"]) .orange-glass-l3 {
       --orange-glass-bg: rgba(18, 18, 22, 0.72);
       --orange-glass-rim: rgba(255, 255, 255, 0.16);
-      --orange-glass-border: rgba(255, 255, 255, 0.14);
     }
     :root:not([data-orange-theme="light"]) .orange-glass-l4 {
       --orange-glass-bg: rgba(28, 28, 32, 0.8);
       --orange-glass-rim: rgba(255, 255, 255, 0.22);
-      --orange-glass-border: rgba(255, 255, 255, 0.14);
     }
     :root:not([data-orange-theme="light"]) .orange-glass-l5 {
       --orange-glass-bg: rgba(22, 22, 26, 0.7);
       --orange-glass-rim: rgba(255, 255, 255, 0.18);
-      --orange-glass-border: rgba(255, 255, 255, 0.14);
     }
   }
 
@@ -637,16 +611,57 @@
     scrollbar-gutter: stable;
   }
 
-  dialog.orange-dialog {
+  dialog.orange-dialog,
+  dialog.orange-sheet,
+  dialog.orange-action-sheet {
     position: fixed;
     inset: var(--orange-overlay-inset-top, 0px) var(--orange-overlay-inset-right, 0px)
       var(--orange-overlay-inset-bottom, 0px) var(--orange-overlay-inset-left, 0px);
-    margin: auto;
     padding: 0;
+    color: var(--orange-text-primary);
+    opacity: 0;
+  }
+
+  dialog.orange-dialog:modal,
+  dialog.orange-sheet:modal,
+  dialog.orange-action-sheet:modal {
+    overscroll-behavior: contain;
+  }
+
+  dialog.orange-dialog::backdrop,
+  dialog.orange-sheet::backdrop,
+  dialog.orange-action-sheet::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: var(--orange-scrim);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    opacity: 0;
+    transition:
+      opacity 180ms ease,
+      overlay 180ms allow-discrete,
+      display 180ms allow-discrete;
+  }
+
+  dialog.orange-dialog[open]::backdrop,
+  dialog.orange-sheet[open]::backdrop,
+  dialog.orange-action-sheet[open]::backdrop {
+    opacity: 1;
+  }
+
+  @starting-style {
+    dialog.orange-dialog[open]::backdrop,
+    dialog.orange-sheet[open]::backdrop,
+    dialog.orange-action-sheet[open]::backdrop {
+      opacity: 0;
+    }
+  }
+
+  dialog.orange-dialog {
+    margin: auto;
     border: 1px solid var(--orange-divider);
     border-radius: var(--orange-radius-dialog);
     background-color: var(--orange-dialog-surface);
-    color: var(--orange-text-primary);
     max-width: min(
       calc(var(--orange-overlay-avail-w, 100vw) - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)),
       var(--orange-dialog-max-w, 420px)
@@ -656,7 +671,6 @@
         env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
     );
     box-shadow: 0 24px 64px rgba(0, 0, 0, 0.34);
-    opacity: 0;
     transform: scale(0.94) translateY(8px);
     transition:
       opacity 180ms var(--orange-ease-default),
@@ -695,46 +709,18 @@
     }
   }
 
-  dialog.orange-dialog:modal {
-    overscroll-behavior: contain;
-  }
-
   dialog.orange-dialog::backdrop {
-    overflow: hidden;
-    overscroll-behavior: contain;
-    background: var(--orange-scrim);
     -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);
-    opacity: 0;
-    transition:
-      opacity 180ms ease,
-      overlay 180ms allow-discrete,
-      display 180ms allow-discrete;
-  }
-
-  dialog.orange-dialog[open]::backdrop {
-    opacity: 1;
-  }
-
-  @starting-style {
-    dialog.orange-dialog[open]::backdrop {
-      opacity: 0;
-    }
   }
 
   dialog.orange-sheet {
-    position: fixed;
-    inset: var(--orange-overlay-inset-top, 0px) var(--orange-overlay-inset-right, 0px)
-      var(--orange-overlay-inset-bottom, 0px) var(--orange-overlay-inset-left, 0px);
     margin: 0;
-    padding: 0;
     max-width: var(--orange-overlay-avail-w, 100vw);
     max-height: var(--orange-overlay-avail-h, 100dvh);
     border: 1px solid var(--orange-divider);
     background-color: var(--orange-sheet-surface);
-    color: var(--orange-text-primary);
     box-shadow: 0 -12px 48px rgba(0, 0, 0, 0.28);
-    opacity: 0;
     transition:
       opacity 180ms ease,
       transform 240ms var(--orange-ease-default),
@@ -774,39 +760,8 @@
     }
   }
 
-  dialog.orange-sheet:modal {
-    overscroll-behavior: contain;
-  }
-
-  dialog.orange-sheet::backdrop {
-    overflow: hidden;
-    overscroll-behavior: contain;
-    background: var(--orange-scrim);
-    -webkit-backdrop-filter: blur(6px);
-    backdrop-filter: blur(6px);
-    opacity: 0;
-    transition:
-      opacity 180ms ease,
-      overlay 180ms allow-discrete,
-      display 180ms allow-discrete;
-  }
-
-  dialog.orange-sheet[open]::backdrop {
-    opacity: 1;
-  }
-
-  @starting-style {
-    dialog.orange-sheet[open]::backdrop {
-      opacity: 0;
-    }
-  }
-
   dialog.orange-action-sheet {
-    position: fixed;
-    inset: var(--orange-overlay-inset-top, 0px) var(--orange-overlay-inset-right, 0px)
-      var(--orange-overlay-inset-bottom, 0px) var(--orange-overlay-inset-left, 0px);
     margin: auto auto calc(12px + env(safe-area-inset-bottom, 0px)) auto;
-    padding: 0;
     width: min(calc(var(--orange-overlay-avail-w, 100vw) - 24px), 420px);
     max-width: min(calc(var(--orange-overlay-avail-w, 100vw) - 24px), 420px);
     max-height: min(
@@ -815,8 +770,6 @@
     );
     border: none;
     background: transparent;
-    color: var(--orange-text-primary);
-    opacity: 0;
     transform: translateY(24px);
     transition:
       opacity 160ms ease,
@@ -839,33 +792,6 @@
     }
   }
 
-  dialog.orange-action-sheet:modal {
-    overscroll-behavior: contain;
-  }
-
-  dialog.orange-action-sheet::backdrop {
-    overflow: hidden;
-    overscroll-behavior: contain;
-    background: var(--orange-scrim);
-    -webkit-backdrop-filter: blur(6px);
-    backdrop-filter: blur(6px);
-    opacity: 0;
-    transition:
-      opacity 180ms ease,
-      overlay 180ms allow-discrete,
-      display 180ms allow-discrete;
-  }
-
-  dialog.orange-action-sheet[open]::backdrop {
-    opacity: 1;
-  }
-
-  @starting-style {
-    dialog.orange-action-sheet[open]::backdrop {
-      opacity: 0;
-    }
-  }
-
   /* Native Popover Top Layer for toasts (floats above <dialog>:modal) */
   .orange-toast-layer {
     position: fixed;
@@ -881,6 +807,13 @@
     pointer-events: none;
   }
 
+  .orange-toast-layer[data-placement="top-center"],
+  .orange-toast-layer[data-placement="top-end"],
+  .orange-toast-layer[data-placement="bottom-center"],
+  .orange-toast-layer[data-placement="bottom-end"] {
+    transform: none;
+  }
+
   .orange-toast-layer[data-placement="top-center"] {
     top: calc(
       var(--orange-overlay-inset-top, 0px) + var(--orange-toast-top-offset, 12px) +
@@ -890,7 +823,6 @@
     right: var(--orange-overlay-inset-right, 0px);
     bottom: auto;
     margin-inline: auto;
-    transform: none;
     align-items: center;
   }
 
@@ -902,7 +834,6 @@
     right: calc(var(--orange-overlay-inset-right, 0px) + 16px + env(safe-area-inset-right, 0px));
     left: auto;
     bottom: auto;
-    transform: none;
     align-items: flex-end;
   }
 
@@ -915,7 +846,6 @@
     left: var(--orange-overlay-inset-left, 0px);
     right: var(--orange-overlay-inset-right, 0px);
     margin-inline: auto;
-    transform: none;
     align-items: center;
   }
 
@@ -927,7 +857,6 @@
     );
     right: calc(var(--orange-overlay-inset-right, 0px) + 16px + env(safe-area-inset-right, 0px));
     left: auto;
-    transform: none;
     align-items: flex-end;
   }
 

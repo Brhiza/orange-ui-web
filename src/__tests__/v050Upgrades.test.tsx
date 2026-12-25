@@ -12,6 +12,7 @@ import {
   OrangeSegmentedTabs,
   OrangeSheet,
   OrangeThemeProvider,
+  darkOrangeColorScheme,
 } from '../index.js';
 
 function withTheme(node: React.ReactElement) {
@@ -94,6 +95,27 @@ describe('v0.5.0 upgrades', () => {
     const tablist = container.querySelector('[role="tablist"]');
     expect(tablist?.className).toContain('--orange-segmented-track');
     expect(container.innerHTML).toContain('--orange-segmented-pill');
+
+    // Verify dark-mode segmented pill contrast over track on OLED card (#1C1C1E) >= 2.2:1 and text >= 4.5:1
+    const dark = darkOrangeColorScheme();
+    const parseHex = (h: string) => {
+      const n = Number.parseInt(h.replace('#', ''), 16);
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    };
+    const lum = ([r, g, b]: number[]) => {
+      const c = [r, g, b].map((v) => {
+        const s = v / 255;
+        return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    };
+    const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    const card = parseHex(dark.cardSurface);
+    const trackOnCard = card.map((v) => Math.round(v * (1 - 0.06) + 255 * 0.06));
+    const pill = parseHex(dark.segmentedPill);
+    const textOnPill = pill.map((v) => Math.round(v * (1 - 0.9) + 255 * 0.9));
+    expect(ratio(lum(pill), lum(trackOnCard))).toBeGreaterThanOrEqual(2.2);
+    expect(ratio(lum(textOnPill), lum(pill))).toBeGreaterThanOrEqual(4.5);
   });
 
   it('OrangeMetricCard renders compact horizontal layout and primary tone', () => {

@@ -8,6 +8,9 @@ export interface OrangeColorScheme {
   floatingSurface: string;
   bottomNavSurface: string;
   inputSurface: string;
+  segmentedTrack: string;
+  segmentedPill: string;
+  segmentedPillBorder: string;
   divider: string;
   hairline: string;
   outline: string;
@@ -80,6 +83,9 @@ export function lightOrangeColorScheme(): OrangeColorScheme {
     floatingSurface: '#FFFFFF',
     bottomNavSurface: '#FFFFFF',
     inputSurface: 'rgba(0, 0, 0, 0.05)',
+    segmentedTrack: 'rgba(0, 0, 0, 0.055)',
+    segmentedPill: '#FFFFFF',
+    segmentedPillBorder: 'rgba(0, 0, 0, 0.06)',
     divider: 'rgba(0, 0, 0, 0.15)',
     hairline: 'rgba(0, 0, 0, 0.15)',
     outline: 'rgba(0, 0, 0, 0.16)',
@@ -131,24 +137,27 @@ export function lightOrangeColorScheme(): OrangeColorScheme {
 export function darkOrangeColorScheme(): OrangeColorScheme {
   return {
     pageBackground: '#000000',
-    cardSurface: '#202020',
+    cardSurface: '#1C1C1E',
     cardPressed: '#2E2E30',
     cardHover: '#2A2A2D',
-    sheetSurface: '#1C1C1E',
-    dialogSurface: '#282828',
+    sheetSurface: '#242426',
+    dialogSurface: '#2C2C2E',
     floatingSurface: '#333333',
-    bottomNavSurface: '#282828',
+    bottomNavSurface: '#262629',
     inputSurface: 'rgba(255, 255, 255, 0.15)',
+    segmentedTrack: 'rgba(255, 255, 255, 0.06)',
+    segmentedPill: '#63636E',
+    segmentedPillBorder: 'rgba(255, 255, 255, 0.24)',
     divider: 'rgba(255, 255, 255, 0.15)',
     hairline: 'rgba(255, 255, 255, 0.15)',
     outline: 'rgba(255, 255, 255, 0.18)',
     primary: '#2785FF',
     onPrimary: '#FFFFFF',
-    actionLink: '#5C81FF',
+    actionLink: '#7AA2FF',
     destructive: '#FF4A4A',
     onDestructive: '#FFFFFF',
     badge: '#F41222',
-    focusRing: '#2785FF',
+    focusRing: '#7AA2FF',
     textPrimary: 'rgba(255, 255, 255, 0.90)',
     textToolbar: 'rgba(255, 255, 255, 0.85)',
     textSecondary: 'rgba(255, 255, 255, 0.65)',
@@ -168,11 +177,11 @@ export function darkOrangeColorScheme(): OrangeColorScheme {
     sliderActive: '#2785FF',
     sliderThumb: '#000000',
     checkboxFrame: 'rgba(255, 255, 255, 0.50)',
-    navSelectionPill: 'rgba(224, 224, 224, 0.20)',
+    navSelectionPill: 'rgba(28, 111, 230, 0.22)',
     navNormalText: 'rgba(255, 255, 255, 0.65)',
     scrim: 'rgba(0, 0, 0, 0.45)',
     bannerSurface: '#282828',
-    toastSurface: '#171717',
+    toastSurface: '#2E2E32',
     success: '#22C96B',
     onSuccess: '#06210F',
     warning: '#FFA41C',
@@ -442,6 +451,9 @@ export function colorSchemeToCssVars(scheme: OrangeColorScheme): Record<string, 
     '--orange-floating-surface': scheme.floatingSurface,
     '--orange-bottom-nav-surface': scheme.bottomNavSurface,
     '--orange-input-surface': scheme.inputSurface,
+    '--orange-segmented-track': scheme.segmentedTrack,
+    '--orange-segmented-pill': scheme.segmentedPill,
+    '--orange-segmented-pill-border': scheme.segmentedPillBorder,
     '--orange-divider': scheme.divider,
     '--orange-hairline': scheme.hairline,
     '--orange-outline': scheme.outline,

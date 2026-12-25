@@ -111,8 +111,16 @@ export {
 export {
   OrangeAdaptiveScaffold,
   accumulateNavScroll,
+  useOrangeRailMinimizeRequest,
   type OrangeAdaptiveScaffoldProps,
 } from './navigation/OrangeAdaptiveScaffold.js';
+
+export {
+  OrangeSupportingPaneLayout,
+  resolveSupportingPaneMode,
+  type OrangeSupportingPaneLayoutProps,
+  type OrangeSupportingPaneMode,
+} from './navigation/OrangeSupportingPaneLayout.js';
 
 export {
   OrangeTwoPaneLayout,

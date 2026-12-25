@@ -20,6 +20,7 @@ import {
   useOrangeWindow,
   type OrangeFormFactor,
 } from '../theme/useOrangeWindow.js';
+import { useOrangeRailMinimizeRequest } from './OrangeAdaptiveScaffold.js';
 import {
   OrangeTwoPaneLayout,
   projectHingeToContainer,
@@ -598,6 +599,7 @@ export function OrangeThreePaneLayout({
   }, [inspectorHost, isThreePane]);
 
   const showInlineInspector = isThreePane && inspectorOpen;
+  useOrangeRailMinimizeRequest(showInlineInspector && win.isFoldInner);
   const sheetOpen = inspectorOpen && !isThreePane && !transitioningFromThreePane;
   const safeMaxInspector = Math.max(0, maxInspectorWidth);
   const minInspector = Math.min(260, safeMaxInspector);

@@ -1,6 +1,6 @@
 {
   "name": "orange-ui-web",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Orange UI Web & Desktop (Wails / MyGo) React + Tailwind v4 component library aligned with Android orange-ui",
   "type": "module",
   "main": "./dist/orange-ui-web.js",

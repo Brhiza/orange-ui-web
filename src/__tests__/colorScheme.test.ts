@@ -17,11 +17,34 @@ describe('OrangeColorScheme & Seed Derivation', () => {
     expect(light.primary).toBe('#0F77FF');
 
     expect(dark.pageBackground).toBe('#000000');
-    expect(dark.cardSurface).toBe('#202020');
+    expect(dark.cardSurface).toBe('#1C1C1E');
     expect(dark.cardPressed).toBe('#2E2E30');
+    expect(dark.sheetSurface).toBe('#242426');
+    expect(dark.bottomNavSurface).toBe('#262629');
+    expect(dark.dialogSurface).toBe('#2C2C2E');
+    expect(dark.toastSurface).toBe('#2E2E32');
+    expect(dark.floatingSurface).toBe('#333333');
     expect(dark.primary).toBe('#2785FF');
     expect(dark.onPrimary).toBe('#FFFFFF');
+    expect(dark.actionLink).toBe('#7AA2FF');
+    expect(dark.segmentedPill).toBe('#63636E');
     expect(dark.textHint).toBe('rgba(255, 255, 255, 0.35)');
+
+    // OLED dark surface elevation strictly increases monotonically
+    const hexLum = (hex: string) => {
+      const n = Number.parseInt(hex.replace('#', ''), 16);
+      const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+        const s = v / 255;
+        return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+    };
+    expect(hexLum(dark.pageBackground)).toBeLessThan(hexLum(dark.cardSurface));
+    expect(hexLum(dark.cardSurface)).toBeLessThan(hexLum(dark.sheetSurface));
+    expect(hexLum(dark.sheetSurface)).toBeLessThan(hexLum(dark.bottomNavSurface));
+    expect(hexLum(dark.bottomNavSurface)).toBeLessThan(hexLum(dark.dialogSurface));
+    expect(hexLum(dark.dialogSurface)).toBeLessThan(hexLum(dark.toastSurface));
+    expect(hexLum(dark.toastSurface)).toBeLessThan(hexLum(dark.floatingSurface));
   });
 
   it('chooses dark foreground only for genuinely bright seeds', () => {
@@ -58,14 +81,17 @@ describe('OrangeColorScheme & Seed Derivation', () => {
 
     const plainDark = orangeColorSchemeFromSeed('#FF6A1A', true, false);
     const tintedDark = orangeColorSchemeFromSeed('#FF6A1A', true, true);
-    expect(plainDark.cardSurface).toBe('#202020');
-    expect(tintedDark.cardSurface).not.toBe('#202020');
+    expect(plainDark.cardSurface).toBe('#1C1C1E');
+    expect(tintedDark.cardSurface).not.toBe('#1C1C1E');
   });
 
   it('maps scheme to CSS custom properties', () => {
     const vars = colorSchemeToCssVars(darkOrangeColorScheme());
     expect(vars['--orange-page-bg']).toBe('#000000');
     expect(vars['--orange-primary']).toBe('#2785FF');
+    expect(vars['--orange-segmented-track']).toBe('rgba(255, 255, 255, 0.06)');
+    expect(vars['--orange-segmented-pill']).toBe('#63636E');
+    expect(vars['--orange-segmented-pill-border']).toBe('rgba(255, 255, 255, 0.24)');
   });
 });
 

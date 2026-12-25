@@ -1,4 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { Menu, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PanelRightClose } from 'lucide-react';
 import { cn } from '../components/cn.js';
@@ -13,6 +21,30 @@ import {
 } from '../theme/OrangeThemeProvider.js';
 import { useOrangeWindow } from '../theme/useOrangeWindow.js';
 import type { OrangeNavItem } from './types.js';
+
+interface OrangeRailMinimizeContextValue {
+  acquire: (key: symbol) => void;
+  release: (key: symbol) => void;
+}
+
+const OrangeRailMinimizeContext = createContext<OrangeRailMinimizeContextValue | null>(null);
+
+/**
+ * 供停靠式辅助面板/侧栏工具盘在 Fold6 展开内屏（600–899px Duo 悬浮胶囊模式）请求临时收起侧边胶囊为圆钮。
+ * 采用引用计数，多面板并发挂载/卸载不会互相踩踏。
+ */
+export function useOrangeRailMinimizeRequest(active: boolean): void {
+  const ctx = useContext(OrangeRailMinimizeContext);
+  const keyRef = useRef<symbol | null>(null);
+  useEffect(() => {
+    if (!ctx || !active) return;
+    const key = keyRef.current ?? (keyRef.current = Symbol('orange-rail-minimize'));
+    ctx.acquire(key);
+    return () => {
+      ctx.release(key);
+    };
+  }, [ctx, active]);
+}
 
 export interface OrangeAdaptiveScaffoldProps {
   items: OrangeNavItem[];
@@ -232,6 +264,21 @@ export function OrangeAdaptiveScaffold({
   const posClass = contained ? 'absolute' : 'fixed';
 
   const [collapsed, setCollapsed] = useState(false);
+  const [userExpandedOverPane, setUserExpandedOverPane] = useState(false);
+  const minimizeKeysRef = useRef<Set<symbol>>(new Set());
+  const [hasPaneMinimizeRequest, setHasPaneMinimizeRequest] = useState(false);
+  const acquireRailMinimize = useCallback((key: symbol) => {
+    minimizeKeysRef.current.add(key);
+    setHasPaneMinimizeRequest(true);
+  }, []);
+  const releaseRailMinimize = useCallback((key: symbol) => {
+    minimizeKeysRef.current.delete(key);
+    setHasPaneMinimizeRequest(minimizeKeysRef.current.size > 0);
+  }, []);
+  const railMinimizeValue = useMemo<OrangeRailMinimizeContextValue>(
+    () => ({ acquire: acquireRailMinimize, release: releaseRailMinimize }),
+    [acquireRailMinimize, releaseRailMinimize],
+  );
   const [uncontrolledSidebarCollapsed, setUncontrolledSidebarCollapsed] = useState(false);
   // 拆分 window.scrollY 与 <main onScroll> 滚动追踪，防止双滚动源互踩 delta
   const windowLastScrollTopRef = useRef(0);
@@ -245,6 +292,12 @@ export function OrangeAdaptiveScaffold({
     if (controlledSidebarCollapsed === undefined) setUncontrolledSidebarCollapsed(next);
     onSidebarCollapsedChange?.(next);
   };
+
+  useEffect(() => {
+    if (!hasPaneMinimizeRequest) {
+      setUserExpandedOverPane(false);
+    }
+  }, [hasPaneMinimizeRequest]);
 
   useEffect(() => {
     setCollapsed(false);
@@ -267,6 +320,8 @@ export function OrangeAdaptiveScaffold({
   const isDuoFloating = isFoldDuo || isPhoneDuo;
   const hasBottomBar = isPhoneClassic || isPhoneDuo;
   const isStart = railSide === 'start';
+  const autoMinimizedByPane = isFoldDuo && hasPaneMinimizeRequest && !userExpandedOverPane;
+  const effectiveCollapsed = collapsed || autoMinimizedByPane;
   const toastBottomOffset = hasBottomBar ? '84px' : '16px';
 
   const skipGlobalToastOffset = contained || simulatedWidth !== undefined;
@@ -337,7 +392,7 @@ export function OrangeAdaptiveScaffold({
   const totalAllBadges = items.reduce((sum, item) => sum + Math.max(0, item.badgeCount ?? 0), 0);
 
   const mainStyle: React.CSSProperties =
-    isFoldDuo && duoInsetMode === 'reserve' && !collapsed
+    isFoldDuo && duoInsetMode === 'reserve' && !effectiveCollapsed
       ? isStart
         ? {
             gridColumn: 1,
@@ -423,7 +478,9 @@ export function OrangeAdaptiveScaffold({
           contentClassName,
         )}
       >
-        {children}
+        <OrangeRailMinimizeContext.Provider value={railMinimizeValue}>
+          {children}
+        </OrangeRailMinimizeContext.Provider>
       </main>
 
       {isSideRail && (
@@ -622,15 +679,20 @@ export function OrangeAdaptiveScaffold({
             'pointer-events-none z-20 flex',
             isFoldDuo
               ? 'flex-col items-center justify-end gap-2.5'
-              : cn('items-center gap-2', collapsed ? 'justify-end' : 'justify-center'),
+              : cn('items-center gap-2', effectiveCollapsed ? 'justify-end' : 'justify-center'),
           )}
         >
-          {collapsed ? (
+          {effectiveCollapsed ? (
             <button
               type="button"
               aria-expanded={false}
               aria-label={locale.nav.expandBar}
-              onClick={() => setCollapsed(false)}
+              onClick={() => {
+                setCollapsed(false);
+                if (autoMinimizedByPane) {
+                  setUserExpandedOverPane(true);
+                }
+              }}
               className="orange-press-fab pointer-events-auto relative rounded-full"
             >
               <OrangeGlassSurface
@@ -751,7 +813,10 @@ export function OrangeAdaptiveScaffold({
                     aria-expanded={true}
                     aria-label={locale.nav.collapseBar}
                     title={locale.nav.collapseBar}
-                    onClick={() => setCollapsed(true)}
+                    onClick={() => {
+                      setCollapsed(true);
+                      setUserExpandedOverPane(false);
+                    }}
                     className="orange-press-button flex h-8 w-10 shrink-0 items-center justify-center rounded-full text-[var(--orange-text-secondary)] hover:bg-[var(--orange-button-gray-fill)] hover:text-[var(--orange-text-primary)]"
                   >
                     {isStart ? (
